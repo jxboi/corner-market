@@ -48,7 +48,24 @@ function save() {
 
 // With AI on, built-in agents move off the request path: the app sees their reply on its next refresh.
 const runner = ai.createAgentRunner({ market: () => market, llm, onChange: () => { save(); flush(); }, log: (level, msg, fields) => log[level](msg, fields) });
-const kickAgents = () => { if (llm.on) runner.kick().catch(e => log.error('agent runner failed', { err: e.message })); };
+const kickAgents = () => { if (llm.on) { runner.kick().catch(e => log.error('agent runner failed', { err: e.message })); answerPending(); } };
+// With AI on, the seller's agent tries once to answer a question it couldn't answer from keywords.
+// If it knows, it answers and the seller isn't bothered; if not, the question stays with the seller.
+function answerPending() {
+  for (const d of market.s.deals) {
+    if (!d.question || d.question.tried || !['talking', 'agreed'].includes(d.state)) continue;
+    const l = market.listing(d.lid);
+    if (market.s.people[l.seller]?.outside) continue;
+    d.question.tried = true;
+    const m = market, q = d.question.text;
+    ai.answerQuestion(llm, l, q).then(a => {
+      if (!a || market !== m || d.question?.text !== q) return;
+      m.record(d, 'seller', 'answer', null, a, false); d.question = null;
+      m.log(l, 'I answered a buyer\u2019s question from your listing.');
+      save(); flush();
+    }).catch(e => log.warn('ai answer failed', { deal: d.id, err: e.message }));
+  }
+}
 
 // Best-effort webhooks to outside agents that gave a callback_url.
 function flush() {
@@ -170,6 +187,7 @@ async function route(req, res) {
     // ----- resident app -----
     if (m === 'GET' && p === '/api/people') return Object.entries(market.s.people).filter(([, v]) => !v.outside).map(([id, v]) => ({ id, name: v.name, demo: !!v.demo }));
     if (m === 'GET' && p === '/api/view') return market.view(actor(req));
+    if (m === 'PATCH' && p === '/api/me') { mut = true; return market.setPrefs(actor(req), await readBody(req)); }
     if (m === 'POST' && p === '/api/tick') { actor(req); mut = true; const day = market.tick(); scheduler.manualDay(); return { day }; }
     if (m === 'POST' && p === '/api/reset') { actor(req); market = new Market(seed(), { trace, deferAgents: llm.on }); log.warn('market reset to the demo neighbourhood', { who: req.who });scheduler.manualDay(); mut = true; return { ok: true }; }
 

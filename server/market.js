@@ -13,6 +13,9 @@ const DAILY_MATCHES = 3;      // new matches per watch per day
 const WATCH_DAYS = 14;
 const ACTIVE = ['talking', 'agreed'];
 const COMPETE_MAX = 3;        // buyers haggling at once when the seller lets several compete
+// Pickup times people tick once in their agent's settings. Agents agree the first one both have.
+const SLOTS = ['Weekday evening', 'Saturday morning', 'Saturday afternoon', 'Sunday morning', 'Sunday afternoon'];
+const MEET_PLACE = 'Outside Ada\u2019s corner shop';
 
 class MarketError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
@@ -162,6 +165,7 @@ class Market {
       id: ++this.s.seq, buyer, q, label: cleanQ(q), max, lid: pin ? pin.id : null,
       words: (Array.isArray(b.words) && b.words.length ? b.words : words(cleanQ(q)).filter(x => x.length > 2)).slice(0, 12).map(x => String(x).toLowerCase()),
       cat: String(b.cat ?? b.category ?? '').slice(0, 40),
+      ask: String(b.ask || '').trim().slice(0, 200) || null,
       expires: this.s.day + WATCH_DAYS, done: false, cap: { day: this.s.day, n: 0 }
     };
     this.s.watches.push(w);
@@ -281,8 +285,11 @@ class Market {
     this.trace('deal opened', { deal: d.id, listing: l.id, buyer: w.buyer });
     this.log(l, `${this.name(w.buyer)}'s agent is interested. Talking now.`);
     this.notify(d, 'match', 'New match. The buyer\u2019s agent moves first.');
-    // A built-in buyer agent opens straight away; outside agents open when they like.
-    if (!this.person(w.buyer).outside) this.agentStep(d);
+    // A built-in buyer agent asks its person's question (if any), then opens straight away; outside agents open when they like.
+    if (!this.person(w.buyer).outside) {
+      if (w.ask) this.move(d.id, w.buyer, { type: 'ask', text: w.ask });
+      this.agentStep(d);
+    }
     return d;
   }
 
@@ -306,12 +313,16 @@ class Market {
     const l = this.listing(d.lid), w = this.watch(d.wid);
     const type = String(b.type || '');
     const text = String(b.text || '').trim().slice(0, 500);
-    if (d.state !== 'talking') fail(409, 'not_talking', `This deal is ${d.state.replace('_', ' ')}.`);
-    if (!['offer', 'counter', 'accept', 'decline', 'ask', 'answer'].includes(type)) fail(422, 'bad_move', 'type must be offer, counter, accept, decline, ask or answer.');
-    if (type === 'ask' || type === 'answer') { // free text, any time, does not pass the turn
+    if (type === 'pickup' || type === 'pickup_ok') return this.pickup(d.id, actor, { slot: b.slot, place: b.place, ok: type === 'pickup_ok', text });
+    if ((type === 'ask' || type === 'answer') && ACTIVE.includes(d.state)) { // free text, while talking or agreed, does not pass the turn
       if (!text) fail(422, 'bad_move', 'Say something.');
-      return this.record(d, side, type, null, text, false);
+      this.record(d, side, type, null, text, false);
+      if (type === 'answer' && side === 'seller') d.question = null;
+      if (type === 'ask' && side === 'buyer') this.answerQuestion(d, text);
+      return d;
     }
+    if (d.state !== 'talking') fail(409, 'not_talking', `This deal is ${d.state.replace('_', ' ')}.`);
+    if (!['offer', 'counter', 'accept', 'decline', 'ask', 'answer'].includes(type)) fail(422, 'bad_move', 'type must be offer, counter, accept, decline, ask, answer, pickup or pickup_ok.');
     if (d.turn !== side) fail(409, 'not_your_turn', 'Wait for the other agent to reply.');
     const other = side === 'seller' ? 'buyer' : 'seller';
     if (type === 'offer' || type === 'counter') {
@@ -355,6 +366,7 @@ class Market {
     d.tokens = { seller: token(), buyer: token() };
     this.log(l, `Agreed ${gbp(price)} with ${this.name(w.buyer)}'s agent. Waiting for both people to say yes.`);
     this.notify(d, 'agreed', `Agreed at ${gbp(price)}. Your person must now say yes.`);
+    this.settlePickup(d);
     return this.maybeConfirm(d);
   }
 
@@ -406,6 +418,89 @@ class Market {
     if (d.state !== 'confirmed') fail(409, 'not_confirmed', 'Only a sold item can be marked collected.');
     if (!d.collected) { d.collected = { by: side, day: this.s.day }; this.log(this.listing(d.lid), 'Marked as collected.'); }
     return d;
+  }
+
+  // ---------- pickup: agents agree a time and place, people only step in when their times don't meet ----------
+  slotsOf(id) { const p = this.s.people[id]; const s = (p?.slots || []).filter(x => SLOTS.includes(x)); return s.length ? s : SLOTS; }
+  placeFor(l, buyer) {
+    const sp = this.s.people[l.seller] || {}, bp = this.s.people[buyer] || {};
+    if (sp.place === 'meet' || bp.place === 'meet' || !sp.street) return MEET_PLACE;
+    return `${sp.street}, at the seller\u2019s door`;
+  }
+  // Each person's own agent settings: the pickup times that suit them, and door or meet somewhere public.
+  setPrefs(id, b) {
+    const p = this.person(id);
+    if (p.outside) fail(403, 'person_only', 'Only residents have pickup settings.');
+    if ('slots' in b) {
+      const s = (Array.isArray(b.slots) ? b.slots : []).filter(x => SLOTS.includes(x));
+      if (!s.length) fail(422, 'bad_slots', 'Pick at least one pickup time.');
+      p.slots = SLOTS.filter(x => s.includes(x));
+    }
+    if ('place' in b) p.place = b.place === 'meet' ? 'meet' : 'door';
+    return { slots: this.slotsOf(id), place: p.place || 'door' };
+  }
+
+  settlePickup(d) {
+    const l = this.listing(d.lid), w = this.watch(d.wid);
+    const s = l.seller, b = w.buyer, place = this.placeFor(l, b);
+    const sIn = !this.person(s).outside, bIn = !this.person(b).outside;
+    if (sIn && bIn) {
+      const both = SLOTS.filter(x => this.slotsOf(s).includes(x) && this.slotsOf(b).includes(x));
+      if (both.length) {
+        d.pickup = { slot: both[0], place, state: 'agreed' };
+        this.record(d, 'seller', 'pickup', null, `For pickup: ${both[0].toLowerCase()}, ${place.replace(/^./, c => c.toLowerCase())}?`, false);
+        this.record(d, 'buyer', 'pickup_ok', null, `${both[0]} suits us.`, false);
+      } else {
+        d.pickup = { state: 'needs_buyer', options: this.slotsOf(s), place };
+        this.record(d, 'seller', 'pickup', null, `My person can do ${this.slotsOf(s).join(', ').toLowerCase()}. I'll ask yours which suits.`, false);
+      }
+    } else if (sIn || bIn) {
+      const side = sIn ? 'seller' : 'buyer', slot = this.slotsOf(sIn ? s : b)[0];
+      d.pickup = { slot, place, state: 'proposed', by: side };
+      this.record(d, side, 'pickup', null, `For pickup, how about ${slot.toLowerCase()}, ${place.replace(/^./, c => c.toLowerCase())}?`, false);
+      this.notify(d, 'pickup', `Pickup suggested: ${slot}, ${place}. Reply with a pickup_ok move, or a pickup move with another slot.`, side === 'seller' ? 'buyer' : 'seller');
+    } else d.pickup = { state: 'open', place };
+  }
+
+  // A person or an outside agent agrees the suggested pickup (ok) or suggests another time.
+  pickup(dealId, actor, { slot, place, ok, text } = {}) {
+    const d = this.deal(dealId), side = this.side(d, actor);
+    if (!['agreed', 'confirmed'].includes(d.state)) fail(409, 'not_agreed', 'Pickup is sorted once the agents agree a price.');
+    const pk = d.pickup || (d.pickup = { state: 'open', place: this.placeFor(this.listing(d.lid), this.watch(d.wid).buyer) });
+    if (ok) {
+      if (pk.state !== 'proposed' || pk.by === side) fail(409, 'nothing_to_accept', 'There is no pickup suggestion from the other side to agree.');
+      pk.state = 'agreed'; delete pk.by;
+      this.record(d, side, 'pickup_ok', null, text || `${pk.slot} suits us.`, false);
+      this.notify(d, 'pickup', `Pickup agreed: ${pk.slot}, ${pk.place}.`, side === 'seller' ? 'buyer' : 'seller');
+      return d;
+    }
+    if (!SLOTS.includes(slot)) fail(422, 'bad_slot', `slot must be one of: ${SLOTS.join(', ')}.`);
+    const l = this.listing(d.lid), w = this.watch(d.wid);
+    const other = side === 'seller' ? w.buyer : l.seller, otherSide = side === 'seller' ? 'buyer' : 'seller';
+    if (place) pk.place = String(place).trim().slice(0, 80) || pk.place;
+    pk.slot = slot; delete pk.options;
+    this.record(d, side, 'pickup', null, text || `For pickup, how about ${slot.toLowerCase()}, ${pk.place.replace(/^./, c => c.toLowerCase())}?`, false);
+    // The other side's own agent says yes on its person's behalf when the time is one they ticked.
+    if (!this.person(other).outside && this.slotsOf(other).includes(slot)) {
+      pk.state = 'agreed'; delete pk.by;
+      this.record(d, otherSide, 'pickup_ok', null, `${slot} suits us.`, false);
+    } else {
+      pk.state = 'proposed'; pk.by = side;
+      this.notify(d, 'pickup', `Pickup suggested: ${slot}, ${pk.place}.`, otherSide);
+    }
+    return d;
+  }
+
+  // ---------- questions about the item: the seller's agent answers from the listing, or asks its person ----------
+  answerQuestion(d, q) {
+    const l = this.listing(d.lid);
+    if (this.person(l.seller).outside) { d.question = { text: q, day: this.s.day }; return; }
+    const a = agents.answer(l, q, { slots: this.slotsOf(l.seller), place: this.placeFor(l, this.watch(d.wid).buyer) });
+    if (a) this.record(d, 'seller', 'answer', null, a, false);
+    else {
+      d.question = { text: q, day: this.s.day };
+      this.log(l, `${this.name(this.watch(d.wid).buyer)}'s agent asked: "${q}" I didn't know, so I've asked you.`);
+    }
   }
 
   // Why a deal ended, in the words of the side reading it. Never names the other side's secret price.
@@ -537,6 +632,7 @@ class Market {
       watch: side === 'buyer' ? { id: w.id, q: w.q, max: w.max } : { q: w.q },
       buyer: this.publicPerson(w.buyer, viewer), seller: this.publicPerson(l.seller, viewer),
       moves: d.moves.map(m => ({ side: m.side, type: m.type, price: m.price, text: m.text, day: m.day })),
+      slots: SLOTS,
       price: d.price, yes: d.yes, day: d.day,
       yes_by_day: d.state === 'agreed' ? (d.agreedDay ?? d.lastDay) + YES_DAYS : null,
       contact: d.state === 'confirmed' ? (side === 'seller' ? this.publicPerson(w.buyer, viewer) : this.publicPerson(l.seller, viewer)).name : null
@@ -549,6 +645,8 @@ class Market {
       out.collected = !!d.collected;
     }
     if (d.why) out.end_reason = { code: d.why, text: this.reasonText(d, side) };
+    if (d.pickup) out.pickup = { ...d.pickup, by: d.pickup.by };
+    if (d.question && ACTIVE.includes(d.state)) out.question = { text: d.question.text, waiting_for: 'seller' };
     if (side === 'buyer') {
       out.watch.q = w.q;
     } else {
@@ -575,9 +673,10 @@ class Market {
       listings: this.s.listings.filter(l => l.seller === viewer || (l.status !== 'paused' && this.visible(l, viewer))).map(l => this.publicListing(l, viewer)),
       watches: this.s.watches.filter(w => this.watchOpen(w) || w.buyer === viewer).map(w => w.buyer === viewer ? { id: w.id, buyer: w.buyer, q: w.q, label: w.label ?? cleanQ(w.q), max: w.max, listing: w.lid, done: w.done, stopped: !!w.stopped, expires: w.expires } : { id: w.id, buyer: w.buyer, q: w.label ?? cleanQ(w.q), listing: w.lid, outside: !!this.s.people[w.buyer]?.outside }),
       deals: this.s.deals.filter(d => { try { this.side(d, viewer); return true; } catch { return false; } }).map(d => this.publicDeal(d, viewer)),
-      outside: !!me.outside
+      outside: !!me.outside,
+      prefs: me.outside ? null : { slots: this.slotsOf(viewer), place: me.place || 'door' }, slot_options: SLOTS
     };
   }
 }
 
-module.exports = { Market, MarketError, CIRCLES, words, gbp, cleanQ, ACTIVE, MAX_MOVES, QUIET_DAYS, YES_DAYS, DAILY_MATCHES, COMPETE_MAX };
+module.exports = { Market, MarketError, CIRCLES, words, gbp, cleanQ, ACTIVE, MAX_MOVES, QUIET_DAYS, YES_DAYS, DAILY_MATCHES, COMPETE_MAX, SLOTS, MEET_PLACE };

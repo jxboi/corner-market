@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 31 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 10 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), and the 6 phone browser tests are in [`test/ui.test.js`](test/ui.test.js). 60 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 31 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 12 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), and the 8 phone browser tests are in [`test/ui.test.js`](test/ui.test.js) and [`test/ui-ai.test.js`](test/ui-ai.test.js). 64 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -135,8 +135,21 @@ These drive the real app in Chromium at an iPhone-sized screen (390×844), again
 | Test | What it checks |
 |---|---|
 | on a phone: tabs sit at the bottom, and nothing scrolls sideways | The four tabs are a bottom bar, and no tab is wider than the screen. No page errors. |
-| seller: note, one tap to write, one tap to list, then the listing opens | The note form steps aside for the draft, extra fields (lowest price, buyers, category) are folded away, listing clears the note and opens the new listing at the top of My listings, showing Priya's agent already talking. |
+| seller: note, one tap to write, one tap to list, then the listing opens | No Write button until there's a note. The note form steps aside for the draft, extra fields (lowest price, buyers, category) are folded away. Quick mode's one condition question moves the price (Well used: £40 to £32) and adds the condition to the description. Listing clears the note and opens the new listing at the top of My listings, showing Priya's agent already talking. |
+| a photo with no AI on asks for a few words instead of guessing | With AI off, a photo alone doesn't make up a listing. The app asks for a few words, and the photo stays attached to the draft. |
 | the 4-second refresh keeps an opened listing open | A listing the person opened stays open across the app's refresh. |
 | buyer: get this for me, then say yes from Deals | Alex taps Get this for me on the desk, sets a top price, the Deals badge appears, the agents' chat is folded once a price is agreed, one tap says yes, and a pickup message sends. |
 | watches: add one, change its price, stop it | Add a watch, change its top price inline, stop it from the same row. |
 | the person menu switches who you are | The avatar opens the menu, picking Alex switches the avatar letter. |
+
+## Photo-first selling with AI (`test/ui-ai.test.js` and `test/ai.test.js`)
+
+`test/ui-ai.test.js` turns AI on against a fake OpenRouter running on localhost (a fake key, no network), so the whole photo-first journey runs in the browser.
+
+| Test | What it checks |
+|---|---|
+| photo first: one photo, two taps to answer, one tap to list | Choosing a photo starts the agent with no other tap. The photo goes to the model, which "sees" a kids bike and asks 2 questions. Tapping an answer to each sends both answers back, and the title, price (£40 to £30), range and secret lowest price all follow. One tap lists it. |
+| photo first: a photo alone gets a listing, a price range and at most 3 tidy one-tap questions (ai.test.js) | A nonsense price range is replaced by one around the price. Questions with fewer than 2 answers are dropped, there are at most 3, and long answers are clipped. |
+| photo first: answers go back to the model, and the finished listing asks nothing more (ai.test.js) | The answers are in the prompt, the model is told to ask no more, and any questions it asks anyway are dropped. |
+
+Needs a live check on a Mac with a real key: how well the real model identifies items from real photos, and whether its questions are useful.

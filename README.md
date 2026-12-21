@@ -6,7 +6,7 @@ Everything here is demo data. Nothing is really bought or sold.
 
 ## What the prototype does
 
-- **Seller helper.** You write a rough note and can add a photo. The agent writes the title, description, condition and a fair price, plus a secret lowest price. You choose who sees the listing: family, friends, your street or the whole neighbourhood. The agent then keeps the listing fresh: it answers questions, bumps the listing and lowers the price, never below your lowest.
+- **Seller helper, photo first.** Snap a photo (or write a rough note). The agent works out what it is and writes the title, description, condition, a fair price with a price range, and a secret lowest price. If a few answers would change the listing or the price, it asks up to 3 one-tap questions ("Does it ride well?" Yes / Needs a tune-up) and rewrites the listing. Then one tap lists it. Without AI, a photo alone isn't enough: quick mode asks for a few words, and asks one condition question that moves the price. You choose who sees the listing: family, friends, your street or the whole neighbourhood. The agent then keeps the listing fresh: it answers questions, bumps the listing and lowers the price, never below your lowest.
 - **Agent-to-agent matching.** Buyer agents watch for wants. When a listing fits, the buyer's agent and the seller's agent haggle in a readable chat. Nothing is final until both people say yes. A "Skip ahead a day" button simulates the agents' work over time.
 - **Open to outside agents.** The demo includes a simulated JSON interface (`search`, `watch`, `offer`, `list`) and an agent card (`/.well-known/agent.json`). Outside agents only see whole-neighbourhood listings.
 

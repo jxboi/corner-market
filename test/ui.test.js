@@ -34,6 +34,8 @@ async function phone(who) {
 }
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); };
 const tab = (page, t) => page.click(`nav [data-tab=${t}]`);
+// A small real PNG (8x8, orange) for photo uploads.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4/58BK2IYlRhUEgCvHn4QV7y6+gAAAABJRU5ErkJggg==', 'base64');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 test.before(async () => {
@@ -64,11 +66,17 @@ test('on a phone: tabs sit at the bottom, and nothing scrolls sideways', { skip 
 test('seller: note, one tap to write, one tap to list, then the listing opens', { skip }, async () => {
   const p = await phone('you');
   await shot(p, '01-sell');
+  assert.equal(await p.isVisible('#describe'), false, 'no Write button until there is something to write from');
   await p.fill('#note', 'kids bike, blue, 20 inch wheels, bit of rust on the chain');
   await p.click('#describe');
   await p.waitForSelector('#publish');
   assert.equal(await p.isVisible('.compose'), false, 'the note form steps aside for the draft');
   assert.equal(await p.isVisible('#dFloor'), false, 'extra fields are tucked away');
+  // One tap answers the agent's question, and the price follows the answer.
+  assert.equal(await p.textContent('#pvPrice'), '£40');
+  await p.click('[data-qa="Well used"]');
+  await p.waitForFunction(() => document.querySelector('#pvPrice').textContent === '£32');
+  assert.match(await p.textContent('#pvDesc'), /Condition: well used/);
   await shot(p, '02-draft');
   await p.click('#publish');
   await p.waitForSelector('#mine details[open]');
@@ -76,10 +84,24 @@ test('seller: note, one tap to write, one tap to list, then the listing opens', 
   assert.equal(await p.inputValue('#note'), '');
   const row = await p.textContent('#mine details[open] summary');
   assert.match(row, /Kids bike/);
+  assert.match(row, /£32/);
   await shot(p, '03-listed');
   // Priya watches for a kids bike, so her agent is straight on it.
   const sub = await p.textContent('#mine details[open] .sub');
   assert.match(sub, /talking to 1 buyer|agreed/);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('a photo with no AI on asks for a few words instead of guessing', { skip }, async () => {
+  const p = await phone('alex');
+  await p.setInputFiles('#photo', { name: 'bike.png', mimeType: 'image/png', buffer: PNG });
+  await p.waitForFunction(() => /few words/.test(document.querySelector('#aiState').textContent));
+  assert.equal(await p.isVisible('.compose'), true);
+  assert.equal(await p.textContent('#photoLabel'), 'Photo added');
+  await p.fill('#note', 'camping tent');
+  await p.click('#describe');
+  await p.waitForSelector('#draft img.big');
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });

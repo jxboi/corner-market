@@ -181,7 +181,7 @@ async function route(req, res) {
       if (limited('ai:' + who)) throw new MarketError(429, 'slow_down', 'Too many requests. Try again in a minute.');
       const b = await readBody(req);
       const out = p.endsWith('describe')
-        ? await ai.describe(llm, { note: b.note, floor: b.floor, img: typeof b.img === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(b.img) ? b.img : null, categories: b.categories })
+        ? await ai.describe(llm, { note: b.note, floor: b.floor, img: typeof b.img === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(b.img) ? b.img : null, categories: b.categories, answers: b.answers })
         : await ai.parseWant(llm, { text: b.text, categories: b.categories });
       if (!out) throw new MarketError(503, 'ai_failed', 'Your agent couldn\u2019t reach the AI just now. Using quick mode.');
       return out;

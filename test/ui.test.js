@@ -214,7 +214,7 @@ test('the person menu switches who you are', { skip }, async () => {
   assert.equal(await p.isVisible('#sheet'), true);
   await shot(p, '07-menu');
   await p.selectOption('#as', 'alex');
-  await p.click('#sheet form button');
+  await p.click('#sheet form[method=dialog] button');
   assert.equal(await p.textContent('#whoAv'), 'A');
   assert.deepEqual(p.errors, []);
   await p.context().close();

@@ -32,6 +32,36 @@ Open it in two browsers and pick different people at the top ("I am"). Robin and
 
 `GET /api/health` shows when the next day is due.
 
+### Live simulation: several people, several windows
+
+```sh
+npm run live     # agents make one move every 3 seconds, a market day every 10 minutes
+```
+
+Open the app in as many windows as you like. Each window is its own person: pick one from the menu behind the avatar (top right), tap **Join as a new person**, or use **Open another window as someone else**. A window can also be opened as a person with `?as=<id>` (for example `http://localhost:8787/?as=alex`). Every window updates live as the agents haggle, and a talking deal shows whose agent is replying.
+
+The menu also has **Try a real-life situation**, which starts the market afresh with one of 15 situations and says which windows to open (for example Robin as the seller, and Alex and Jordan as buyers):
+
+| Situation | What happens |
+|---|---|
+| Three buyers compete for one bike | Up to three buyers' agents haggle at once. The first deal both people say yes to wins, and the others end. |
+| The seller picks the better of two offers | Two buyers agree different prices. The seller sees both and says yes to the higher one. |
+| A buyer changes their mind and the next one gets a go | The first buyer says no thanks, and the next buyer's agent starts straight away. |
+| Too low, then the buyer raises their price | The agents part politely. The buyer raises their top price and they go again. |
+| A lowball offer that can't work | The agents try, then stop, and neither secret price is said. |
+| Pickup times don't match | The buyer picks one of the seller's times in a tap. |
+| A question only the seller can answer | The listing doesn't say, so the seller is asked. |
+| "Both for £40?" | A bundle, haggled once on the total. |
+| A swap instead of cash | Only the seller decides. |
+| "Can you hold it for 5 days?" | Longer than the seller allows, so the seller is asked. |
+| A buyer never says yes | The deal lapses after 2 days and the next buyer gets a go. |
+| Nobody bites, the price drops, a watcher pounces | The agent lowers the price and a watching buyer's agent starts. |
+| A shop's own agent buys from a resident | An outside agent haggles through the open API. |
+| Family only means family only | Neighbours never see a family-only listing. |
+| "Not for me" sticks, even after a price drop | The agent leaves it alone. |
+
+Each situation is also an automated test (`test/scenarios.test.js`), and `server/scenarios.js` is where to add more. `MARKET_PACE_SECONDS` sets the pace on any server.
+
 ### Real AI agents (OpenRouter)
 
 With an OpenRouter key, the built-in agents use a real model: the listing writer (from your note and photo), the watch reader, and the buyer's and seller's agents in the deal room. Without a key, or whenever a call fails or times out, each agent quietly uses its scripted logic instead, so the market always works.

@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Market, MarketError, MAX_MOVES, QUIET_DAYS, DAILY_MATCHES } = require('./market');
 const seed = require('./seed');
+const { SCENARIOS, cast } = require('./scenarios');
 const { createScheduler } = require('./scheduler');
 const { createLogger, safePath, size } = require('./log');
 const { loadEnv } = require('./env');
@@ -21,6 +22,8 @@ const PORT = +process.env.PORT || 8787;
 const DAY_MINUTES = +process.env.MARKET_DAY_MINUTES || 1440;
 const CHECK_SECONDS = +process.env.MARKET_CHECK_SECONDS || 60;
 const TIMER_ON = process.env.MARKET_TIMER !== 'off';
+// Live simulation: built-in agents make one move every PACE seconds, so you can watch them haggle.
+const PACE = +process.env.MARKET_PACE_SECONDS || 0;
 const BODY_LIMIT = 2_000_000; // bytes; the app shrinks photos well below this
 const log = createLogger({ defaultFile: path.join(path.dirname(DATA), 'server.log') });
 
@@ -33,9 +36,15 @@ function load() {
 const trace = (event, fields) => log.info(event, fields);
 // Real AI for the built-in agents when OPENROUTER_API_KEY is set; scripted agents otherwise.
 const llm = createLLM({ log: (level, msg, fields) => log[level](msg, fields) });
-let market = new Market(load(), { trace, deferAgents: llm.on });
+const newMarket = state => new Market(state, { trace, deferAgents: llm.on || PACE > 0 });
+let market = newMarket(load());
 let saveT;
+// Live updates: every open app gets a nudge on each change and reloads its view (Server-Sent Events).
+const streams = new Set();
+let version = 0;
+function broadcast() { version++; for (const res of streams) { try { res.write(`data: ${version}\n\n`); } catch { streams.delete(res); } } }
 function save() {
+  broadcast();
   clearTimeout(saveT);
   saveT = setTimeout(() => {
     try {
@@ -47,7 +56,7 @@ function save() {
 }
 
 // With AI on, built-in agents move off the request path: the app sees their reply on its next refresh.
-const runner = ai.createAgentRunner({ market: () => market, llm, onChange: () => { save(); flush(); }, log: (level, msg, fields) => log[level](msg, fields) });
+const runner = ai.createAgentRunner({ market: () => market, llm, roundDelayMs: PACE * 1000, onChange: () => { save(); flush(); }, log: (level, msg, fields) => log[level](msg, fields) });
 const kickAgents = () => { if (llm.on) { runner.kick().catch(e => log.error('agent runner failed', { err: e.message })); answerPending(); } };
 // With AI on, the seller's agent tries once to answer a question it couldn't answer from keywords.
 // If it knows, it answers and the seller isn't bothered; if not, the question stays with the seller.
@@ -185,11 +194,28 @@ async function route(req, res) {
     }
 
     // ----- resident app -----
+    if (m === 'GET' && p === '/api/stream') {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+      res.write(`retry: 3000\ndata: ${version}\n\n`);
+      streams.add(res); req.on('close', () => streams.delete(res));
+      const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 25_000); ping.unref?.();
+      req.on('close', () => clearInterval(ping));
+      return;
+    }
+    if (m === 'POST' && p === '/api/people') { mut = true; return market.addPerson(await readBody(req)); }
+    if (m === 'GET' && p === '/api/scenarios') return { pace_seconds: PACE, scenarios: SCENARIOS.map(({ id, title, windows, what }) => ({ id, title, windows, what })) };
+    if (m === 'POST' && p === '/api/scenario') {
+      const want = (await readBody(req)).id, sc = SCENARIOS.find(x => x.id === want);
+      if (!sc) throw new MarketError(404, 'no_scenario', 'No scenario with that id.');
+      market = newMarket(seed()); cast(market); sc.setup(market); scheduler.manualDay();
+      log.warn('scenario loaded', { scenario: sc.id, who: req.who }); mut = true;
+      return { ok: true, id: sc.id, title: sc.title, windows: sc.windows, what: sc.what };
+    }
     if (m === 'GET' && p === '/api/people') return Object.entries(market.s.people).filter(([, v]) => !v.outside).map(([id, v]) => ({ id, name: v.name, demo: !!v.demo }));
     if (m === 'GET' && p === '/api/view') return market.view(actor(req));
     if (m === 'PATCH' && p === '/api/me') { mut = true; return market.setPrefs(actor(req), await readBody(req)); }
     if (m === 'POST' && p === '/api/tick') { actor(req); mut = true; const day = market.tick(); scheduler.manualDay(); return { day }; }
-    if (m === 'POST' && p === '/api/reset') { actor(req); market = new Market(seed(), { trace, deferAgents: llm.on }); log.warn('market reset to the demo neighbourhood', { who: req.who });scheduler.manualDay(); mut = true; return { ok: true }; }
+    if (m === 'POST' && p === '/api/reset') { actor(req); market = newMarket(seed()); log.warn('market reset to the demo neighbourhood', { who: req.who });scheduler.manualDay(); mut = true; return { ok: true }; }
 
     // ----- the resident's own agent writing for them (AI only; the app falls back to rules on 503) -----
     if (m === 'POST' && (p === '/api/agent/describe' || p === '/api/agent/want')) {
@@ -283,9 +309,19 @@ const scheduler = createScheduler({
   replyAll: m => { if (!llm.on) return m.replyAll(); kickAgents(); return 0; }
 });
 
+// Without AI, a paced market moves each built-in agent one step every PACE seconds.
+function paceStep() {
+  let n = 0;
+  for (const d of [...market.s.deals]) { const t = market.agentTurn(d); if (t && market.applyAgentPlan(d, t.who, t.plan)) n++; }
+  if (n) { save(); flush(); }
+  return n;
+}
+if (PACE > 0 && !llm.on) setInterval(paceStep, PACE * 1000).unref?.();
+
 if (require.main === module) server.listen(PORT, () => {
   log.info(`Corner market on http://localhost:${PORT}`, { data: DATA, log: log.file || 'terminal only', day: market.s.day });
   log.info(llm.on ? `AI on: agents use ${llm.model} through OpenRouter` : 'AI off (no OPENROUTER_API_KEY): agents use their scripted logic');
+  if (PACE > 0) log.info(`live pace: agents make one move every ${PACE} s`);
   if (TIMER_ON) { scheduler.start(); log.info(`timer on: a market day every ${DAY_MINUTES} min, checking every ${CHECK_SECONDS} s`); }
   else log.info('timer off: days only move with "Skip ahead a day"');
 });

@@ -550,6 +550,16 @@ class Market {
     if (sp.place === 'meet' || bp.place === 'meet' || !sp.street) return MEET_PLACE;
     return `${sp.street}, at the seller\u2019s door`;
   }
+  // A new resident for the live simulation: anyone can join as a new person in their own window.
+  addPerson(b = {}) {
+    const name = String(b.name || '').trim().slice(0, 40) || fail(422, 'bad_name', 'Give the new person a name.');
+    const street = String(b.street || '').trim().slice(0, 40) || 'Elm Road';
+    const id = 'r' + (++this.s.seq);
+    this.s.people[id] = { name, street };
+    this.trace('person added', { person: id });
+    return { id, name, street };
+  }
+
   // Each person's own agent settings: the pickup times that suit them, and door or meet somewhere public.
   setPrefs(id, b) {
     const p = this.person(id);
@@ -653,7 +663,7 @@ class Market {
   }
 
   end(d, state, why) {
-    d.state = state; d.why = why;
+    d.state = state; d.why = why; d.endDay = this.s.day;
     const l = this.listing(d.lid), w = this.watch(d.wid);
     d.endPrice = l.price; d.endMax = w.max;
     this.trace('deal ended', { deal: d.id, listing: l.id, state, why });
@@ -771,6 +781,7 @@ class Market {
       out.collected = !!d.collected;
     }
     if (d.why) out.end_reason = { code: d.why, text: this.reasonText(d, side) };
+    if (d.endDay != null) out.ended_day = d.endDay;
     if (d.autoYes) out.auto_yes = { ...d.autoYes };
     if (d.pickup) out.pickup = { ...d.pickup, by: d.pickup.by };
     if (d.extra?.length) out.bundle = { items: this.items(d).map(x => ({ id: x.id, title: x.title, price: x.price, img: x.img || undefined, category: x.cat })), asking: this.askOf(d) };

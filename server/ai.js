@@ -191,7 +191,7 @@ async function planMove(llm, ctx) {
 
 // Runs built-in agents' turns with AI, off the request path. Each turn: ask the model, check the move,
 // and if anything is off (no key, timeout, bad JSON, unsafe move) send the scripted move instead.
-function createAgentRunner({ market, llm, onChange = () => {}, log = () => {}, maxRounds = 12 }) {
+function createAgentRunner({ market, llm, onChange = () => {}, log = () => {}, maxRounds = 12, roundDelayMs = 0 }) {
   let busy = null, again = false;
 
   async function turn(m, d) {
@@ -223,8 +223,9 @@ function createAgentRunner({ market, llm, onChange = () => {}, log = () => {}, m
       if (!due.length) break;
       const moved = (await Promise.all(due.map(d => turn(m, d).catch(e => { log('error', 'agent turn failed', { deal: d.id, err: e.message }); return false; })))).filter(Boolean).length;
       total += moved;
-      if (moved) onChange();
-      else break;
+      if (!moved) break;
+      onChange();
+      if (roundDelayMs) await new Promise(r => setTimeout(r, roundDelayMs));
     }
     return total;
   }

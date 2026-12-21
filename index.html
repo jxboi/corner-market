@@ -128,6 +128,10 @@ details.more[open]>summary::after,details.fold[open]>summary::after{transform:ro
 .msg.s{background:var(--band);color:var(--bandink);justify-self:end}
 .msg.b{background:var(--bg);border:1px solid var(--line)}
 .msg small{display:block;font-size:12px;opacity:.75}
+.typing .dots{display:inline-flex;gap:4px;padding:4px 0}
+.typing .dots i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.4;animation:blink 1.2s infinite}
+.typing .dots i:nth-child(2){animation-delay:.2s}.typing .dots i:nth-child(3){animation-delay:.4s}
+@keyframes blink{50%{opacity:1}}
 .pk{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;font-size:15px}
 .note{background:var(--soft);border-radius:10px;padding:8px 12px;margin:10px 0 0;font-size:14px}
 .inline{display:flex;gap:8px;align-items:center}.inline input{flex:1 1 120px;width:auto}
@@ -169,6 +173,7 @@ dialog h2{font-size:20px;margin-bottom:4px}
 </header>
 
 <main class="wrap">
+ <p class="note" id="scNote" hidden style="margin:0 0 16px"></p>
  <!-- SELL -->
  <section id="tab-sell">
   <div class="card compose">
@@ -241,7 +246,15 @@ dialog h2{font-size:20px;margin-bottom:4px}
 <dialog id="sheet" aria-labelledby="sheetT">
  <h2 id="sheetT">You and your agent</h2>
  <p class="muted" id="foot" style="margin:0">Every person, item and agent here is demo data. Nothing is really bought or sold.</p>
- <div id="asWrap" hidden><label for="as">I am</label><select id="as"></select></div>
+ <div id="asWrap" hidden><label for="as">I am</label><select id="as"></select>
+  <details class="more"><summary>Join as a new person</summary>
+   <form id="newWho" class="inline" style="flex-wrap:wrap;margin-top:6px"><input id="newName" maxlength="40" placeholder="Name" aria-label="New person's name" style="flex:1 1 140px">
+   <select id="newStreet" aria-label="Street" style="width:auto"><option>Elm Road</option><option>Oak Street</option><option>Ash Lane</option><option>Birch Close</option></select><button type="submit">Join</button></form></details>
+  <button type="button" class="link" id="newWin" style="padding:6px 0">Open another window as someone else</button>
+ </div>
+ <div id="scWrap" hidden><label for="scPick">Try a real-life situation</label>
+  <div class="inline"><select id="scPick"></select><button type="button" id="scGo" class="ghost">Load</button></div>
+  <p class="hint" id="scWhat"></p><p class="hint">Loading one starts the market afresh.</p></div>
  <label>Market day</label>
  <div class="inline"><b id="dayBig" style="font:800 22px Outfit,sans-serif;flex:1">Day 1</b><button id="tick" class="ghost">Skip ahead a day</button></div>
  <p class="hint">Lets every agent do a day's work straight away.</p>
@@ -473,6 +486,13 @@ function tick(){
  if(!mine)toast(`Day ${S.day}: agents checked every listing and want.`);
 }
 const needsYou=d=>{const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);return(d.stage==='agreed'&&((l.seller==='you'&&!d.ok?.s)||(w.who==='you'&&!d.ok?.b)))||pickupNeedsYou(d)||questionNeedsYou(d)||moreNeedsYou(d);};
+// While talking, show whose agent is working on its reply, so you can watch the haggle live.
+function typing(d,l,w){
+ if(!SERVER||!d.turn||d.swap?.state==='asked')return'';
+ const who=d.turn==='seller'?l.seller:w.who;
+ if(PEOPLE[who]?.outside)return'';
+ return`<div class="msg ${d.turn==='seller'?'s':'b'} typing" aria-label="${esc(agentOf(who))} is replying"><small>${esc(agentOf(who))}</small><span class="dots"><i></i><i></i><i></i></span></div>`;
+}
 // Pickup and questions: what to show, and whether the viewer has to do anything.
 function pickupHTML(d,you,other){
  const pk=d.pickup;if(!pk||!you||!SERVER)return'';
@@ -631,13 +651,15 @@ function render(){
  const going=live.filter(d=>!needs.includes(d));
  const collect=ds.filter(d=>SERVER&&d.stage==='done'&&!d.collected&&!pickupNeedsYou(d));
  for(const d of ds)if(SERVER&&d.stage==='done'&&!d.collected&&pickupNeedsYou(d))needs.push(d);
- const past=ds.filter(d=>!live.includes(d)&&!collect.includes(d)&&!needs.includes(d));
+ const ended=ds.filter(d=>!live.includes(d)&&!collect.includes(d)&&!needs.includes(d));
+ // Deals that just ended stay in view for a day, so a lost deal isn't hidden away.
+ const recent=ended.filter(d=>d.stage!=='done'&&d.endedDay!=null&&S.day-d.endedDay<=1),past=ended.filter(d=>!recent.includes(d));
  // Keep anything typed in a pickup message box across the 4-second refresh.
  const typed={};let focus=null;
  document.querySelectorAll('#deals form.say input').forEach(i=>{typed[i.form.dataset.say]=i.value;if(i===document.activeElement)focus=i.form.dataset.say;});
  const group=(t,list)=>list.length?`<div class="sec"><h2>${t}</h2><span class="muted">${list.length}</span></div><div class="deals">${list.map(dealCard).join('')}</div>`:'';
- setHTML($('deals'),(live.length||collect.length?'':`<div class="empty" style="margin-top:8px">No deals yet. List something, or ask your agent to watch for something. ${SERVER?'Agents get to work straight away.':'Then skip ahead a day from the menu at the top.'}</div>`)
-  +group('Needs you',needs)+group('To collect',collect)+group('Agents talking',going)
+ setHTML($('deals'),(live.length||collect.length||needs.length||recent.length?'':`<div class="empty" style="margin-top:8px">No deals yet. List something, or ask your agent to watch for something. ${SERVER?'Agents get to work straight away.':'Then skip ahead a day from the menu at the top.'}</div>`)
+  +group('Needs you',needs)+group('To collect',collect)+group('Agents talking',going)+group('Just ended',recent)
   +(past.length?`<details class="fold" data-k="past" style="margin-top:24px"><summary>Past deals (${past.length})</summary><div class="deals">${past.map(dealCard).join('')}</div></details>`:''));
  for(const [id,v] of Object.entries(typed)){const i=document.querySelector(`#deals form[data-say="${id}"] input`);if(i){i.value=v;if(focus===id){i.focus();i.setSelectionRange(v.length,v.length);}}}
  const n=needs.length;
@@ -658,7 +680,7 @@ function dealCard(d){
  if(live&&you==='b'&&d.compete)note=`<p class="note">${d.others?`${d.others} other buyer${d.others>1?'s are':' is'} after this too. `:'Other buyers can go for this too. '}First deal you both say yes to wins.</p>`;
  if(live&&you==='s'&&d.rivals?.length)note=`<p class="note">Also interested: ${d.rivals.map(r=>`${esc(r.buyer)}${r.price?' '+gbp(r.price):''}${r.state==='agreed'&&r.buyer_said_yes?' (said yes)':r.state==='agreed'?' (agreed)':''}`).join(', ')}. First two-yes deal wins.</p>`;
  let main='';
- if(d.stage==='talking'&&d.swap?.state!=='asked')main=`<p class="muted" style="margin:10px 0 0">${SERVER?'Your agent replies within a few minutes.':'Skip ahead a day to see the next reply.'}</p>`;
+ if(d.stage==='talking'&&!SERVER)main=`<p class="muted" style="margin:10px 0 0">Skip ahead a day to see the next reply.</p>`;
  if(d.stage==='agreed'){
   const autoMine=d.autoYes?.[you==='s'?'seller':'buyer'];
   const status=you?(youYes?`${autoMine?'Your agent said yes for you, within your price.':'Your yes is in.'} Waiting for ${esc(other)}.`:`${esc(other)} ${d.ok?.[them]?'said yes':'hasn\u2019t said yes yet'}${d.yesBy?` · say yes by day ${d.yesBy}`:''}`):`Seller ${d.ok.s?'said yes':'to say yes'} · buyer ${d.ok.b?'said yes':'to say yes'}`;
@@ -685,7 +707,7 @@ function dealCard(d){
  return `<article class="card deal">
  <div class="top">${thumb(l)}<div style="flex:1"><h3>${esc(d.bundle?d.bundle.items.map(i=>i.title).join(' + '):l.title)}</h3><div class="who2">${whoLine}</div></div>${tag}</div>
  ${main}${extra}${note}
- ${d.stage==='talking'?`<div class="chat">${chat}</div>`:`<details class="fold" data-k="c${d.id}"><summary>How the agents haggled (${d.msgs.length})</summary><div class="chat">${chat}</div></details>`}
+ ${d.stage==='talking'?`<div class="chat">${chat}${typing(d,l,w)}</div>`:`<details class="fold" data-k="c${d.id}"><summary>How the agents haggled (${d.msgs.length})</summary><div class="chat">${chat}</div></details>`}
  </article>`;
 }
 
@@ -1014,7 +1036,7 @@ $('send').onclick=()=>{
 // ---------- shared server mode ----------
 // When this page is served by server/server.js, everything above runs against the real shared market.
 // Opened as a file or as a Claude artifact, it stays the self-contained simulation.
-let SERVER=false,me='you',outsideKey=null,SLOTS=[],PREFS=null;
+let refreshPeople=null,SERVER=false,me='you',outsideKey=null,SLOTS=[],PREFS=null;
 function renderPrefs(){
  if(!PREFS)return;$('prefsWrap').hidden=false;
  setHTML($('prefSlots'),SLOTS.map(x=>`<button type="button" data-pslot="${esc(x)}" aria-pressed="${PREFS.slots.includes(x)}">${esc(x)}</button>`).join(''));
@@ -1038,6 +1060,7 @@ const STAGE={talking:'talking',agreed:'agreed',confirmed:'done'};
 async function load(){
  const v=await api('GET','/api/view');
  const id=x=>x===v.me?'you':x==='you'?'you_':x; // the page calls whoever is viewing 'you'
+ if(refreshPeople&&Object.entries(v.people).some(([k,p])=>!p.outside&&!$('as').querySelector(`option[value="${CSS.escape(k)}"]`)))refreshPeople();
  for(const k of Object.keys(PEOPLE))delete PEOPLE[k];
  for(const [k,p] of Object.entries(v.people))PEOPLE[id(k)]={name:k===v.me?'You':p.name,rel:v.relation[k],outside:p.outside};
  const L=l=>({compete:l.buyers==='several compete',id:l.id,seller:id(l.seller.id),title:l.title,desc:l.description,cat:l.category,cond:l.condition,price:l.price,floor:l.floor,circle:l.circle,status:l.status,fresh:l.fresh,views:l.views||0,log:l.log||[],kw:l.keywords,img:l.img,day:l.listed_day});
@@ -1048,7 +1071,7 @@ async function load(){
   if(!S.listings.some(l=>l.id===d.listing.id))S.listings.push(L(d.listing));
   const wid='d'+d.id;S.wants.push({id:wid,who:id(d.buyer.id),q:d.watch.q,max:d.watch.max,done:true,hidden:true});
   return{id:d.id,lid:d.listing.id,wid,yesBy:d.yes_by_day,stage:STAGE[d.state]||'no deal',price:d.price,ok:{s:d.yes?.seller===true,b:d.yes?.buyer===true},msgs:d.moves.map(m=>({from:m.side==='seller'?'s':'b',text:m.text})),
-   endText:d.end_reason?.text,autoYes:d.auto_yes,pickup:d.pickup,question:d.question,bundle:d.bundle,hold:d.hold,swap:d.swap,compete:d.compete,others:d.others_talking,rivals:d.rivals,chat:d.chat,collected:d.collected,contactStreet:d.contact_street};
+   endText:d.end_reason?.text,autoYes:d.auto_yes,endedDay:d.ended_day,turn:d.turn,pickup:d.pickup,question:d.question,bundle:d.bundle,hold:d.hold,swap:d.swap,compete:d.compete,others:d.others_talking,rivals:d.rivals,chat:d.chat,collected:d.collected,contactStreet:d.contact_street};
  });
  S.wants=S.wants.filter(w=>!w.hidden||S.deals.some(d=>d.wid===w.id));
  render();
@@ -1092,14 +1115,34 @@ async function serverSend(){
 async function boot(){
  try{const h=await fetch('/api/health').then(r=>r.json());SERVER=h&&h.market==='corner-market';SERVER_AI=!!(SERVER&&h.ai&&h.ai!=='off');}catch(e){}
  if(!SERVER){findMatches();render();return;}
- try{me=localStorage.getItem('cm-as')||'you';}catch(e){}
- const ppl=await fetch('/api/people').then(r=>r.json());
- if(!ppl.some(p=>p.id===me))me='you';
- $('as').innerHTML=ppl.map(p=>`<option value="${esc(p.id)}"${p.id===me?' selected':''}>${esc(p.name)}${p.demo?' (demo)':''}</option>`).join('');
+ // Each window is its own person: ?as= in the address, then this tab's choice, then the last one used.
+ const qs=new URLSearchParams(location.search);
+ try{me=qs.get('as')||sessionStorage.getItem('cm-as')||localStorage.getItem('cm-as')||'you';}catch(e){}
+ let ppl=[];
+ const av=()=>{const n=ppl.find(p=>p.id===me)?.name||'You';$('whoAv').textContent=n[0].toUpperCase();$('who').setAttribute('aria-label',`${n}. Switch person and settings`);document.title=`${n} · Corner market`;};
+ const people=async()=>{ppl=await fetch('/api/people').then(r=>r.json());if(!ppl.some(p=>p.id===me))me='you';
+  $('as').innerHTML=ppl.map(p=>`<option value="${esc(p.id)}"${p.id===me?' selected':''}>${esc(p.name)}${p.demo?' (demo)':''}</option>`).join('');av();};
+ await people();refreshPeople=people;
  $('asWrap').hidden=false;
- const av=()=>{const n=ppl.find(p=>p.id===me)?.name||'You';$('whoAv').textContent=n[0];$('who').setAttribute('aria-label',`${n}. Switch person and demo controls`);};av();
- $('as').onchange=()=>{me=$('as').value;PREFS=null;av();for(const k of ['mine','feed','deals','myWants'])$(k)._h=null;try{localStorage.setItem('cm-as',me);}catch(e){}load();};
- $('foot').textContent='Everyone on this server shares one market. Demo neighbours say yes on their own; Robin and Alex tap yes themselves. Nothing is really bought or sold.';
+ const switchTo=id=>{me=id;PREFS=null;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
+  if(qs.has('as')){qs.delete('as');history.replaceState(null,'',location.pathname+(qs.size?'?'+qs:'')+location.hash);}return load();};
+ $('as').onchange=()=>switchTo($('as').value);
+ $('newWho').onsubmit=async e=>{e.preventDefault();const name=$('newName').value.trim();if(!name)return $('newName').focus();
+  const p=await api('POST','/api/people',{name,street:$('newStreet').value});$('newName').value='';await people();await switchTo(p.id);toast(`You’re ${p.name} in this window.`);};
+ $('newWin').onclick=()=>open(location.pathname+'?pick=1','_blank');
+ if(qs.get('pick')==='1'){$('sheet').showModal?.();qs.delete('pick');history.replaceState(null,'',location.pathname+location.hash);}
+ // Real-life situations to play with several windows open.
+ const scs=await fetch('/api/scenarios').then(r=>r.json()).catch(()=>null);
+ if(scs?.scenarios?.length){$('scWrap').hidden=false;$('scPick').innerHTML=scs.scenarios.map(x=>`<option value="${esc(x.id)}">${esc(x.title)}</option>`).join('');
+  const sh=()=>{const x=scs.scenarios.find(y=>y.id===$('scPick').value);$('scWhat').textContent=x?`${x.what} Open windows as: ${x.windows}.`:'';};sh();$('scPick').onchange=sh;
+  $('scGo').onclick=async()=>{const r=await api('POST','/api/scenario',{id:$('scPick').value});try{sessionStorage.setItem('cm-sc',JSON.stringify(r));}catch(e){}
+   await people();showScenario();$('sheet').close?.();toast('Situation loaded. Open more windows from the menu to play every part.');for(const k of ['mine','feed','deals','myWants'])$(k)._h=null;load();};
+  if(scs.pace_seconds)$('foot').textContent=`Live mode: agents make one move every ${scs.pace_seconds} seconds, so you can watch them haggle. `;}
+ $('foot').textContent+='Everyone on this server shares one market. Demo neighbours say yes on their own. Nothing is really bought or sold.';
+ showScenario();
+ // Live: the server nudges every window on each change.
+ let live=false;
+ try{const es=new EventSource('/api/stream');let t=null;es.onopen=()=>{live=true;};es.onerror=()=>{live=false;};es.onmessage=()=>{clearTimeout(t);t=setTimeout(()=>load().catch(()=>{}),150);};}catch(e){}
  const card=await fetch('/.well-known/agent-card.json').then(r=>r.json());
  $('manifest').textContent=JSON.stringify(card,null,2);
  document.querySelector('.api').innerHTML=[['GET /.well-known/agent-card.json','who we are and what agents can do'],['POST /agents','register, get a key'],['GET /listings?q=&max=','search public listings'],['POST /watches','get matched when something fits'],['POST /deals/{id}/moves','offer, counter, accept, decline'],['POST /listings','list stock, for example from a shop'],['GET /events','what happened to your deals']].map(([a,b])=>`<div><code>${a}</code><span class="muted">${b}</span></div>`).join('');
@@ -1107,7 +1150,13 @@ async function boot(){
  $('reqEx').onclick=e=>{const b=e.target.closest('[data-r]');if(b)$('req').value=JSON.stringify(SREQ[b.dataset.r],null,2);};
  $('req').value=JSON.stringify(SREQ.Search,null,2);
  await load();
- setInterval(()=>{if(!document.hidden)load().catch(()=>{});},4000);
+ let tickN=0;setInterval(()=>{tickN++;if(!document.hidden&&(!live||tickN%4===0))load().catch(()=>{});},4000);
+}
+function showScenario(){
+ let sc=null;try{sc=JSON.parse(sessionStorage.getItem('cm-sc')||'null');}catch(e){}
+ $('scNote').hidden=!sc;if(!sc)return;
+ $('scNote').innerHTML=`<b>${esc(sc.title)}</b><br>${esc(sc.what)} <span class="muted">Windows: ${esc(sc.windows)}.</span> <button class="link" id="scX" style="padding:0 4px;min-height:0">Hide</button>`;
+ $('scX').onclick=()=>{try{sessionStorage.removeItem('cm-sc');}catch(e){}showScenario();};
 }
 
 // ---------- boot ----------

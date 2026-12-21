@@ -5,40 +5,54 @@
 const gbp = n => '£' + Math.round(n);
 const lastBy = (d, side) => [...d.moves].reverse().find(m => m.side === side && m.price != null);
 
+// Neither agent ever names its own person's secret number: the seller's lowest price or the buyer's top price.
 // Round up to the next £5 strictly above the floor, so a clamped counter never shows the exact floor.
-const aboveFloor = (floor, price) => Math.min(price, Math.max(floor, Math.ceil((floor + 1) / 5) * 5));
+const aboveFloor = (floor, price) => Math.min(price, Math.max(floor + 1, Math.ceil((floor + 1) / 5) * 5));
+// The buyer's side of the same idea: the next £5 strictly below the top price, or £1 under if that's no higher than before.
+const belowMax = (max, prev = 0) => { const r = Math.floor((max - 1) / 5) * 5; return r > prev ? r : max - 1; };
+const ACTIVE = ['talking', 'agreed'];
+const othersTalking = (d, l, m) => m.dealsFor(l.id).some(o => o !== d && ACTIVE.includes(o.state));
 
 function buyer(d, l, w, m) {
   const mine = lastBy(d, 'buyer');
   const theirs = lastBy(d, 'seller');
   const name = m.name(w.buyer);
   if (!mine) {
-    // Open at the asking price if it is comfortably in budget, else a bit under the top price.
-    const open = Math.min(l.price, Math.round(w.max * 0.9));
-    return { type: 'offer', price: open, text: `Hi, I'm ${name}'s agent. They're after ${w.q}. Is "${l.title}" still available? We can do ${gbp(open)}.` };
+    // Start below the asking price: about 15% under if it's in budget, else a little under the top price.
+    let open = l.price <= w.max ? Math.round(l.price * 0.85) : Math.min(Math.round(w.max * 0.85), belowMax(w.max));
+    open = Math.max(1, Math.min(open, l.price));
+    // Never quote what the person typed: it may hold their top price.
+    return { type: 'offer', price: open, text: `Hi, I'm ${name}'s agent. Is "${l.title}" still available? We could do ${gbp(open)}.` };
   }
   if (!theirs) return null; // seller hasn't replied with a price yet
-  if (theirs.price <= w.max) return { type: 'accept', text: `${gbp(theirs.price)} is within budget. Deal.` };
-  if (!mine.final) return { type: 'offer', price: w.max, final: true, text: `${gbp(w.max)} is the most we can do. Would you take that as a final offer?` };
-  return { type: 'decline', text: 'Too much for us, sorry. Good luck with the sale!' };
+  if (theirs.price <= w.max) return { type: 'accept', text: `${gbp(theirs.price)} works for us. Deal.` };
+  if (!mine.final) {
+    const last = belowMax(w.max, mine.price);
+    if (last > mine.price && last < w.max) return { type: 'offer', price: last, final: true, text: `We can stretch to ${gbp(last)}, and that's our best. Would that work?` };
+  }
+  return { type: 'decline', text: 'That\u2019s more than we can do, sorry. Good luck with the sale!' };
 }
 
-function seller(d, l) {
+function seller(d, l, m) {
   const offer = lastBy(d, 'buyer');
   if (!offer) return null;
   const p = offer.price;
+  const asked = lastBy(d, 'seller');
   if (p >= l.price) return { type: 'accept', text: `Yes, ${gbp(p)} works. I'll check with my person.` };
   if (offer.final) {
-    return p >= l.floor
-      ? { type: 'accept', text: `Fair enough, ${gbp(p)} it is.` }
-      : { type: 'decline', text: 'Sorry, we can\u2019t go that low. Good luck with the search!' };
+    if (p >= l.floor) return { type: 'accept', text: `Fair enough, ${gbp(p)} it is.` };
+    // One last try at a number just above the floor, if it's lower than what we already asked.
+    const last = aboveFloor(l.floor, l.price);
+    if (last < (asked?.price ?? l.price) && last > l.floor) return { type: 'counter', price: last, final: true, text: `We can't go that low. ${gbp(last)} is the best we can do.` };
+    return { type: 'decline', text: 'Sorry, we can\u2019t go that low. Good luck with the search!' };
   }
   let c = Math.round((p + l.price) / 2);
-  if (c < l.floor) c = aboveFloor(l.floor, l.price);
-  const asked = lastBy(d, 'seller');
+  if (c <= l.floor) c = aboveFloor(l.floor, l.price);
   if (asked && asked.price <= c) c = asked.price; // never go back up
+  // Only mention other interest when another buyer really is talking.
+  const busy = othersTalking(d, l, m) ? 'Another buyer is interested too. ' : '';
   return c > p
-    ? { type: 'counter', price: c, text: p >= l.floor ? `It's had good interest. Could you meet in the middle at ${gbp(c)}?` : `That's a bit low for us, sorry. Could you do ${gbp(c)}?` }
+    ? { type: 'counter', price: c, text: p >= l.floor ? `${busy}Could you meet in the middle at ${gbp(c)}?` : `${busy}That's a bit low for us, sorry. Could you do ${gbp(c)}?` }
     : { type: 'accept', text: `Fair enough, ${gbp(p)} it is.` };
 }
 
@@ -59,4 +73,4 @@ function keepFresh(l, m) {
   }
 }
 
-module.exports = { buyer, seller, keepFresh, aboveFloor };
+module.exports = { buyer, seller, keepFresh, aboveFloor, belowMax };

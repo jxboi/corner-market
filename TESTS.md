@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 20 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 6 server tests are in [`test/server.test.js`](test/server.test.js), and the 10 AI agent tests are in [`test/ai.test.js`](test/ai.test.js). 42 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 31 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), and the 10 AI agent tests are in [`test/ai.test.js`](test/ai.test.js). 54 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -58,6 +58,24 @@ The 20 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 ti
 | a buyer whose talks ended gets another go once the price drops | Priya can't reach £45, so talks end and Priya isn't re-matched at that price. When Robin drops the price to £34, Priya is matched again. |
 | the seller can edit a live listing | Title, description and buyer mode change. Narrowing the audience to family only ends Priya's talks, because Priya can no longer see it. Someone else can't edit it. |
 
+## Fixes from the buyer journey test
+
+| Test | What it checks |
+|---|---|
+| no agent message ever reveals the seller's lowest price or the buyer's top price | 400 random price, lowest price and budget combinations, haggled out by the built-in agents. Every £ amount in every message is that move's own price or the other side's last price. The seller never offers exactly the lowest price and the buyer never offers exactly the top price. The buyer's own words are never quoted. Deals in budget always agree. |
+| what a buyer typed is shown to others without the price | "kids bike, up to £44" shows as "kids bike". No £ in the seller's view or the neighbours' list. |
+| the buyer's agent starts below the asking price… | Opens at 85% of the asking price. "Another buyer is interested" only when one is. |
+| every ended deal says why, in each side's words | Losing to another buyer names the rule. A declined drill tells the buyer it couldn't come down within their top price, without the floor, and tells the seller the floor. |
+| "No thanks, not for me" sticks… | Not for me: no new deal after a price drop, from any of the buyer's watches. Too expensive: a new deal only once the price drops. |
+| one deal per buyer per listing | Two similar watches don't open two deals on one drill. |
+| a buyer can raise a watch's top price, or stop it | Raising the price gives the drill another go. Stopping ends the talks with a reason. Only the buyer can change it. |
+| "get this for me" pins a watch to one listing | It waits behind Priya, gets its turn when Priya's talks end, and never matches anything else. |
+| items too far over budget are offered as a hint | The £45 drill is a near miss for a £20 watch, not a deal. |
+| competing buyers are told so | The buyer sees how many others are talking. The seller sees each one's price and yes. Buyers don't see each other. |
+| after both yeses the two people can message… | Contact name and street, messages both ways, nobody else can post, mark collected. |
+
+Server test added: **buyer endpoints**. Near misses, `PATCH` and `DELETE` on a watch, the `not_for_me` reason, a pinned watch, pickup messages (not logged) and collected.
+
 ## Not covered yet
 
 - **Most of the web server and API.** Size limits, photo checks, logging and a wrong key are tested (see below). Rate limits and the `/confirm/{token}` page were only tried by hand.
@@ -66,7 +84,7 @@ The 20 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 ti
 - **Saving to disk** in `data/market.json`, and webhooks to outside agents' `callback_url`.
 - **Timing.** Two people or agents acting at the same moment.
 
-The quickest additions would be API tests using `server.js`'s exported server, and a keep-it-fresh test.
+The quickest additions would be a keep-it-fresh test and an automated browser test of the buyer and seller journeys.
 
 ## The timer (`test/scheduler.test.js`)
 
@@ -92,6 +110,8 @@ These start the real server with the timer and log output off, and read the log 
 | every request is logged | Each line has method, path, status, time in ms and who (agent id, person, or `unknown-key` for a wrong key). Query values are left out, only their names are kept. Agent sign-ups are logged. |
 | logs never contain secrets | After a listing with a secret lowest price, a watch with a secret top price, a deal and a confirm link, the log has none of those prices, no key, no confirm token, no request body. `/confirm/...` is logged as `/confirm/***`. |
 | a refused move is logged as a warning | An offer above the buyer's top price is logged at WARN with `err=above_max`. |
+| buyer endpoints | Near misses, changing and stopping a watch, saying no with a reason, "get this for me", pickup messages and collected. |
+| AI is off without a key | `/api/health` says `ai: "off"` and the listing writer endpoint answers 503 `ai_off`, so the app uses quick mode. |
 
 ## AI agents (fake model, no network)
 

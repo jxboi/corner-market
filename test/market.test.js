@@ -6,6 +6,8 @@ const seed = require('../server/seed');
 
 const fresh = () => new Market(seed());
 const dealOn = (m, lid) => m.s.deals.find(d => d.lid === lid);
+// Let the built-in agents keep replying until nobody has a move left (minutes apart in real time).
+const talk = m => { for (let i = 0; i < 20 && m.replyAll(); i++); };
 
 test('audience levels: family, friends, street, neighbourhood', () => {
   const m = fresh();
@@ -120,8 +122,8 @@ test('one active deal per listing; a no frees the listing for the next buyer', (
   assert.equal(m.s.deals.filter(d => d.lid === 1).length, 1);
   const d = dealOn(m, 1);
   assert.equal(d.wid, a.id);
-  // Alex's agent offered the asking price, Grace's agent accepts on the next tick
-  m.tick();
+  // The agents haggle and agree within budget
+  talk(m);
   assert.equal(d.state, 'agreed');
   m.confirm(d.id, 'alex', false);
   assert.equal(d.state, 'no_deal');
@@ -134,7 +136,7 @@ test('quiet deals expire and watches cap at 3 new matches a day', () => {
   const m = fresh();
   const { agent_id } = m.registerAgent({ name: 'Slow', owner: 'Someone' });
   for (let i = 0; i < 4; i++) m.createListing('tom', { title: `Ladder ${i}`, price: 20, circle: 4, cat: 'Tools & garden' });
-  // Tom's own watch can't match his own listings
+  // Tom's own watch can't match Tom's own listings
   const w = m.createWatch(agent_id, { q: 'ladder', max: 30 });
   assert.equal(m.s.deals.filter(d => d.wid === w.id).length, 3);
   const d = m.s.deals.find(x => x.wid === w.id);
@@ -173,7 +175,7 @@ test('seller can let several buyers compete; first to two yeses wins', () => {
   const l = m.createListing('tom', { title: 'Kettle, works fine', price: 10, floor: 8, circle: 4, compete: true });
   const ds = m.dealsFor(l.id);
   assert.equal(ds.length, 3, 'three buyers talking at once');
-  m.tick(); // Tom's agent accepts each asking-price offer
+  talk(m); // the agents haggle; all three agree within budget
   const sams = ds.find(d => d.wid === c.id);
   assert.equal(sams.state, 'confirmed', 'Sam is a demo resident, both yeses at once');
   assert.equal(m.listing(l.id).status, 'sold');
@@ -206,7 +208,7 @@ test('an agreed deal lapses if both people have not said yes in 2 days, and the 
   const m = fresh();
   const w = m.createWatch('alex', { q: 'pine desk', max: 40 }); // Alex is a real person, must tap yes
   const d = m.dealsFor(1)[0];
-  m.tick();
+  talk(m);
   assert.equal(d.state, 'agreed');
   const pub = m.publicDeal(d, 'alex');
   assert.equal(pub.yes_by_day, d.agreedDay + 2);
@@ -223,7 +225,7 @@ test('a sold deal names who to arrange pickup with', () => {
   const m = fresh();
   m.createWatch('alex', { q: 'pine desk', max: 40 });
   const d = m.dealsFor(1)[0];
-  m.tick();
+  talk(m);
   m.confirm(d.id, 'alex', true);
   assert.equal(d.state, 'confirmed');
   assert.equal(m.publicDeal(d, 'alex').contact, 'Grace, Ash Lane');
@@ -265,4 +267,186 @@ test('the seller can edit a live listing; narrowing who sees it stops talks with
   m.updateListing('you', l.id, { circle: 1 }); // family only: Priya is a friend, not family
   assert.equal(d.state, 'withdrawn');
   assert.throws(() => m.updateListing('alex', l.id, { price: 1 }), /Only the seller/);
+});
+
+// ---------- fixes from the buyer journey test ----------
+
+const { cleanQ } = require('../server/market');
+
+test('no agent message ever reveals the seller\u2019s lowest price or the buyer\u2019s top price', () => {
+  // Many price, floor and budget combinations, haggled out by the built-in agents.
+  let seed = 7; const rnd = n => { seed = (seed * 16807) % 2147483647; return seed % n; };
+  let deals = 0, agreedInBudget = 0;
+  for (let i = 0; i < 400; i++) {
+    const m = fresh();
+    const price = 6 + rnd(120), floor = Math.max(1, price - rnd(Math.ceil(price * 0.6))), max = Math.max(1, Math.round(price * (0.6 + rnd(70) / 100)));
+    const w = m.createWatch('alex', { q: `garden bench, up to £${max}`, max });
+    const l = m.createListing('tom', { title: 'Garden bench', price, floor, circle: 4 });
+    talk(m);
+    for (const d of m.dealsFor(l.id)) {
+      deals++;
+      if (max >= price) { assert.ok(['agreed', 'confirmed'].includes(d.state), `in budget always agrees (${price}/${floor}/${max})`); agreedInBudget++; }
+      let last = { seller: price, buyer: null };
+      for (const mv of d.moves) {
+        const other = mv.side === 'seller' ? 'buyer' : 'seller';
+        const allowed = new Set([mv.price, last[other]].filter(x => x != null).map(x => '£' + x));
+        for (const amt of mv.text.match(/£\d+/g) || []) assert.ok(allowed.has(amt), `${mv.side} said "${mv.text}" (${price}/${floor}/${max})`);
+        if (mv.side === 'seller' && mv.type !== 'accept' && floor < price) assert.notEqual(mv.price, floor, `seller named the floor (${price}/${floor}/${max})`);
+        if (mv.side === 'buyer' && mv.type !== 'accept') assert.notEqual(mv.price, max, `buyer named the top price (${price}/${floor}/${max})`);
+        assert.ok(!/up to|garden bench, /i.test(mv.text), 'the buyer\u2019s own words are never quoted');
+        if (mv.price != null) last[mv.side] = mv.price;
+      }
+    }
+    void w;
+  }
+  assert.ok(deals > 300 && agreedInBudget > 50, `${deals} deals, ${agreedInBudget} in budget`);
+});
+
+test('what a buyer typed is shown to others without the price', () => {
+  assert.equal(cleanQ('kids bike, up to £44'), 'kids bike');
+  assert.equal(cleanQ('a desk for my daughter, under £40'), 'a desk for my daughter');
+  assert.equal(cleanQ('sofa under 100'), 'sofa');
+  const m = fresh();
+  m.createWatch('alex', { q: 'kids bike, up to £44', max: 44 });
+  const l = m.createListing('you', { title: 'Kids bike', price: 45, floor: 38, cat: 'Bikes', circle: 4 });
+  const d = m.dealsFor(l.id).find(x => m.watch(x.wid).buyer === 'alex') || m.dealsFor(l.id)[0];
+  assert.ok(!JSON.stringify(m.view('you')).includes('£44'), 'not in the seller\u2019s view');
+  assert.ok(!JSON.stringify(m.view('grace').watches).includes('£'), 'not in the neighbours\u2019 list');
+  void d;
+});
+
+test('the buyer\u2019s agent starts below the asking price and only mentions other buyers when there are some', () => {
+  const m = fresh();
+  m.createWatch('alex', { q: 'desk', max: 40 });
+  const d = dealOn(m, 1);
+  assert.equal(d.moves[0].price, Math.round(30 * 0.85));
+  m.replyAll();
+  assert.ok(!/interest/i.test(d.moves[1].text), 'nobody else is talking');
+  const k = m.createListing('tom', { title: 'Kettle', price: 20, floor: 12, circle: 4, compete: true });
+  m.createWatch('alex', { q: 'kettle', max: 30 });
+  m.createWatch('you', { q: 'kettle', max: 30 });
+  m.replyAll();
+  assert.ok(m.dealsFor(k.id).some(x => /Another buyer is interested/.test(x.moves[1]?.text || '')));
+});
+
+test('every ended deal says why, in each side\u2019s words', () => {
+  const m = fresh();
+  // Lost to another buyer: the first deal both people say yes to wins.
+  const l = m.createListing('you', { title: 'Lego box', price: 30, floor: 22, cat: 'Toys', circle: 4, compete: true });
+  m.createWatch('alex', { q: 'lego', max: 30 });
+  talk(m);
+  const alexD = m.dealsFor(l.id).find(d => m.watch(d.wid).buyer === 'alex');
+  const graceD = m.dealsFor(l.id).find(d => m.watch(d.wid).buyer === 'grace');
+  m.confirm(alexD.id, 'alex', true);
+  m.confirm(graceD.id, 'you', true);
+  assert.equal(alexD.state, 'no_deal');
+  assert.match(m.publicDeal(alexD, 'alex').end_reason.text, /Robin, no\. 7 went with another buyer/);
+  // The seller's agent couldn't come down far enough.
+  m.createWatch('alex', { q: 'cordless drill', max: 34 });
+  talk(m);
+  const drill = m.dealsFor(3).at(-1);
+  assert.equal(drill.state, 'no_deal');
+  const buyerSees = m.publicDeal(drill, 'alex').end_reason.text, sellerSees = m.publicDeal(drill, 'tom').end_reason.text;
+  assert.match(buyerSees, /couldn't come down/);
+  assert.ok(!buyerSees.includes('£35'), 'the buyer never learns the floor');
+  assert.match(sellerSees, /below your lowest price \(£35\)/);
+});
+
+test('"No thanks, not for me" sticks; "too expensive" tries again after a price drop', () => {
+  const m = fresh();
+  const a = m.createWatch('alex', { q: 'cordless drill', max: 45 });
+  talk(m);
+  const d1 = m.dealsFor(3)[0];
+  m.confirm(d1.id, 'alex', false, 'not_for_me');
+  m.createWatch('alex', { q: 'drill', max: 45 }); // a second watch for the same thing
+  m.updateListing('tom', 3, { price: 40 });
+  assert.equal(m.dealsFor(3).length, 1, 'not matched again, by either watch');
+  assert.match(m.publicDeal(d1, 'alex').end_reason.text, /won.t bring this one up again/);
+
+  const m2 = fresh();
+  m2.createWatch('alex', { q: 'cordless drill', max: 45 });
+  talk(m2);
+  m2.confirm(m2.dealsFor(3)[0].id, 'alex', false, 'too_expensive');
+  m2.updateListing('tom', 3, { title: 'Bosch cordless drill, two batteries' });
+  assert.equal(m2.dealsFor(3).length, 1, 'an edit at the same price is no new go');
+  m2.updateListing('tom', 3, { price: 40 });
+  assert.equal(m2.dealsFor(3).length, 2, 'cheaper, another go');
+  void a;
+});
+
+test('one deal per buyer per listing, even with two similar watches', () => {
+  const m = fresh();
+  m.createWatch('alex', { q: 'cordless drill', max: 34 });
+  m.createWatch('alex', { q: 'drill', max: 45 });
+  assert.equal(m.dealsFor(3).filter(d => ['talking', 'agreed'].includes(d.state)).length, 1);
+});
+
+test('a buyer can raise a watch\u2019s top price, or stop it', () => {
+  const m = fresh();
+  const w = m.createWatch('alex', { q: 'cordless drill', max: 34 });
+  talk(m);
+  assert.equal(m.dealsFor(3)[0].state, 'no_deal');
+  m.updateWatch('alex', w.id, { max: 45 });
+  const again = m.dealsFor(3)[1];
+  assert.ok(again, 'raising the top price gives another go');
+  m.updateWatch('alex', w.id, { stop: true });
+  assert.equal(w.done, true);
+  assert.equal(again.state, 'withdrawn');
+  assert.equal(m.publicDeal(again, 'alex').end_reason.text, 'You stopped watching for this.');
+  assert.throws(() => m.updateWatch('grace', w.id, { max: 50 }), /Only the buyer/);
+});
+
+test('"get this for me" pins a watch to one listing, and waits its turn', () => {
+  const m = fresh();
+  const l = m.createListing('you', { title: 'Kids bike', price: 45, floor: 38, cat: 'Bikes', circle: 4 });
+  assert.equal(m.dealsFor(l.id).length, 1, 'Priya\u2019s agent got there first');
+  const w = m.createWatch('alex', { listing: l.id, max: 44 });
+  assert.equal(w.q, 'Kids bike');
+  assert.equal(m.dealsFor(l.id).length, 1, 'waiting behind Priya');
+  talk(m);
+  const mine = m.dealsFor(l.id).find(d => d.wid === w.id);
+  assert.ok(mine, 'Alex\u2019s agent got its turn once Priya\u2019s talks ended');
+  assert.ok(!m.s.deals.some(d => d.wid === w.id && d.lid !== l.id), 'pinned: no other listings');
+  assert.throws(() => m.createWatch('you', { listing: l.id, max: 10 }), /your own listing/);
+});
+
+test('items too far over budget are offered as a hint, not haggled', () => {
+  const m = fresh();
+  const w = m.createWatch('alex', { q: 'cordless drill', max: 20 });
+  assert.equal(m.dealsFor(3).length, 0);
+  assert.deepEqual(m.nearMisses(w).map(l => l.id), [3]);
+});
+
+test('competing buyers are told so, and the seller sees every offer', () => {
+  const m = fresh();
+  const l = m.createListing('you', { title: 'Lego box', price: 30, floor: 22, cat: 'Toys', circle: 4, compete: true });
+  m.createWatch('alex', { q: 'lego', max: 30 });
+  talk(m);
+  const alexD = m.dealsFor(l.id).find(d => m.watch(d.wid).buyer === 'alex');
+  const pub = m.publicDeal(alexD, 'alex');
+  assert.equal(pub.compete, true);
+  assert.equal(pub.others_talking, 1);
+  assert.equal(pub.rivals, undefined, 'buyers don\u2019t see each other');
+  const sellerView = m.publicDeal(alexD, 'you');
+  assert.equal(sellerView.rivals.length, 1);
+  assert.equal(sellerView.rivals[0].buyer, 'Grace, Ash Lane');
+  assert.equal(sellerView.rivals[0].buyer_said_yes, true);
+});
+
+test('after both yeses the two people can message about pickup and mark it collected', () => {
+  const m = fresh();
+  m.createWatch('alex', { q: 'pine desk', max: 40 });
+  const d = m.dealsFor(1)[0];
+  talk(m);
+  assert.throws(() => m.say(d.id, 'alex', 'hi'), /once both people have said yes/);
+  m.confirm(d.id, 'alex', true);
+  const pub = m.publicDeal(d, 'alex');
+  assert.equal(pub.contact, 'Grace, Ash Lane');
+  assert.equal(pub.contact_street, 'Ash Lane');
+  m.say(d.id, 'alex', 'Saturday morning OK?');
+  m.say(d.id, 'grace', 'Yes, any time after 10.');
+  assert.deepEqual(m.publicDeal(d, 'grace').chat.map(c => c.side), ['buyer', 'seller']);
+  assert.throws(() => m.say(d.id, 'tom', 'me too'), /not part of this deal/);
+  m.collected(d.id, 'alex');
+  assert.equal(m.publicDeal(d, 'grace').collected, true);
 });

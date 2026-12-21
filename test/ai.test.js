@@ -103,6 +103,7 @@ test('the guard refuses moves that break a limit or let a secret price slip', ()
   m.move(d.id, 'alex', { type: 'offer', price: 20, text: 'Would £20 do?' });
   assert.equal(seller({ type: 'counter', price: 27, text: 'Could you do £27?' }), null);
   assert.equal(seller({ type: 'counter', price: 21, text: 'Could you do £21?' }), 'below own floor');
+  assert.equal(seller({ type: 'counter', price: 22, text: 'Could you do £22?' }), 'names own floor');
   assert.equal(seller({ type: 'counter', price: 31, text: 'Could you do £31?' }), 'seller went back up');
   assert.equal(seller({ type: 'accept', text: 'Deal at £20.' }), 'accept breaks own limit');
   assert.equal(seller({ type: 'counter', price: 27, text: 'I can\u2019t go under £22, so how about £27?' }), 'text names a price not on the table');
@@ -114,7 +115,8 @@ test('the guard refuses moves that break a limit or let a secret price slip', ()
   assert.equal(buyer({ type: 'offer', price: 29, text: '£29?' }), 'above own max');
   assert.equal(buyer({ type: 'accept', text: 'OK, £29.' }), 'accept breaks own limit');
   assert.equal(buyer({ type: 'offer', price: 25, text: 'My budget is £28, so £25?' }), 'text names a price not on the table');
-  assert.equal(buyer({ type: 'offer', price: 28, final: true, text: '£28 is our best.' }), null, 'offering the limit itself is fine');
+  assert.equal(buyer({ type: 'offer', price: 28, final: true, text: '£28 is our best.' }), 'names own max', 'never offers exactly the top price');
+  assert.equal(buyer({ type: 'offer', price: 27, final: true, text: '£27 is our best.' }), null);
 });
 
 test('an unsafe or failed AI move falls back to the scripted agent, and the leak never reaches the deal', async () => {

@@ -89,6 +89,7 @@ footer{border-top:1px solid var(--line);padding:18px 0;color:var(--mute);font-si
     <p>Buy and sell with friends, family and neighbours. Everyone gets a free personal agent that writes your listings, keeps them fresh and haggles with other people's agents for you.</p>
    </div>
    <div class="clock">
+    <label id="asWrap" hidden style="margin:0;display:flex;gap:8px;align-items:center;font-weight:600">I am <select id="as" style="width:auto"></select></label>
     <span class="day" id="dayLabel">Day 1</span>
     <button id="tick" title="Let every agent do a day's work">Skip ahead a day</button>
    </div>
@@ -211,7 +212,7 @@ footer{border-top:1px solid var(--line);padding:18px 0;color:var(--mute);font-si
   </div>
  </section>
 </main>
-<footer><div class="wrap">Prototype. Every person, item and agent here is demo data, and nothing is really bought or sold. Your changes stay on this page until it is reloaded.</div></footer>
+<footer><div class="wrap" id="foot">Prototype. Every person, item and agent here is demo data, and nothing is really bought or sold. Your changes stay on this page until it is reloaded.</div></footer>
 <div class="toast" id="toast" hidden></div>
 
 <script>
@@ -396,6 +397,7 @@ function keepFresh(){
  }
 }
 function tick(){
+ if(SERVER)return api('POST','/api/tick').then(load).then(()=>toast(`Day ${S.day}: agents checked every listing and want.`));
  S.day++;
  keepFresh();
  S.deals.forEach(stepDeal);
@@ -414,7 +416,7 @@ function listingCard(l,opts={}){
  <div class="row" style="margin:0;justify-content:space-between"><span class="price">${gbp(l.price)}</span>
  ${l.status==='sold'?'<span class="tag ok">Sold</span>':l.status==='paused'?'<span class="tag">Paused</span>':''}</div>
  <h3>${esc(l.title)}</h3>
- <div class="muted">${esc(PEOPLE[l.seller].name)} · ${esc(l.cond)} · ${esc(CIRCLES[l.circle])}</div>
+ <div class="muted">${esc(PEOPLE[l.seller].name)} · ${esc(l.cond)} · ${esc(CIRCLES[l.circle])}${l.compete?' · buyers compete':''}</div>
  <p style="margin:4px 0">${esc(l.desc)}</p>
  <div>${(l.kw||[]).slice(0,5).map(k=>`<span class="tag">${esc(k)}</span>`).join('')}<span class="tag">${esc(l.cat)}</span></div>
  ${opts.mine?`<div class="muted">${l.views} views · lowest price ${gbp(l.floor)} (hidden from buyers)</div>
@@ -432,7 +434,7 @@ function render(){
  const feed=S.listings.filter(l=>l.seller!=='you'&&l.status==='live'&&visible(l,'you'));
  $('feed').innerHTML=feed.map(l=>listingCard(l)).join('');
  $('myWants').innerHTML=S.wants.filter(w=>w.who==='you'&&!w.done).map(w=>`<li>${esc(w.q)} <span class="muted">· up to ${gbp(w.max)}</span></li>`).join('')||'<li class="muted">Nothing yet.</li>';
- $('theirWants').innerHTML=S.wants.filter(w=>w.who!=='you').map(w=>`<li><b>${esc(PEOPLE[w.who].name)}</b>${w.outside||PEOPLE[w.who].outside?' <span class="tag">outside agent</span>':''}: ${esc(w.q)} <span class="muted">· up to ${gbp(w.max)}</span></li>`).join('');
+ $('theirWants').innerHTML=S.wants.filter(w=>w.who!=='you').map(w=>`<li><b>${esc(PEOPLE[w.who].name)}</b>${w.outside||PEOPLE[w.who].outside?' <span class="tag">outside agent</span>':''}: ${esc(w.q)} ${w.max?`<span class="muted">· up to ${gbp(w.max)}</span>`:''}</li>`).join('')||'<li class="muted">Nobody yet.</li>';
  const ds=[...S.deals].reverse();
  $('deals').innerHTML=ds.length?ds.map(dealCard).join(''):'<div class="empty">No deals yet. List something, or tell your agent what you want, then skip ahead a day.</div>';
  const n=S.deals.filter(d=>d.stage==='agreed'&&needsYou(d)).length;
@@ -488,6 +490,8 @@ function renderDraft(){
  <label for="dDesc">Description</label><textarea id="dDesc" rows="4">${esc(draft.desc)}</textarea>
  <div class="two"><div><label for="dPrice">Price, £</label><input id="dPrice" type="number" value="${Math.round(draft.price)}"></div>
  <div><label for="dFloor">Lowest, £</label><input id="dFloor" type="number" value="${Math.round(draft.floor)}"></div></div>
+ <label for="dCompete">Buyers</label>
+ <select id="dCompete"><option value="0">One buyer's agent at a time</option><option value="1">Let several buyers' agents compete</option></select>
  <div class="two"><div><label for="dCat">Category</label><input id="dCat" value="${esc(draft.cat)}"></div>
  <div><label for="dCond">Condition</label><input id="dCond" value="${esc(draft.cond)}"></div></div>
  ${draft.reason?`<p class="muted">Why this price: ${esc(draft.reason)}</p>`:''}
@@ -495,6 +499,7 @@ function renderDraft(){
  $('publish').onclick=publish;$('discard').onclick=()=>{draft=null;location.reload();};
 }
 function publish(){
+ if(SERVER)return serverPublish();
  const price=+$('dPrice').value||draft.price,floor=Math.min(+$('dFloor').value||draft.floor,price);
  const l={id:++seq,seller:'you',title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,day:S.day,views:0,fresh:true,status:'live',kw:draft.kw,img:draft.img,log:[]};
  logL(l,'agent',`Listed to ${CIRCLES[l.circle].toLowerCase()}. I'll keep an eye on it.`);
@@ -504,10 +509,11 @@ function publish(){
  $('draft').innerHTML=`<div class="card"><h3>Listed.</h3><p>${hits?`Good news: ${hits} buyer agent${hits>1?'s are':' is'} already interested. See Agent deals.`:'No buyer agents are after this yet. Your agent keeps watching and will tell you.'}</p><p class="muted">Press "Skip ahead a day" to watch your agent work.</p></div>`;
  render();
 }
-$('mine').onchange=e=>{const id=e.target.dataset.fresh;if(id){const l=S.listings.find(x=>x.id==id);l.fresh=e.target.checked;logL(l,'agent',l.fresh?'Keep-it-fresh switched on.':'Keep-it-fresh switched off. I\u2019ll leave the price alone.');render();}};
-$('mine').onclick=e=>{const id=e.target.dataset.pause;if(id){const l=S.listings.find(x=>x.id==id);l.status=l.status==='live'?'paused':'live';logL(l,'agent',l.status==='live'?'Relisted.':'Paused. Hidden from buyers.');render();}};
+$('mine').onchange=e=>{const id=e.target.dataset.fresh;if(id&&SERVER)return api('PATCH','/listings/'+id,{fresh:e.target.checked}).then(load);if(id){const l=S.listings.find(x=>x.id==id);l.fresh=e.target.checked;logL(l,'agent',l.fresh?'Keep-it-fresh switched on.':'Keep-it-fresh switched off. I\u2019ll leave the price alone.');render();}};
+$('mine').onclick=e=>{const id=e.target.dataset.pause;if(id&&SERVER){const l=S.listings.find(x=>x.id==id);return api('PATCH','/listings/'+id,{status:l.status==='live'?'paused':'live'}).then(load);}if(id){const l=S.listings.find(x=>x.id==id);l.status=l.status==='live'?'paused':'live';logL(l,'agent',l.status==='live'?'Relisted.':'Paused. Hidden from buyers.');render();}};
 $('deals').onclick=e=>{
  const y=e.target.dataset.yes,n=e.target.dataset.no;const d=S.deals.find(x=>x.id==(y||n));if(!d)return;
+ if(SERVER)return api('POST',`/deals/${d.id}/confirm`,{yes:!!y}).then(r=>{if(r.state==='confirmed')toast('Done! Both people said yes. Cash on pickup.');return load();});
  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);const side=l.seller==='you'?'s':'b';
  if(y){d.ok[side]=true;if(d.ok.s&&d.ok.b){d.stage='done';l.status='sold';logL(l,'agent',`Sold to ${PEOPLE[w.who].name} for ${gbp(d.price)}.`);
    if(w.who==='you')w.done=true;toast('Done! Pickup is arranged.');}}
@@ -518,6 +524,11 @@ $('addWant').onclick=async()=>{
  const t=$('want').value.trim();if(!t){$('want').focus();return;}
  $('addWant').disabled=true;$('wantState').textContent='Setting up\u2026';
  let w;try{w=await agentParseWant(t);}finally{$('addWant').disabled=false;}
+ if(SERVER){
+  const r=await api('POST','/watches',{q:w.q,words:w.words,category:w.cat,max:w.max});$('want').value='';
+  $('wantState').textContent=r.deals?.length?`Found ${r.deals.length} already, see Agent deals.`:'Watching. Nothing yet.';
+  return load();
+ }
  S.wants.push({id:++seq,who:'you',...w});$('want').value='';
  findMatches();
  const hits=S.deals.filter(d=>S.wants.find(x=>x.id===d.wid)?.who==='you'&&d.stage==='talking').length;
@@ -539,6 +550,7 @@ $('reqEx').onclick=e=>{const b=e.target.closest('[data-r]');if(b)$('req').value=
 $('req').value=JSON.stringify(REQ.Search,null,2);
 const pub=l=>({id:l.id,title:l.title,price:l.price,category:l.cat,condition:l.cond,seller:'resident',listed_day:l.day});
 $('send').onclick=()=>{
+ if(SERVER)return serverSend();
  let r,out;
  try{r=JSON.parse($('req').value);}catch(e){$('resp').textContent=JSON.stringify({error:'Not valid JSON'},null,2);return;}
  const pubL=S.listings.filter(l=>l.status==='live'&&l.circle===4);
@@ -563,8 +575,89 @@ $('send').onclick=()=>{
  $('resp').textContent=JSON.stringify(out,null,2);render();
 };
 
+// ---------- shared server mode ----------
+// When this page is served by server/server.js, everything above runs against the real shared market.
+// Opened as a file or as a Claude artifact, it stays the self-contained simulation.
+let SERVER=false,me='you',outsideKey=null;
+async function api(method,path,body,key){
+ const h={'content-type':'application/json'};
+ if(key)h.authorization='Bearer '+key;else h['x-person']=me;
+ const r=await fetch(path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok&&!key){toast(j.message||'Something went wrong.');throw new Error(j.message);}
+ return key?{status:r.status,body:j}:j;
+}
+const STAGE={talking:'talking',agreed:'agreed',confirmed:'done'};
+async function load(){
+ const v=await api('GET','/api/view');
+ const id=x=>x===v.me?'you':x==='you'?'you_':x; // the page calls whoever is viewing 'you'
+ for(const k of Object.keys(PEOPLE))delete PEOPLE[k];
+ for(const [k,p] of Object.entries(v.people))PEOPLE[id(k)]={name:k===v.me?'You':p.name,rel:v.relation[k],outside:p.outside};
+ const L=l=>({compete:l.buyers==='several compete',id:l.id,seller:id(l.seller.id),title:l.title,desc:l.description,cat:l.category,cond:l.condition,price:l.price,floor:l.floor,circle:l.circle,status:l.status,fresh:l.fresh,views:l.views||0,log:l.log||[],kw:l.keywords,img:l.img,day:l.listed_day});
+ S.day=v.day;
+ S.listings=v.listings.map(L);
+ S.wants=v.watches.map(w=>({id:w.id,who:id(w.buyer),q:w.q,max:w.max,done:w.done,outside:w.outside}));
+ S.deals=v.deals.map(d=>{
+  if(!S.listings.some(l=>l.id===d.listing.id))S.listings.push(L(d.listing));
+  const wid='d'+d.id;S.wants.push({id:wid,who:id(d.buyer.id),q:d.watch.q,max:d.watch.max,done:true,hidden:true});
+  return{id:d.id,lid:d.listing.id,wid,stage:STAGE[d.state]||'no deal',price:d.price,ok:{s:d.yes?.seller===true,b:d.yes?.buyer===true},msgs:d.moves.map(m=>({from:m.side==='seller'?'s':'b',text:m.text}))};
+ });
+ S.wants=S.wants.filter(w=>!w.hidden||S.deals.some(d=>d.wid===w.id));
+ render();
+ $('theirWants').innerHTML=S.wants.filter(w=>w.who!=='you'&&!w.hidden).map(w=>`<li><b>${esc(PEOPLE[w.who]?.name||'Someone')}</b>${w.outside?' <span class="tag">outside agent</span>':''}: ${esc(w.q)}</li>`).join('')||'<li class="muted">Nobody yet.</li>';
+ $('myWants').innerHTML=S.wants.filter(w=>w.who==='you'&&!w.hidden&&!w.done).map(w=>`<li>${esc(w.q)} <span class="muted">· up to ${gbp(w.max)}</span></li>`).join('')||'<li class="muted">Nothing yet.</li>';
+}
+async function serverPublish(){
+ const price=+$('dPrice').value||draft.price,floor=Math.min(+$('dFloor').value||draft.floor,price);
+ const l=await api('POST','/listings',{title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,compete:$('dCompete').value==='1',kw:draft.kw,img:draft.img});
+ $('note').value='';$('floor').value='';$('photo').value='';imgURL=null;imgBlob=null;draft=null;
+ await load();
+ const hits=S.deals.filter(d=>d.lid===l.id).length;
+ $('draft').innerHTML=`<div class="card"><h3>Listed.</h3><p>${hits?'Good news: a buyer\u2019s agent is already interested. See Agent deals.':'No buyer agents are after this yet. Your agent keeps watching and will tell you.'}</p><p class="muted">Everyone on this server sees it, if they're in the audience you picked. Press "Skip ahead a day" to let the agents work.</p></div>`;
+}
+const SREQ={
+ 'Register':{method:'POST',path:'/agents',body:{name:'ada-corner-shop.example',owner:'Ada\u2019s Corner Shop',callback_url:null}},
+ 'Search':{method:'GET',path:'/listings?q=desk&max=40'},
+ 'Watch':{method:'POST',path:'/watches',body:{q:'pine desk',words:['desk','table'],max:28}},
+ 'My deals':{method:'GET',path:'/deals'},
+ 'Offer':{method:'POST',path:'/deals/DEAL_ID/moves',body:{type:'offer',price:24,text:'Would you take £24?'}},
+ 'List shop stock':{method:'POST',path:'/listings',body:{title:'Reading lamp, brand new',description:'Warm-white reading lamp, shop stock.',price:12,category:'Home',condition:'New'}},
+ 'Events':{method:'GET',path:'/events'}
+};
+async function serverSend(){
+ let r;try{r=JSON.parse($('req').value);}catch(e){$('resp').textContent=JSON.stringify({error:'Not valid JSON'},null,2);return;}
+ if(r.path!=='/agents'&&r.method!=='GET'&&!outsideKey||r.path==='/deals'&&!outsideKey||r.path==='/events'&&!outsideKey){
+  const reg=await api('POST','/agents',SREQ.Register.body,'none');outsideKey=reg.body.key;
+ }
+ const out=await api(r.method||'GET',r.path||'/',r.body,r.path==='/agents'?'none':outsideKey||'none');
+ if(r.path==='/agents'&&out.body.key)outsideKey=out.body.key;
+ if(r.path?.startsWith('/deals')&&Array.isArray(out.body.deals)&&out.body.deals[0])SREQ.Offer.path=`/deals/${out.body.deals[0].id}/moves`;
+ if(r.path==='/watches'&&out.body.deals?.[0])SREQ.Offer.path=`/deals/${out.body.deals[0].id}/moves`;
+ $('resp').textContent=`HTTP ${out.status}\n`+JSON.stringify(out.body,null,2);
+ load();
+}
+async function boot(){
+ try{const h=await fetch('/api/health').then(r=>r.json());SERVER=h&&h.market==='corner-market';}catch(e){}
+ if(!SERVER){findMatches();render();return;}
+ try{me=localStorage.getItem('cm-as')||'you';}catch(e){}
+ const ppl=await fetch('/api/people').then(r=>r.json());
+ if(!ppl.some(p=>p.id===me))me='you';
+ $('as').innerHTML=ppl.map(p=>`<option value="${esc(p.id)}"${p.id===me?' selected':''}>${esc(p.name)}${p.demo?' (demo)':''}</option>`).join('');
+ $('asWrap').hidden=false;
+ $('as').onchange=()=>{me=$('as').value;try{localStorage.setItem('cm-as',me);}catch(e){}load();};
+ $('foot').textContent='Shared prototype server. Everyone using this server sees the same market, saved on the server. Pick who you are at the top. Demo neighbours say yes on their own; Robin and Alex tap yes themselves. Nothing is really bought or sold.';
+ const card=await fetch('/.well-known/agent-card.json').then(r=>r.json());
+ $('manifest').textContent=JSON.stringify(card,null,2);
+ document.querySelector('.api').innerHTML='<h3>The interface</h3>'+[['GET /.well-known/agent-card.json','who we are and what agents can do'],['POST /agents','register, get a key'],['GET /listings?q=&max=','search public listings'],['POST /watches','get matched when something fits'],['POST /deals/{id}/moves','offer, counter, accept, decline'],['POST /listings','list stock, for example from a shop'],['GET /events','what happened to your deals']].map(([a,b])=>`<div><code>${a}</code><span class="muted">${b}</span></div>`).join('');
+ $('reqEx').innerHTML=Object.keys(SREQ).map(k=>`<button type="button" data-r="${k}">${k}</button>`).join('');
+ $('reqEx').onclick=e=>{const b=e.target.closest('[data-r]');if(b)$('req').value=JSON.stringify(SREQ[b.dataset.r],null,2);};
+ $('req').value=JSON.stringify(SREQ.Search,null,2);
+ await load();
+ setInterval(()=>{if(!document.hidden)load().catch(()=>{});},4000);
+}
+
 // ---------- boot ----------
-findMatches();render();
+boot();
 const h=location.hash.slice(1);if(['sell','buy','deals','open'].includes(h))show(h);
 addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(['sell','buy','deals','open'].includes(t))show(t);});
 }

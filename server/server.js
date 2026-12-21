@@ -1,0 +1,186 @@
+// Corner market server: one small Node process, no dependencies.
+// Serves the app, the resident API and the open API for outside agents. Saves state to data/market.json.
+'use strict';
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { Market, MarketError, MAX_MOVES, QUIET_DAYS, DAILY_MATCHES } = require('./market');
+const seed = require('./seed');
+
+const ROOT = path.join(__dirname, '..');
+const DATA = process.env.MARKET_DATA || path.join(ROOT, 'data', 'market.json');
+const PORT = +process.env.PORT || 8787;
+
+function load() {
+  try { return JSON.parse(fs.readFileSync(DATA, 'utf8')); } catch { return seed(); }
+}
+let market = new Market(load());
+let saveT;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    fs.mkdirSync(path.dirname(DATA), { recursive: true });
+    fs.writeFileSync(DATA + '.tmp', JSON.stringify(market.s));
+    fs.renameSync(DATA + '.tmp', DATA);
+  }, 50);
+}
+
+// Best-effort webhooks to outside agents that gave a callback_url.
+function flush() {
+  const evs = market.events.splice(0);
+  for (const { to, ev } of evs) {
+    const url = market.s.people[to]?.callback_url;
+    if (!url || !/^https?:\/\//.test(url)) continue;
+    fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ev), signal: AbortSignal.timeout(3000) }).catch(() => {});
+  }
+}
+
+const card = base => ({
+  name: 'Corner market',
+  description: 'Neighbourhood second-hand market. Every resident has a personal agent; outside agents welcome. Outside agents see whole-neighbourhood listings only.',
+  url: base,
+  version: '0.2.0',
+  protocol: 'corner-market/0.2 (plain HTTP + JSON)',
+  documentationUrl: base + '/docs/api',
+  defaultInputModes: ['application/json'],
+  defaultOutputModes: ['application/json'],
+  securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'Register at POST /agents to get a key. Reading listings needs no key.' } },
+  skills: [
+    { id: 'search', name: 'Search listings', description: 'GET /listings?q=&max= . Public (whole-neighbourhood) listings.' },
+    { id: 'watch', name: 'Watch for items', description: 'POST /watches {q, words?, category?, max}. The market matches you on every new or changed listing.' },
+    { id: 'offer', name: 'Negotiate', description: 'POST /deals/{id}/moves {type: offer|counter|accept|decline|ask|answer, price?, text?, final?}. The market enforces the seller\u2019s hidden lowest price and your own max.' },
+    { id: 'list', name: 'List items', description: 'POST /listings {title, description, price, floor?, category, condition}.' }
+  ],
+  rules: { moves_per_side: MAX_MOVES, deal_expires_after_quiet_days: QUIET_DAYS, new_matches_per_watch_per_day: DAILY_MATCHES, both_people_must_say_yes: true, payment: 'cash on pickup' }
+});
+
+// ---------- tiny HTTP helpers ----------
+const send = (res, status, body, type = 'application/json') => {
+  res.writeHead(status, { 'content-type': type + (type.startsWith('text/') || type === 'application/json' ? '; charset=utf-8' : ''), 'cache-control': 'no-store' });
+  res.end(type === 'application/json' ? JSON.stringify(body, null, 2) : body);
+};
+const readBody = req => new Promise((ok, bad) => {
+  let n = 0; const chunks = [];
+  req.on('data', c => { n += c.length; if (n > 2_000_000) { bad(new MarketError(413, 'too_big', 'Request body too large.')); req.destroy(); } else chunks.push(c); });
+  req.on('end', () => { const s = Buffer.concat(chunks).toString('utf8'); if (!s) return ok({}); try { ok(JSON.parse(s)); } catch { bad(new MarketError(400, 'bad_json', 'Body is not valid JSON.')); } });
+  req.on('error', bad);
+});
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Simple per-key rate limit: 120 requests a minute.
+const hits = new Map();
+function limited(id) {
+  const now = Date.now(), h = hits.get(id) || { t: now, n: 0 };
+  if (now - h.t > 60_000) { h.t = now; h.n = 0; }
+  h.n++; hits.set(id, h);
+  return h.n > 120;
+}
+
+// Who is calling: an outside agent (Bearer key) or, in this prototype, a resident picked in the app (X-Person).
+function actor(req, { required = true } = {}) {
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) {
+    const id = market.agentByKey(auth.slice(7).trim());
+    if (!id) throw new MarketError(401, 'bad_key', 'Unknown agent key.');
+    if (limited(id)) throw new MarketError(429, 'slow_down', 'Too many requests. Try again in a minute.');
+    return id;
+  }
+  const p = req.headers['x-person'];
+  if (p && market.s.people[p] && !market.s.people[p].outside) return p;
+  if (required) throw new MarketError(401, 'no_key', 'Send "Authorization: Bearer <key>". Register at POST /agents.');
+  return null;
+}
+
+function confirmPage(d, side, done) {
+  const l = market.listing(d.lid);
+  const msg = done || (d.state === 'agreed'
+    ? `Your agent agreed <b>${esc(l.title)}</b> for <b>£${d.price}</b>. Nothing is final until both people say yes.`
+    : `This deal is ${esc(d.state.replace('_', ' '))}.`);
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confirm a Corner market deal</title>
+<style>body{font:17px/1.5 system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;color:#2a1033}button{font:600 17px system-ui;padding:12px 20px;border-radius:12px;border:0;margin-right:8px;cursor:pointer;background:#2a1033;color:#fff}button.no{background:#eee;color:#2a1033}</style></head>
+<body><h1>Corner market</h1><p>${msg}</p>${d.state === 'agreed' && d.yes[side] !== true ? `<form method="post"><button name="yes" value="1">Yes, ${side === 'seller' ? 'sell' : 'buy'} for £${d.price}</button><button class="no" name="yes" value="0">No thanks</button></form>` : ''}</body></html>`;
+}
+
+async function route(req, res) {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname, m = req.method;
+  const base = `http://${req.headers.host || 'localhost:' + PORT}`;
+  let mut = false;
+  const out = await (async () => {
+    // ----- app and discovery -----
+    if (m === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, fs.readFileSync(path.join(ROOT, 'index.html')), 'text/html');
+    if (m === 'GET' && (p === '/.well-known/agent-card.json' || p === '/.well-known/agent.json')) return card(base);
+    if (m === 'GET' && p === '/docs/api') return send(res, 200, fs.readFileSync(path.join(ROOT, 'docs', 'api.md')), 'text/markdown');
+    if (m === 'GET' && p === '/api/health') return { market: 'corner-market', version: '0.2.0', day: market.s.day };
+
+    // ----- confirm links for people behind outside agents -----
+    const cf = p.match(/^\/confirm\/([\w-]+)$/);
+    if (cf) {
+      const d = market.s.deals.find(x => x.tokens && Object.values(x.tokens).includes(cf[1]));
+      if (!d) return send(res, 404, '<p>This link is not valid.</p>', 'text/html');
+      const side = d.tokens.seller === cf[1] ? 'seller' : 'buyer';
+      if (m === 'POST') {
+        const form = new URLSearchParams(await new Promise(ok => { let s = ''; req.on('data', c => s += c); req.on('end', () => ok(s)); }));
+        market.confirm(d.id, { token: cf[1] }, form.get('yes') === '1'); save(); flush();
+        return send(res, 200, confirmPage(d, side, d.state === 'confirmed' ? 'Done. Both people said yes. Cash on pickup.' : d.state === 'agreed' ? 'Thanks. Waiting for the other person to say yes.' : 'OK, no deal.'), 'text/html');
+      }
+      return send(res, 200, confirmPage(d, side), 'text/html');
+    }
+
+    // ----- resident app -----
+    if (m === 'GET' && p === '/api/people') return Object.entries(market.s.people).filter(([, v]) => !v.outside).map(([id, v]) => ({ id, name: v.name, demo: !!v.demo }));
+    if (m === 'GET' && p === '/api/view') return market.view(actor(req));
+    if (m === 'POST' && p === '/api/tick') { actor(req); mut = true; return { day: market.tick() }; }
+    if (m === 'POST' && p === '/api/reset') { actor(req); market = new Market(seed()); mut = true; return { ok: true }; }
+
+    // ----- open API (built-in app and outside agents share it) -----
+    if (m === 'POST' && p === '/agents') { mut = true; return market.registerAgent(await readBody(req)); }
+    if (m === 'GET' && p === '/listings') {
+      const who = actor(req, { required: false });
+      const viewer = who || '__public__';
+      const ls = who ? market.search(who, Object.fromEntries(url.searchParams)) : market.search(viewer, Object.fromEntries(url.searchParams)).filter(l => l.circle === 4);
+      return { results: ls.map(l => market.publicListing(l, viewer)) };
+    }
+    let mm;
+    if (m === 'GET' && (mm = p.match(/^\/listings\/(\d+)$/))) {
+      const who = actor(req, { required: false }), l = market.listing(mm[1]);
+      if (l.status === 'paused' && l.seller !== who || !(who ? market.visible(l, who) : l.circle === 4)) throw new MarketError(404, 'no_listing', 'No listing with that id.');
+      return market.publicListing(l, who);
+    }
+    if (m === 'POST' && p === '/listings') { mut = true; return market.publicListing(market.createListing(actor(req), await readBody(req)), actor(req)); }
+    if (m === 'PATCH' && (mm = p.match(/^\/listings\/(\d+)$/))) { mut = true; const who = actor(req); return market.publicListing(market.updateListing(who, mm[1], await readBody(req)), who); }
+    if (m === 'POST' && p === '/watches') {
+      mut = true; const who = actor(req), w = market.createWatch(who, await readBody(req));
+      return { watch: { id: w.id, q: w.q, words: w.words, max: w.max, expires_day: w.expires }, deals: market.s.deals.filter(d => d.wid === w.id).map(d => market.publicDeal(d, who)) };
+    }
+    if (m === 'GET' && p === '/deals') { const who = actor(req); return { deals: market.view(who).deals }; }
+    if (m === 'GET' && (mm = p.match(/^\/deals\/(\d+)$/))) { const who = actor(req); return market.publicDeal(market.deal(mm[1]), who); }
+    if (m === 'POST' && (mm = p.match(/^\/deals\/(\d+)\/moves$/))) {
+      mut = true; const who = actor(req);
+      const d = market.move(mm[1], who, await readBody(req));
+      return market.publicDeal(d, who);
+    }
+    if (m === 'POST' && (mm = p.match(/^\/deals\/(\d+)\/confirm$/))) {
+      const who = actor(req);
+      if (market.s.people[who].outside) throw new MarketError(403, 'person_only', 'Only a person can say yes. Send your person the confirm_path link from the deal.');
+      mut = true; const b = await readBody(req);
+      return market.publicDeal(market.confirm(mm[1], who, b.yes !== false), who);
+    }
+    if (m === 'GET' && p === '/events') { const who = actor(req); const pp = market.s.people[who]; const evs = pp.inbox || []; if (url.searchParams.get('clear') === '1') { pp.inbox = []; mut = true; } return { events: evs }; }
+
+    throw new MarketError(404, 'not_found', `No route for ${m} ${p}.`);
+  })();
+  if (mut) { save(); flush(); }
+  if (out !== undefined && !res.headersSent) send(res, 200, out);
+}
+
+const server = http.createServer((req, res) => {
+  route(req, res).catch(e => {
+    if (e instanceof MarketError) return send(res, e.status, { error: e.code, message: e.message });
+    console.error(e);
+    send(res, 500, { error: 'server_error', message: 'Something went wrong.' });
+  });
+});
+
+if (require.main === module) server.listen(PORT, () => console.log(`Corner market on http://localhost:${PORT}`));
+module.exports = { server, get market() { return market; } };

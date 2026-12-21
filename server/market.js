@@ -1,0 +1,401 @@
+// Corner market core: shared store, audience rules, matching and the deal room.
+// Pure logic, no I/O. server.js wraps it in HTTP and saves it to disk.
+'use strict';
+const crypto = require('node:crypto');
+const agents = require('./agents');
+
+const CIRCLES = { 1: 'Family only', 2: 'Friends and family', 3: 'My street', 4: 'Whole neighbourhood' };
+const LEVEL = { family: 1, friend: 2 };
+const MAX_MOVES = 6;          // per side, per deal
+const QUIET_DAYS = 2;         // a talking deal expires after this many days with no move
+const DAILY_MATCHES = 3;      // new matches per watch per day
+const WATCH_DAYS = 14;
+const ACTIVE = ['talking', 'agreed'];
+const COMPETE_MAX = 3;        // buyers haggling at once when the seller lets several compete
+
+class MarketError extends Error {
+  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+}
+const fail = (status, code, msg) => { throw new MarketError(status, code, msg); };
+
+const words = s => String(s ?? '').toLowerCase().match(/[a-z]+/g) || [];
+const gbp = n => '£' + Math.round(n);
+const token = () => crypto.randomBytes(18).toString('base64url');
+const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+
+class Market {
+  constructor(state) {
+    this.s = state;
+    this.events = []; // outbound notifications for outside agents, drained by the server
+  }
+
+  // ---------- people, agents, audience ----------
+  person(id) { return this.s.people[id] || fail(404, 'no_person', 'Unknown person'); }
+
+  // How close b is to a: 0 self, 1 family, 2 friend, 3 same street, 4 neighbourhood.
+  level(a, b) {
+    if (a === b) return 0;
+    const pa = this.s.people[a], pb = this.s.people[b];
+    if (!pa || !pb) return 4;
+    if (pa.outside || pb.outside) return 4; // outside agents only ever count as neighbourhood
+    let best = 4;
+    for (const c of this.s.circles) {
+      if ((c.a === a && c.b === b) || (c.a === b && c.b === a)) best = Math.min(best, LEVEL[c.level]);
+    }
+    if (best > 3 && pa.street && pa.street === pb.street) best = 3;
+    return best;
+  }
+
+  visible(listing, viewer) {
+    return listing.seller === viewer || this.level(listing.seller, viewer) <= listing.circle;
+  }
+
+  registerAgent({ name, owner, callback_url }) {
+    name = String(name || '').trim().slice(0, 60);
+    owner = String(owner || '').trim().slice(0, 60);
+    if (!name || !owner) fail(422, 'bad_request', 'An outside agent needs a name and the real person or shop it acts for (owner).');
+    const id = 'agent-' + (++this.s.seq);
+    const key = 'cmk_' + token();
+    this.s.people[id] = { name: `${name} (for ${owner})`, outside: true, owner, callback_url: callback_url ? String(callback_url).slice(0, 300) : null, keyHash: hash(key), inbox: [] };
+    return { agent_id: id, key, note: 'Keep this key secret. Send it as "Authorization: Bearer <key>".' };
+  }
+
+  agentByKey(key) {
+    const h = hash(key);
+    return Object.keys(this.s.people).find(id => this.s.people[id].keyHash === h) || null;
+  }
+
+  // ---------- listings and watches ----------
+  createListing(seller, b) {
+    const p = this.person(seller);
+    const price = Math.round(+b.price);
+    if (!(price > 0)) fail(422, 'bad_price', 'Price must be more than £0.');
+    let floor = b.floor == null || b.floor === '' ? price : Math.round(+b.floor);
+    if (!(floor > 0)) floor = price;
+    floor = Math.min(floor, price);
+    let circle = +b.circle || 4;
+    if (!CIRCLES[circle]) fail(422, 'bad_circle', 'circle must be 1 (family), 2 (friends), 3 (street) or 4 (neighbourhood).');
+    if (p.outside) circle = 4;
+    const l = {
+      id: ++this.s.seq, seller,
+      title: String(b.title || '').trim().slice(0, 100) || fail(422, 'bad_title', 'A listing needs a title.'),
+      desc: String(b.desc ?? b.description ?? '').slice(0, 1000),
+      cat: String(b.cat ?? b.category ?? 'Other').slice(0, 40),
+      cond: String(b.cond ?? b.condition ?? 'Used').slice(0, 60),
+      kw: Array.isArray(b.kw ?? b.keywords) ? (b.kw ?? b.keywords).slice(0, 8).map(x => String(x).toLowerCase().slice(0, 30)) : [],
+      img: typeof b.img === 'string' && b.img.startsWith('data:image/') && b.img.length < 1_500_000 ? b.img : null,
+      price, floor, circle, compete: !!b.compete, status: 'live', fresh: !p.outside && b.fresh !== false,
+      day: this.s.day, views: 0, log: []
+    };
+    this.s.listings.push(l);
+    this.log(l, `Listed to ${CIRCLES[circle].toLowerCase()}. I'll keep an eye on it.`);
+    this.matchListing(l);
+    return l;
+  }
+
+  updateListing(actor, id, b) {
+    const l = this.listing(id);
+    if (l.seller !== actor) fail(403, 'not_yours', 'Only the seller can change this listing.');
+    if (l.status === 'sold') fail(409, 'sold', 'This listing is sold.');
+    if ('fresh' in b) { l.fresh = !!b.fresh; this.log(l, l.fresh ? 'Keep-it-fresh switched on.' : 'Keep-it-fresh switched off. I\u2019ll leave the price alone.'); }
+    if ('status' in b && ['live', 'paused'].includes(b.status) && b.status !== l.status) {
+      l.status = b.status;
+      this.log(l, l.status === 'live' ? 'Relisted.' : 'Paused. Hidden from buyers.');
+      if (l.status === 'paused') for (const d of this.dealsFor(l.id)) if (d.state === 'talking') this.end(d, 'withdrawn', 'The seller paused the listing.');
+    }
+    if ('compete' in b) { l.compete = !!b.compete; this.log(l, l.compete ? `Several buyers can now compete (up to ${COMPETE_MAX} at once).` : 'One buyer at a time from now on.'); }
+    if ('price' in b) {
+      const np = Math.round(+b.price);
+      if (!(np > 0)) fail(422, 'bad_price', 'Price must be more than £0.');
+      l.price = np; l.floor = Math.min(l.floor, np);
+    }
+    if ('floor' in b) l.floor = Math.min(Math.max(1, Math.round(+b.floor) || l.floor), l.price);
+    this.matchListing(l);
+    return l;
+  }
+
+  createWatch(buyer, b) {
+    this.person(buyer);
+    const q = String(b.q || '').trim().slice(0, 120) || fail(422, 'bad_query', 'Say what to watch for (q).');
+    const max = Math.round(+b.max);
+    if (!(max > 0)) fail(422, 'bad_max', 'A watch needs a top price (max) above £0.');
+    const w = {
+      id: ++this.s.seq, buyer, q, max,
+      words: (Array.isArray(b.words) && b.words.length ? b.words : words(q).filter(x => x.length > 2)).slice(0, 12).map(x => String(x).toLowerCase()),
+      cat: String(b.cat ?? b.category ?? '').slice(0, 40),
+      expires: this.s.day + WATCH_DAYS, done: false, cap: { day: this.s.day, n: 0 }
+    };
+    this.s.watches.push(w);
+    this.matchWatch(w);
+    return w;
+  }
+
+  listing(id) { return this.s.listings.find(l => l.id === +id) || fail(404, 'no_listing', 'No listing with that id.'); }
+  watch(id) { return this.s.watches.find(w => w.id === +id) || fail(404, 'no_watch', 'No watch with that id.'); }
+  deal(id) { return this.s.deals.find(d => d.id === +id) || fail(404, 'no_deal', 'No deal with that id.'); }
+  dealsFor(lid) { return this.s.deals.filter(d => d.lid === lid); }
+
+  search(viewer, { q, max } = {}) {
+    const qs = words(q);
+    return this.s.listings.filter(l => l.status === 'live' && this.visible(l, viewer)
+      && (!qs.length || qs.some(x => words(`${l.title} ${l.desc} ${l.cat} ${l.kw.join(' ')}`).includes(x)))
+      && (!max || l.price <= +max));
+  }
+
+  // ---------- matching ----------
+  score(l, w) {
+    const lw = new Set(words(`${l.title} ${l.desc} ${l.cat} ${l.kw.join(' ')}`));
+    let s = 0;
+    for (const x of w.words) if (lw.has(x)) s += 2;
+    if (!s) return 0;
+    if (w.cat && w.cat === l.cat) s += 2;
+    if (l.price > w.max * 1.35) return 0;
+    return s + (l.price <= w.max ? 2 : 0);
+  }
+
+  watchOpen(w) { return !w.done && w.expires >= this.s.day; }
+  // How many more buyers' agents may start haggling: 1 at a time, or up to COMPETE_MAX if the seller lets them compete.
+  slots(l) {
+    if (l.status !== 'live') return 0;
+    const active = this.dealsFor(l.id).filter(d => ACTIVE.includes(d.state)).length;
+    return Math.max(0, (l.compete ? COMPETE_MAX : 1) - active);
+  }
+  listingFree(l) { return this.slots(l) > 0; }
+  capLeft(w) { if (w.cap.day !== this.s.day) w.cap = { day: this.s.day, n: 0 }; return w.cap.n < DAILY_MATCHES; }
+
+  candidate(l, w) {
+    if (!this.watchOpen(w) || l.seller === w.buyer || !this.visible(l, w.buyer)) return 0;
+    if (this.s.deals.some(d => d.lid === l.id && d.wid === w.id)) return 0; // each pair gets one go
+    return this.score(l, w);
+  }
+
+  // A listing changed: give it to the best-fitting watches, as many as the listing has free slots.
+  matchListing(l) {
+    const out = [];
+    const ranked = this.s.watches.map(w => [w, this.candidate(l, w)]).filter(([w, s]) => s > 0 && this.capLeft(w)).sort((a, b) => b[1] - a[1]);
+    for (const [w] of ranked) { if (!this.listingFree(l)) break; out.push(this.open(l, w)); }
+    return out;
+  }
+
+  // A watch changed: try every live listing it may see, best first, up to the daily cap.
+  matchWatch(w) {
+    const out = [];
+    const ls = this.s.listings.filter(l => this.listingFree(l)).map(l => [l, this.candidate(l, w)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+    for (const [l] of ls) { if (!this.capLeft(w)) break; out.push(this.open(l, w)); }
+    return out;
+  }
+
+  sweep() { for (const l of this.s.listings) this.matchListing(l); }
+
+  open(l, w) {
+    w.cap.n++;
+    const d = { id: ++this.s.seq, lid: l.id, wid: w.id, state: 'talking', turn: 'buyer', moves: [], day: this.s.day, lastDay: this.s.day, price: null, yes: null, tokens: null };
+    this.s.deals.push(d);
+    this.log(l, `${this.name(w.buyer)}'s agent is interested. Talking now.`);
+    this.notify(d, 'match', 'New match. The buyer\u2019s agent moves first.');
+    // A built-in buyer agent opens straight away; outside agents open when they like.
+    if (!this.person(w.buyer).outside) this.agentStep(d);
+    return d;
+  }
+
+  // ---------- the deal room ----------
+  side(d, actor) {
+    const l = this.listing(d.lid), w = this.watch(d.wid);
+    if (actor === l.seller) return 'seller';
+    if (actor === w.buyer) return 'buyer';
+    return fail(403, 'not_party', 'You are not part of this deal.');
+  }
+
+  standing(d, side) { // last price the given side put on the table
+    for (let i = d.moves.length - 1; i >= 0; i--) { const m = d.moves[i]; if (m.side === side && m.price != null) return m.price; }
+    return side === 'seller' ? this.listing(d.lid).price : null;
+  }
+
+  // Every move from every agent, built-in or outside, goes through here.
+  move(dealId, actor, b) {
+    const d = this.deal(dealId);
+    const side = this.side(d, actor);
+    const l = this.listing(d.lid), w = this.watch(d.wid);
+    const type = String(b.type || '');
+    const text = String(b.text || '').trim().slice(0, 500);
+    if (d.state !== 'talking') fail(409, 'not_talking', `This deal is ${d.state.replace('_', ' ')}.`);
+    if (!['offer', 'counter', 'accept', 'decline', 'ask', 'answer'].includes(type)) fail(422, 'bad_move', 'type must be offer, counter, accept, decline, ask or answer.');
+    if (type === 'ask' || type === 'answer') { // free text, any time, does not pass the turn
+      if (!text) fail(422, 'bad_move', 'Say something.');
+      return this.record(d, side, type, null, text, false);
+    }
+    if (d.turn !== side) fail(409, 'not_your_turn', 'Wait for the other agent to reply.');
+    if (d.moves.filter(m => m.side === side && !['ask', 'answer'].includes(m.type)).length >= MAX_MOVES) fail(409, 'too_many_moves', `Each side gets ${MAX_MOVES} moves.`);
+    const other = side === 'seller' ? 'buyer' : 'seller';
+    if (type === 'offer' || type === 'counter') {
+      const price = Math.round(+b.price);
+      if (!(price > 0)) fail(422, 'bad_price', 'price must be more than £0.');
+      // The two walls. The error only goes to the agent's own side, so it can name its own limit.
+      if (side === 'seller' && price < l.floor) fail(422, 'below_floor', 'That is below your lowest price. The market will not send it.');
+      if (side === 'buyer' && price > w.max) fail(422, 'above_max', 'That is above your top price. The market will not send it.');
+      return this.record(d, side, type, price, text || (side === 'buyer' ? `We can do ${gbp(price)}.` : `Could you do ${gbp(price)}?`), true, !!b.final);
+    }
+    if (type === 'accept') {
+      const p = this.standing(d, other);
+      if (p == null) fail(409, 'nothing_to_accept', 'There is no price on the table yet.');
+      if (side === 'seller' && p < l.floor) fail(422, 'below_floor', 'That offer is below your lowest price.');
+      if (side === 'buyer' && p > w.max) fail(422, 'above_max', 'That price is above your top price.');
+      this.record(d, side, 'accept', p, text || `${gbp(p)} works. Deal.`, false);
+      return this.agree(d, p);
+    }
+    // decline
+    this.record(d, side, 'decline', null, text || 'Thanks, but we\u2019ll leave it there.', false);
+    return this.end(d, 'no_deal', `${side === 'seller' ? 'Seller' : 'Buyer'}'s agent declined.`);
+  }
+
+  record(d, side, type, price, text, passTurn, final = false) {
+    d.moves.push({ side, type, price, text, final, day: this.s.day });
+    d.lastDay = this.s.day;
+    if (passTurn) d.turn = side === 'seller' ? 'buyer' : 'seller';
+    if (passTurn) this.notify(d, 'move', `${side} sent ${type} ${gbp(price)}`, side === 'seller' ? 'buyer' : 'seller');
+    else if (type === 'ask' || type === 'answer') this.notify(d, 'move', `${side} sent ${type}`, side === 'seller' ? 'buyer' : 'seller');
+    return d;
+  }
+
+  agree(d, price) {
+    const l = this.listing(d.lid), w = this.watch(d.wid);
+    d.state = 'agreed'; d.price = price;
+    // Demo residents say yes on their own; real people and outside agents' owners must tap yes.
+    d.yes = { seller: !!this.person(l.seller).demo || null, buyer: !!this.person(w.buyer).demo || null };
+    d.tokens = { seller: token(), buyer: token() };
+    this.log(l, `Agreed ${gbp(price)} with ${this.name(w.buyer)}'s agent. Waiting for both people to say yes.`);
+    this.notify(d, 'agreed', `Agreed at ${gbp(price)}. Your person must now say yes.`);
+    return this.maybeConfirm(d);
+  }
+
+  // Both-people-say-yes. by is a person id, or { token } from a confirm link.
+  confirm(dealId, by, yes) {
+    const d = this.deal(dealId);
+    let side;
+    if (by && by.token) side = ['seller', 'buyer'].find(s => d.tokens && d.tokens[s] === by.token) || fail(403, 'bad_link', 'This confirm link is not valid.');
+    else side = this.side(d, by);
+    if (d.state !== 'agreed') fail(409, 'not_agreed', `This deal is ${d.state.replace('_', ' ')}.`);
+    if (d.yes[side] === true) return d;
+    if (!yes) {
+      d.yes[side] = false;
+      d.moves.push({ side, type: 'decline', price: null, text: 'My person decided not to go ahead. Thanks anyway.', day: this.s.day });
+      return this.end(d, 'no_deal', `The ${side} said no.`);
+    }
+    d.yes[side] = true;
+    return this.maybeConfirm(d);
+  }
+
+  maybeConfirm(d) {
+    if (!(d.yes.seller === true && d.yes.buyer === true)) return d;
+    const l = this.listing(d.lid), w = this.watch(d.wid);
+    d.state = 'confirmed'; l.status = 'sold'; w.done = true;
+    this.log(l, `Sold to ${this.name(w.buyer)} for ${gbp(d.price)}. Cash on pickup.`);
+    this.notify(d, 'confirmed', `Both people said yes at ${gbp(d.price)}. Arrange pickup, cash on collection.`);
+    // First to two yeses wins: close any competing deals.
+    for (const o of this.dealsFor(l.id)) if (o !== d && ACTIVE.includes(o.state)) this.end(o, 'no_deal', 'Sold to another buyer.');
+    return d;
+  }
+
+  end(d, state, why) {
+    d.state = state;
+    const l = this.listing(d.lid);
+    this.log(l, `No deal with ${this.name(this.watch(d.wid).buyer)}'s agent (${why.replace(/\.$/, '').toLowerCase()}).`);
+    this.notify(d, state, why);
+    this.matchListing(l); // the next buyer gets a go
+    return d;
+  }
+
+  // ---------- built-in agents ----------
+  isBuiltIn(id) { return !this.person(id).outside; }
+
+  // Let a built-in agent make its move if it is its turn. Returns true if it moved.
+  agentStep(d) {
+    if (d.state !== 'talking') return false;
+    const l = this.listing(d.lid), w = this.watch(d.wid);
+    const who = d.turn === 'seller' ? l.seller : w.buyer;
+    if (!this.isBuiltIn(who)) return false;
+    const plan = d.turn === 'seller' ? agents.seller(d, l, this) : agents.buyer(d, l, w, this);
+    if (!plan) return false;
+    try { this.move(d.id, who, plan); return true; }
+    catch (e) { if (e instanceof MarketError) { this.move(d.id, who, { type: 'decline' }); return true; } throw e; }
+  }
+
+  // One day of agent work.
+  tick() {
+    this.s.day++;
+    const day = this.s.day;
+    for (const w of this.s.watches) if (!w.done && w.expires < day) w.done = true;
+    for (const d of this.s.deals) {
+      if (d.state !== 'talking') continue;
+      if (day - d.lastDay > QUIET_DAYS) this.end(d, 'expired', `No reply for ${QUIET_DAYS} days.`);
+    }
+    for (const l of this.s.listings) agents.keepFresh(l, this);
+    for (const d of [...this.s.deals]) this.agentStep(d);
+    this.sweep(); // nightly sweep catches anything event matching missed
+    return day;
+  }
+
+  // ---------- helpers ----------
+  name(id) { return this.s.people[id]?.name || id; }
+  log(l, text) { l.log.unshift({ day: this.s.day, text }); l.log.length = Math.min(l.log.length, 40); }
+
+  notify(d, kind, text, onlySide) {
+    const l = this.listing(d.lid), w = this.watch(d.wid);
+    for (const [side, id] of [['seller', l.seller], ['buyer', w.buyer]]) {
+      if (onlySide && side !== onlySide) continue;
+      const p = this.s.people[id];
+      if (!p?.outside) continue;
+      const ev = { at_day: this.s.day, kind, deal_id: d.id, listing_id: l.id, your_side: side, text };
+      if (kind === 'agreed') ev.confirm_path = `/confirm/${d.tokens[side]}`;
+      p.inbox.push(ev); p.inbox = p.inbox.slice(-50);
+      this.events.push({ to: id, ev });
+    }
+  }
+
+  // ---------- what each viewer may see ----------
+  publicListing(l, viewer) {
+    const out = { id: l.id, title: l.title, description: l.desc, category: l.cat, condition: l.cond, keywords: l.kw, price: l.price, audience: CIRCLES[l.circle], circle: l.circle, buyers: l.compete ? 'several compete' : 'one at a time', status: l.status, listed_day: l.day, seller: this.publicPerson(l.seller, viewer) };
+    if (l.seller === viewer) Object.assign(out, { compete: l.compete, floor: l.floor, fresh: l.fresh, views: l.views, log: l.log });
+    if (l.img) out.img = l.img;
+    return out;
+  }
+
+  publicPerson(id, viewer) {
+    const p = this.s.people[id];
+    if (!p) return { id, name: id };
+    // Outside agents learn only a first name and that it's a resident.
+    const vp = this.s.people[viewer];
+    if ((!vp || vp.outside) && !p.outside && id !== viewer) return { id, name: 'Resident', outside: false };
+    return { id, name: p.name, outside: !!p.outside };
+  }
+
+  publicDeal(d, viewer) {
+    const side = this.side(d, viewer);
+    const l = this.listing(d.lid), w = this.watch(d.wid);
+    const out = {
+      id: d.id, state: d.state, your_side: side, turn: d.turn, listing: this.publicListing(l, viewer),
+      watch: side === 'buyer' ? { id: w.id, q: w.q, max: w.max } : { q: w.q },
+      buyer: this.publicPerson(w.buyer, viewer), seller: this.publicPerson(l.seller, viewer),
+      moves: d.moves.map(m => ({ side: m.side, type: m.type, price: m.price, text: m.text, day: m.day })),
+      price: d.price, yes: d.yes, day: d.day
+    };
+    if (d.state === 'agreed' && d.tokens) out.confirm_path = `/confirm/${d.tokens[side]}`;
+    return out;
+  }
+
+  // Everything one resident's app needs, without anyone else's secrets.
+  view(viewer) {
+    const me = this.person(viewer);
+    return {
+      day: this.s.day, me: viewer,
+      people: Object.fromEntries(Object.entries(this.s.people).map(([id]) => [id, this.publicPerson(id, viewer)])),
+      relation: Object.fromEntries(Object.keys(this.s.people).map(id => [id, this.level(viewer, id)])),
+      listings: this.s.listings.filter(l => l.seller === viewer || (l.status !== 'paused' && this.visible(l, viewer))).map(l => this.publicListing(l, viewer)),
+      watches: this.s.watches.filter(w => this.watchOpen(w) || w.buyer === viewer).map(w => w.buyer === viewer ? { id: w.id, buyer: w.buyer, q: w.q, max: w.max, done: w.done, expires: w.expires } : { id: w.id, buyer: w.buyer, q: w.q, outside: !!this.s.people[w.buyer]?.outside }),
+      deals: this.s.deals.filter(d => { try { this.side(d, viewer); return true; } catch { return false; } }).map(d => this.publicDeal(d, viewer)),
+      outside: !!me.outside
+    };
+  }
+}
+
+module.exports = { Market, MarketError, CIRCLES, words, gbp, MAX_MOVES, QUIET_DAYS, DAILY_MATCHES, COMPETE_MAX };

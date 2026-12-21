@@ -1,0 +1,12 @@
+{
+  "name": "corner-market",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Agent-first neighbourhood marketplace prototype",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test test/*.test.js",
+    "reset": "rm -f data/market.json"
+  },
+  "engines": { "node": ">=18" }
+}

@@ -565,8 +565,10 @@ function buyerAction(l){
  if(busy)return'';
  if(getting===l.id)return`<form class="get" data-getform="${l.id}"><label for="gMax">Most you'd pay, £</label>
  <div class="inline"><input id="gMax" type="number" min="1" inputmode="decimal" value="${l.price}"><button type="submit">Go</button></div>
- <input id="gAsk" maxlength="200" placeholder="Question for the seller (optional)" aria-label="Question for the seller (optional)" style="margin-top:8px"><p class="hint">Kept secret. Your agent haggles below it. <button type="button" class="link" data-getcancel="1" style="padding:0 4px;min-height:0">Cancel</button></p></form>`;
- return`<button class="wide" data-get="${l.id}">Get this for me</button>`;
+ <label class="switch"><input type="checkbox" id="gAuto" checked> Say yes for me at or under this price</label>
+ <input id="gAsk" maxlength="200" placeholder="Question for the seller (optional)" aria-label="Question for the seller (optional)">
+ <p class="hint">Kept secret. Your agent haggles below it. <button type="button" class="link" data-getcancel="1" style="padding:0 4px;min-height:0">Cancel</button></p></form>`;
+ return`<button class="wide" data-get1="${l.id}">Get it for ${gbp(l.price)} or less</button><button class="link wide" data-get="${l.id}">Set my own price or ask a question</button>`;
 }
 function listingCard(l,opts={}){
  const [st,hot]=opts.mine?sellerStatus(l):buyerStatus(l);
@@ -658,7 +660,8 @@ function dealCard(d){
  let main='';
  if(d.stage==='talking'&&d.swap?.state!=='asked')main=`<p class="muted" style="margin:10px 0 0">${SERVER?'Your agent replies within a few minutes.':'Skip ahead a day to see the next reply.'}</p>`;
  if(d.stage==='agreed'){
-  const status=you?(youYes?`Your yes is in. Waiting for ${esc(other)}.`:`${esc(other)} ${d.ok?.[them]?'said yes':'hasn\u2019t said yes yet'}${d.yesBy?` · say yes by day ${d.yesBy}`:''}`):`Seller ${d.ok.s?'said yes':'to say yes'} · buyer ${d.ok.b?'said yes':'to say yes'}`;
+  const autoMine=d.autoYes?.[you==='s'?'seller':'buyer'];
+  const status=you?(youYes?`${autoMine?'Your agent said yes for you, within your price.':'Your yes is in.'} Waiting for ${esc(other)}.`:`${esc(other)} ${d.ok?.[them]?'said yes':'hasn\u2019t said yes yet'}${d.yesBy?` · say yes by day ${d.yesBy}`:''}`):`Seller ${d.ok.s?'said yes':'to say yes'} · buyer ${d.ok.b?'said yes':'to say yes'}`;
   const sw=d.swap?.state==='agreed';
   main=`<div class="sum"><b>${sw?'Swap':gbp(d.price)}</b><span>${sw?(d.price?`plus ${gbp(d.price)} `:'')+'agreed':'agreed'}</span></div><p class="muted" style="margin:2px 0 0">${status}</p>${pickupHTML(d,you,other)}${holdLine(d)}${swapLine(d)}`;
   if(you&&!youYes)main+=noAsk===d.id
@@ -773,6 +776,7 @@ function renderDraft(){
  <div><label for="dFloor">Lowest, £ (secret)</label><input id="dFloor" type="number" inputmode="decimal" value="${Math.round(draft.floor)}"></div></div>
  <label for="dCompete">Buyers</label>
  <select id="dCompete"><option value="0">One at a time</option><option value="1">Let several compete</option></select>
+ <label for="dAuto">Say yes for me at or above, £</label><input id="dAuto" type="number" inputmode="decimal" placeholder="Leave blank and your agent always asks you">
  <div class="two"><div><label for="dCat">Category</label><input id="dCat" value="${esc(draft.cat)}"></div>
  <div><label for="dCond">Condition</label><input id="dCond" value="${esc(draft.cond)}"></div></div>
  </details>
@@ -860,8 +864,15 @@ $('deals').onsubmit=e=>{
  api('POST',`/deals/${f.dataset.say}/messages`,{text}).then(()=>{i.value='';return load();});
 };
 $('feedQ').oninput=()=>{forceFeed=true;render();};
+async function getIt(l,max,auto,ask){
+ const r=await api('POST','/watches',{listing:l.id,max,ask,auto_yes:auto}).catch(()=>null);if(!r)return;
+ getting=null;forceFeed=true;
+ toast(r.deals?.length?(auto?'Your agent is on it, and will say yes for you if it gets it for this price.':'Your agent is on it. See Deals.'):'Your agent will start as soon as the seller is free.');
+ await load();
+}
 $('feed').onclick=e=>{
  const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.get1){const l=S.listings.find(x=>x.id==t.dataset.get1);return getIt(l,l.price,true);}
  if(t.dataset.get){getting=+t.dataset.get;forceFeed=true;render();$('gMax').focus();$('gMax').select();}
  if(t.dataset.getcancel){getting=null;forceFeed=true;render();}
 };
@@ -869,11 +880,7 @@ $('feed').onsubmit=async e=>{
  const f=e.target.closest('form.get');if(!f)return;e.preventDefault();
  const max=+$('gMax').value;if(!(max>0)){toast('Set a top price above £0.');return;}
  const l=S.listings.find(x=>x.id==f.dataset.getform);
- const ask=$('gAsk')?.value.trim()||undefined;
- const r=await api('POST','/watches',{listing:l.id,max,ask}).catch(()=>null);if(!r)return;
- getting=null;forceFeed=true;
- toast(r.deals?.length?'Your agent is on it. See Deals.':'Your agent will start as soon as the seller is free.');
- await load();
+ await getIt(l,max,$('gAuto').checked,$('gAsk').value.trim()||undefined);
 };
 $('mine').onclick=e=>{const id=e.target.dataset.pause;if(id&&SERVER){const l=S.listings.find(x=>x.id==id);return api('PATCH','/listings/'+id,{status:l.status==='live'?'paused':'live'}).then(load);}if(id){const l=S.listings.find(x=>x.id==id);l.status=l.status==='live'?'paused':'live';logL(l,'agent',l.status==='live'?'Relisted.':'Paused. Hidden from buyers.');render();}};
 $('deals').onclick=e=>{
@@ -1041,7 +1048,7 @@ async function load(){
   if(!S.listings.some(l=>l.id===d.listing.id))S.listings.push(L(d.listing));
   const wid='d'+d.id;S.wants.push({id:wid,who:id(d.buyer.id),q:d.watch.q,max:d.watch.max,done:true,hidden:true});
   return{id:d.id,lid:d.listing.id,wid,yesBy:d.yes_by_day,stage:STAGE[d.state]||'no deal',price:d.price,ok:{s:d.yes?.seller===true,b:d.yes?.buyer===true},msgs:d.moves.map(m=>({from:m.side==='seller'?'s':'b',text:m.text})),
-   endText:d.end_reason?.text,pickup:d.pickup,question:d.question,bundle:d.bundle,hold:d.hold,swap:d.swap,compete:d.compete,others:d.others_talking,rivals:d.rivals,chat:d.chat,collected:d.collected,contactStreet:d.contact_street};
+   endText:d.end_reason?.text,autoYes:d.auto_yes,pickup:d.pickup,question:d.question,bundle:d.bundle,hold:d.hold,swap:d.swap,compete:d.compete,others:d.others_talking,rivals:d.rivals,chat:d.chat,collected:d.collected,contactStreet:d.contact_street};
  });
  S.wants=S.wants.filter(w=>!w.hidden||S.deals.some(d=>d.wid===w.id));
  render();
@@ -1052,7 +1059,7 @@ async function serverPublish(){
  const price=+$('dPrice').value,floor=+$('dFloor').value,btn=$('publish'),label=btn.textContent;
  btn.disabled=true;btn.textContent='Publishing\u2026';$('dErr').hidden=true;
  let l;
- try{l=await api('POST','/listings',{title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,compete:$('dCompete').value==='1',kw:draft.kw,img:draft.img});}
+ try{l=await api('POST','/listings',{title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,compete:$('dCompete').value==='1',auto_yes:+$('dAuto').value||undefined,kw:draft.kw,img:draft.img});}
  catch(e){
   // Keep the draft so nothing typed is lost, and say what went wrong next to the button.
   btn.disabled=false;btn.textContent=label;

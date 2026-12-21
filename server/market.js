@@ -35,6 +35,8 @@ const gbp = n => '£' + Math.round(n);
 // What a buyer typed, minus any money: "kids bike, up to £44" -> "kids bike". The top price is secret.
 const MONEY = /\s*[,;(-]?\s*(?:(?:for |at |of )?(?:under|below|max(?:imum)?|up ?to|no more than|less than|budget(?: of)?|around|about)\s*)?£\s?\d+(?:\.\d+)?\)?|\s*[,;]?\s*\b(?:under|below|max(?:imum)?|up ?to|budget(?: of)?)\s+\d+\b/gi;
 const cleanQ = q => String(q ?? '').replace(MONEY, '').replace(/^\s*for\s+/i, '').replace(/\s+(?:for|at|of|around|about)\s*$/i, '').replace(/[\s,;:-]+$/, '').trim() || 'something';
+// A seller's "say yes for me at or above £X": at least the lowest price, at most the asking price.
+const autoPrice = (v, floor, price) => v == null || v === false || v === '' ? null : Math.min(price, Math.max(floor, Math.round(+v) || price));
 const token = () => crypto.randomBytes(18).toString('base64url');
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 
@@ -102,7 +104,7 @@ class Market {
       cond: String(b.cond ?? b.condition ?? 'Used').slice(0, 60),
       kw: Array.isArray(b.kw ?? b.keywords) ? (b.kw ?? b.keywords).slice(0, 8).map(x => String(x).toLowerCase().slice(0, 30)) : [],
       img: photo(b.img),
-      price, floor, circle, compete: !!b.compete, status: 'live', fresh: !p.outside && b.fresh !== false,
+      price, floor, circle, compete: !!b.compete, autoYes: autoPrice(b.auto_yes, floor, price), status: 'live', fresh: !p.outside && b.fresh !== false,
       day: this.s.day, views: 0, log: []
     };
     this.s.listings.push(l);
@@ -132,6 +134,7 @@ class Market {
       if (l.status === 'paused') for (const d of this.dealsFor(l.id)) if (ACTIVE.includes(d.state)) this.end(d, 'withdrawn', 'paused');
     }
     if ('compete' in b && !!b.compete !== l.compete) { l.compete = !!b.compete; this.log(l, l.compete ? `Several buyers can now compete (up to ${COMPETE_MAX} at once).` : 'One buyer at a time from now on.'); }
+    if ('auto_yes' in b) l.autoYes = autoPrice(b.auto_yes, floor, price);
     if ('title' in b) l.title = String(b.title).trim().slice(0, 100);
     if ('desc' in b || 'description' in b) l.desc = String(b.desc ?? b.description).slice(0, 1000);
     if ('cat' in b || 'category' in b) l.cat = String(b.cat ?? b.category).slice(0, 40);
@@ -166,6 +169,7 @@ class Market {
       words: (Array.isArray(b.words) && b.words.length ? b.words : words(cleanQ(q)).filter(x => x.length > 2)).slice(0, 12).map(x => String(x).toLowerCase()),
       cat: String(b.cat ?? b.category ?? '').slice(0, 40),
       ask: String(b.ask || '').trim().slice(0, 200) || null,
+      autoYes: !!b.auto_yes && !this.person(buyer).outside,
       expires: this.s.day + WATCH_DAYS, done: false, cap: { day: this.s.day, n: 0 }
     };
     this.s.watches.push(w);
@@ -370,6 +374,11 @@ class Market {
     this.trace('deal agreed', { deal: d.id, listing: l.id });
     // Demo residents say yes on their own; real people and outside agents' owners must tap yes.
     d.yes = { seller: !!this.person(l.seller).demo || null, buyer: !!this.person(w.buyer).demo || null };
+    // Only ask people when it's really needed: a person who said "say yes for me" within their own limits
+    // gets their yes from their agent. Never for a swap or a bundle the seller hasn't priced as one.
+    const swap = d.swap?.state === 'agreed';
+    if (!d.yes.buyer && w.autoYes && price <= this.maxOf(d)) { d.yes.buyer = true; d.autoYes = { ...(d.autoYes || {}), buyer: true }; }
+    if (!d.yes.seller && !swap && !d.extra?.length && l.autoYes != null && price >= l.autoYes) { d.yes.seller = true; d.autoYes = { ...(d.autoYes || {}), seller: true }; this.log(l, `I said yes for you at ${gbp(price)}, as you asked.`); }
     d.tokens = { seller: token(), buyer: token() };
     this.log(l, `Agreed ${gbp(price)} with ${this.name(w.buyer)}'s agent. Waiting for both people to say yes.`);
     this.notify(d, 'agreed', `Agreed at ${gbp(price)}. Your person must now say yes.`);
@@ -528,7 +537,10 @@ class Market {
     }
     d.swap.state = 'agreed';
     this.record(d, 'seller', 'swap_ok', null, 'My person is happy to swap. Deal.', false);
-    return this.agree(d, d.swap.topUp);
+    this.agree(d, d.swap.topUp);
+    // A resident tapping "Accept swap" has said yes; no second tap. An outside agent's person still confirms.
+    if (d.state === 'agreed' && !this.person(this.listing(d.lid).seller).outside) { d.yes.seller = true; this.maybeConfirm(d); }
+    return d;
   }
 
   // ---------- pickup: agents agree a time and place, people only step in when their times don't meet ----------
@@ -724,7 +736,7 @@ class Market {
   // ---------- what each viewer may see ----------
   publicListing(l, viewer) {
     const out = { id: l.id, title: l.title, description: l.desc, category: l.cat, condition: l.cond, keywords: l.kw, price: l.price, audience: CIRCLES[l.circle], circle: l.circle, buyers: l.compete ? 'several compete' : 'one at a time', status: l.status, listed_day: l.day, seller: this.publicPerson(l.seller, viewer) };
-    if (l.seller === viewer) Object.assign(out, { compete: l.compete, floor: l.floor, fresh: l.fresh, views: l.views, log: l.log });
+    if (l.seller === viewer) Object.assign(out, { compete: l.compete, auto_yes: l.autoYes ?? null, floor: l.floor, fresh: l.fresh, views: l.views, log: l.log });
     if (l.img) out.img = l.img;
     return out;
   }
@@ -759,6 +771,7 @@ class Market {
       out.collected = !!d.collected;
     }
     if (d.why) out.end_reason = { code: d.why, text: this.reasonText(d, side) };
+    if (d.autoYes) out.auto_yes = { ...d.autoYes };
     if (d.pickup) out.pickup = { ...d.pickup, by: d.pickup.by };
     if (d.extra?.length) out.bundle = { items: this.items(d).map(x => ({ id: x.id, title: x.title, price: x.price, img: x.img || undefined, category: x.cat })), asking: this.askOf(d) };
     if (d.hold) out.hold = { ...d.hold };

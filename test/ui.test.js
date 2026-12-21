@@ -114,32 +114,46 @@ test('the 4-second refresh keeps an opened listing open', { skip }, async () => 
   await p.context().close();
 });
 
-test('buyer: get this for me, then say yes from Deals', { skip }, async () => {
+test('buyer: one tap gets it, the agent says yes within that price, and pickup is already agreed', { skip }, async () => {
   const p = await phone('alex');
   await tab(p, 'buy');
   await shot(p, '04-find');
   const desk = p.locator('#feed details', { hasText: 'Pine desk' });
   await desk.locator('summary').click();
-  await desk.locator('[data-get]').click();
-  await p.fill('#gMax', '30');
-  await p.click('form.get button[type=submit]');
+  await desk.locator('[data-get1]').click(); // "Get it for £30 or less"
   // Grace's agent answers on the server's next step.
   await fetch(base + '/api/tick', { method: 'POST', headers: { 'x-person': 'alex' } });
   await fetch(base + '/api/tick', { method: 'POST', headers: { 'x-person': 'alex' } });
-  await p.waitForSelector('#dealN:not([hidden])', { timeout: 10000 });
   await tab(p, 'deals');
-  await p.waitForSelector('#deals [data-yes]');
-  await shot(p, '05-deal-needs-yes');
-  const chatHidden = await p.locator('#deals .deal details.fold').first().evaluate(d => !d.open);
+  // Grace is a demo resident and Alex's agent said yes for Alex, so it's sold with no second tap.
+  await p.waitForSelector('#deals form.say', { timeout: 10000 });
+  assert.match(await p.textContent('#deals .deal .pk'), /Weekday evening.*Ash Lane, at the seller\u2019s door/);
+  const chatHidden = await p.locator('#deals .deal details.fold', { hasText: 'haggled' }).first().evaluate(d => !d.open);
   assert.ok(chatHidden, 'the agents\u2019 chat is folded away once a price is agreed');
-  // The agents already agreed pickup from both people's times: Alex and Grace both do weekday evenings.
-  assert.match(await p.textContent('#deals .deal .pk'), /Weekday evening.*Ash Lane, at the seller’s door/);
+  await p.fill('#deals form.say input', 'Could I collect Saturday morning instead?');
+  await p.click('#deals form.say button');
+  await p.waitForSelector('#deals .chat .msg >> text=Saturday morning instead');
+  await shot(p, '06-to-collect');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('buyer: set your own price and keep the final yes for yourself', { skip }, async () => {
+  const p = await phone('alex');
+  await tab(p, 'buy');
+  const drill = p.locator('#feed details', { hasText: 'Bosch cordless drill' });
+  await drill.locator('summary').click();
+  await drill.locator('[data-get]').click();
+  await p.fill('#gMax', '40');
+  await p.uncheck('#gAuto');
+  await p.click('form.get button[type=submit]');
+  await fetch(base + '/api/tick', { method: 'POST', headers: { 'x-person': 'alex' } });
+  await fetch(base + '/api/tick', { method: 'POST', headers: { 'x-person': 'alex' } });
+  await tab(p, 'deals');
+  await p.waitForSelector('#deals [data-yes]', { timeout: 10000 });
+  await shot(p, '05-deal-needs-yes');
   await p.click('#deals [data-yes]');
   await p.waitForSelector('#deals form.say');
-  await p.fill('#deals form.say input', 'Could I collect Saturday morning?');
-  await p.click('#deals form.say button');
-  await p.waitForSelector('#deals .chat .msg >> text=Saturday morning');
-  await shot(p, '06-to-collect');
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
@@ -230,7 +244,7 @@ test('bundle, swap and hold: one tap each from the deal\u2019s More options, and
   await r.waitForSelector('#deals [data-swapok]');
   await shot(r, '11-seller-swap');
   await r.click('#deals [data-swapok]');
-  await r.waitForSelector('#deals [data-yes] >> text=Yes, swap');
+  await r.waitForSelector('#deals >> text=Waiting for Alex');
   assert.deepEqual([...p.errors, ...r.errors], []);
   await p.context().close(); await r.context().close();
 });

@@ -81,3 +81,35 @@ test('a refused move is logged as a warning with its reason code', async () => {
   assert.equal(r.status, 422);
   assert.match(allLogs(), /WARN  POST \/deals\/\d+\/moves status=422 .*err=above_max/);
 });
+
+test('buyer endpoints: near misses, change or stop a watch, say why not, pickup messages', async () => {
+  const alex = { 'x-person': 'alex' };
+  const w = await call('POST', '/watches', { q: 'cordless drill, max £20', max: 20 }, alex);
+  assert.equal(w.status, 200);
+  assert.deepEqual(w.body.near.map(l => l.id), [3]);
+  assert.equal(w.body.deals.length, 0);
+  const up = await call('PATCH', `/watches/${w.body.watch.id}`, { max: 46 }, alex);
+  assert.equal(up.body.watch.max, 46);
+  assert.equal(up.body.deals.length, 1, 'raising the price starts talks');
+  const notMine = await call('PATCH', `/watches/${w.body.watch.id}`, { max: 99 }, { 'x-person': 'you' });
+  assert.equal(notMine.status, 403);
+  // Let the agents agree, then say no, not for me.
+  for (let i = 0; i < 10; i++) market.replyAll();
+  const dealId = up.body.deals[0].id;
+  const no = await call('POST', `/deals/${dealId}/confirm`, { yes: false, reason: 'not_for_me' }, alex);
+  assert.equal(no.body.state, 'no_deal');
+  assert.equal(no.body.end_reason.code, 'buyer_said_no');
+  const stop = await call('DELETE', `/watches/${w.body.watch.id}`, undefined, alex);
+  assert.equal(stop.body.watch.done, true);
+  // Get Priya's tent, say yes (Priya is a demo resident), then message and mark collected.
+  const g = await call('POST', '/watches', { listing: 5, max: 40 }, alex);
+  assert.equal(g.body.watch.listing, 5);
+  for (let i = 0; i < 10; i++) market.replyAll();
+  const tent = g.body.deals[0].id;
+  assert.equal((await call('POST', `/deals/${tent}/confirm`, { yes: true }, alex)).body.state, 'confirmed');
+  const msg = await call('POST', `/deals/${tent}/messages`, { text: 'Saturday at 10?' }, alex);
+  assert.equal(msg.body.chat[0].text, 'Saturday at 10?');
+  assert.equal(msg.body.contact_street, 'Oak Street');
+  assert.equal((await call('POST', `/deals/${tent}/collected`, undefined, alex)).body.collected, true);
+  assert.ok(!allLogs().includes('Saturday at 10'), 'messages are not logged');
+});

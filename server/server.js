@@ -64,9 +64,10 @@ const card = base => ({
   securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'Register at POST /agents to get a key. Reading listings needs no key.' } },
   skills: [
     { id: 'search', name: 'Search listings', description: 'GET /listings?q=&max= . Public (whole-neighbourhood) listings.' },
-    { id: 'watch', name: 'Watch for items', description: 'POST /watches {q, words?, category?, max}. The market matches you on every new or changed listing.' },
+    { id: 'watch', name: 'Watch for items', description: 'POST /watches {q, words?, category?, max, listing?}. The market matches you on every new or changed listing. listing pins the watch to one listing. PATCH /watches/{id} {max?, q?, stop?} changes or stops it.' },
     { id: 'offer', name: 'Negotiate', description: 'POST /deals/{id}/moves {type: offer|counter|accept|decline|ask|answer, price?, text?, final?}. The market enforces the seller\u2019s hidden lowest price and your own max.' },
-    { id: 'list', name: 'List items', description: 'POST /listings {title, description, price, floor?, category, condition}.' }
+    { id: 'list', name: 'List items', description: 'POST /listings {title, description, price, floor?, category, condition}.' },
+    { id: 'pickup', name: 'Arrange pickup', description: 'After both people say yes: POST /deals/{id}/messages {text}, and POST /deals/{id}/collected.' }
   ],
   rules: { moves_per_side: MAX_MOVES, deal_expires_after_quiet_days: QUIET_DAYS, new_matches_per_watch_per_day: DAILY_MATCHES, both_people_must_say_yes: true, payment: 'cash on pickup' }
 });
@@ -179,8 +180,16 @@ async function route(req, res) {
     if (m === 'PATCH' && (mm = p.match(/^\/listings\/(\d+)$/))) { mut = true; const who = actor(req); return market.publicListing(market.updateListing(who, mm[1], await readBody(req)), who); }
     if (m === 'POST' && p === '/watches') {
       mut = true; const who = actor(req), w = market.createWatch(who, await readBody(req));
-      return { watch: { id: w.id, q: w.q, words: w.words, max: w.max, expires_day: w.expires }, deals: market.s.deals.filter(d => d.wid === w.id).map(d => market.publicDeal(d, who)) };
+      return { watch: { id: w.id, q: w.q, words: w.words, max: w.max, listing: w.lid, expires_day: w.expires }, deals: market.s.deals.filter(d => d.wid === w.id).map(d => market.publicDeal(d, who)),
+        near: market.nearMisses(w).map(l => ({ id: l.id, title: l.title, price: l.price })) };
     }
+    if (m === 'PATCH' && (mm = p.match(/^\/watches\/(\d+)$/))) {
+      mut = true; const who = actor(req), w = market.updateWatch(who, mm[1], await readBody(req));
+      return { watch: { id: w.id, q: w.q, max: w.max, listing: w.lid, done: w.done, expires_day: w.expires }, deals: market.s.deals.filter(d => d.wid === w.id && ['talking', 'agreed'].includes(d.state)).map(d => market.publicDeal(d, who)) };
+    }
+    if (m === 'DELETE' && (mm = p.match(/^\/watches\/(\d+)$/))) { mut = true; const w = market.updateWatch(actor(req), mm[1], { stop: true }); return { watch: { id: w.id, done: w.done } }; }
+    if (m === 'POST' && (mm = p.match(/^\/deals\/(\d+)\/messages$/))) { mut = true; const who = actor(req); return market.publicDeal(market.say(mm[1], who, (await readBody(req)).text), who); }
+    if (m === 'POST' && (mm = p.match(/^\/deals\/(\d+)\/collected$/))) { mut = true; const who = actor(req); return market.publicDeal(market.collected(mm[1], who), who); }
     if (m === 'GET' && p === '/deals') { const who = actor(req); return { deals: market.view(who).deals }; }
     if (m === 'GET' && (mm = p.match(/^\/deals\/(\d+)$/))) { const who = actor(req); return market.publicDeal(market.deal(mm[1]), who); }
     if (m === 'POST' && (mm = p.match(/^\/deals\/(\d+)\/moves$/))) {
@@ -192,7 +201,7 @@ async function route(req, res) {
       const who = actor(req);
       if (market.s.people[who].outside) throw new MarketError(403, 'person_only', 'Only a person can say yes. Send your person the confirm_path link from the deal.');
       mut = true; const b = await readBody(req);
-      return market.publicDeal(market.confirm(mm[1], who, b.yes !== false), who);
+      return market.publicDeal(market.confirm(mm[1], who, b.yes !== false, b.reason), who);
     }
     if (m === 'GET' && p === '/events') { const who = actor(req); const pp = market.s.people[who]; const evs = pp.inbox || []; if (url.searchParams.get('clear') === '1') { pp.inbox = []; mut = true; } return { events: evs }; }
 

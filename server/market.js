@@ -29,6 +29,9 @@ const photo = img => {
 };
 const words = s => String(s ?? '').toLowerCase().match(/[a-z]+/g) || [];
 const gbp = n => '£' + Math.round(n);
+// What a buyer typed, minus any money: "kids bike, up to £44" -> "kids bike". The top price is secret.
+const MONEY = /\s*[,;(-]?\s*(?:(?:for |at |of )?(?:under|below|max(?:imum)?|up ?to|no more than|less than|budget(?: of)?|around|about)\s*)?£\s?\d+(?:\.\d+)?\)?|\s*[,;]?\s*\b(?:under|below|max(?:imum)?|up ?to|budget(?: of)?)\s+\d+\b/gi;
+const cleanQ = q => String(q ?? '').replace(MONEY, '').replace(/^\s*for\s+/i, '').replace(/\s+(?:for|at|of|around|about)\s*$/i, '').replace(/[\s,;:-]+$/, '').trim() || 'something';
 const token = () => crypto.randomBytes(18).toString('base64url');
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 
@@ -122,7 +125,7 @@ class Market {
     if ('status' in b && ['live', 'paused'].includes(b.status) && b.status !== l.status) {
       l.status = b.status;
       this.log(l, l.status === 'live' ? 'Relisted. Buyers whose talks I stopped get another go.' : 'Paused. Hidden from buyers.');
-      if (l.status === 'paused') for (const d of this.dealsFor(l.id)) if (ACTIVE.includes(d.state)) this.end(d, 'withdrawn', 'The seller paused the listing.');
+      if (l.status === 'paused') for (const d of this.dealsFor(l.id)) if (ACTIVE.includes(d.state)) this.end(d, 'withdrawn', 'paused');
     }
     if ('compete' in b && !!b.compete !== l.compete) { l.compete = !!b.compete; this.log(l, l.compete ? `Several buyers can now compete (up to ${COMPETE_MAX} at once).` : 'One buyer at a time from now on.'); }
     if ('title' in b) l.title = String(b.title).trim().slice(0, 100);
@@ -136,27 +139,67 @@ class Market {
       l.circle = +b.circle;
       this.log(l, `Now shown to ${CIRCLES[l.circle].toLowerCase()}.`);
       // Buyers who can no longer see it stop talking.
-      for (const d of this.dealsFor(l.id)) if (ACTIVE.includes(d.state) && !this.visible(l, this.watch(d.wid).buyer)) this.end(d, 'withdrawn', 'The seller changed who can see it.');
+      for (const d of this.dealsFor(l.id)) if (ACTIVE.includes(d.state) && !this.visible(l, this.watch(d.wid).buyer)) this.end(d, 'withdrawn', 'circle');
     }
     this.matchListing(l);
     return l;
   }
 
+  // A watch is what a buyer's agent hunts for. With b.listing it is pinned to one listing ("get this for me").
   createWatch(buyer, b) {
     this.person(buyer);
-    const q = String(b.q || '').trim().slice(0, 120) || fail(422, 'bad_query', 'Say what to watch for (q).');
+    let pin = null;
+    if (b.listing != null) {
+      pin = this.s.listings.find(l => l.id === +b.listing);
+      if (!pin || pin.status !== 'live' || !this.visible(pin, buyer)) fail(404, 'no_listing', 'That listing isn\u2019t available.');
+      if (pin.seller === buyer) fail(422, 'own_listing', 'That\u2019s your own listing.');
+    }
+    const q = String(b.q || pin?.title || '').trim().slice(0, 120) || fail(422, 'bad_query', 'Say what to watch for (q).');
     const max = Math.round(+b.max);
     if (!(max > 0)) fail(422, 'bad_max', 'A watch needs a top price (max) above £0.');
     const w = {
-      id: ++this.s.seq, buyer, q, max,
-      words: (Array.isArray(b.words) && b.words.length ? b.words : words(q).filter(x => x.length > 2)).slice(0, 12).map(x => String(x).toLowerCase()),
+      id: ++this.s.seq, buyer, q, label: cleanQ(q), max, lid: pin ? pin.id : null,
+      words: (Array.isArray(b.words) && b.words.length ? b.words : words(cleanQ(q)).filter(x => x.length > 2)).slice(0, 12).map(x => String(x).toLowerCase()),
       cat: String(b.cat ?? b.category ?? '').slice(0, 40),
       expires: this.s.day + WATCH_DAYS, done: false, cap: { day: this.s.day, n: 0 }
     };
     this.s.watches.push(w);
-    this.trace('watch created', { watch: w.id, buyer });
+    this.trace('watch created', { watch: w.id, buyer, pinned: !!pin });
     this.matchWatch(w);
     return w;
+  }
+
+  // The buyer changes their top price or what they want, or stops the watch.
+  updateWatch(actor, id, b) {
+    const w = this.watch(id);
+    if (w.buyer !== actor) fail(403, 'not_yours', 'Only the buyer can change this watch.');
+    if (b.stop || b.done === true) {
+      if (!w.done) {
+        w.done = true; w.stopped = true;
+        for (const d of this.s.deals) if (d.wid === w.id && d.state === 'talking') this.end(d, 'withdrawn', 'watch_stopped');
+      }
+      return w;
+    }
+    if (w.done) fail(409, 'watch_done', 'This watch has finished.');
+    if ('max' in b) {
+      const max = Math.round(+b.max);
+      if (!(max > 0)) fail(422, 'bad_max', 'A watch needs a top price (max) above £0.');
+      w.max = max;
+    }
+    if ('q' in b && String(b.q).trim()) {
+      w.q = String(b.q).trim().slice(0, 120); w.label = cleanQ(w.q);
+      if (!w.lid) w.words = words(w.label).filter(x => x.length > 2).slice(0, 12);
+    }
+    w.expires = Math.max(w.expires, this.s.day + WATCH_DAYS);
+    this.matchWatch(w);
+    return w;
+  }
+
+  // Listings that fit the words but are too far over budget for the agent to try. Shown as a hint only.
+  nearMisses(w) {
+    if (w.lid) return [];
+    return this.s.listings.filter(l => l.status === 'live' && l.seller !== w.buyer && this.visible(l, w.buyer)
+      && this.wordScore(l, w) > 0 && l.price > w.max * 1.35).slice(0, 3);
   }
 
   listing(id) { return this.s.listings.find(l => l.id === +id) || fail(404, 'no_listing', 'No listing with that id.'); }
@@ -172,10 +215,16 @@ class Market {
   }
 
   // ---------- matching ----------
-  score(l, w) {
+  wordScore(l, w) {
     const lw = new Set(words(`${l.title} ${l.desc} ${l.cat} ${l.kw.join(' ')}`));
     let s = 0;
     for (const x of w.words) if (lw.has(x)) s += 2;
+    return s;
+  }
+
+  score(l, w) {
+    if (w.lid) return w.lid === l.id ? 10 : 0; // pinned to one listing
+    let s = this.wordScore(l, w);
     if (!s) return 0;
     if (w.cat && w.cat === l.cat) s += 2;
     if (l.price > w.max * 1.35) return 0;
@@ -194,12 +243,15 @@ class Market {
 
   candidate(l, w) {
     if (!this.watchOpen(w) || l.seller === w.buyer || !this.visible(l, w.buyer)) return 0;
-    // Each buyer gets one go at a listing, plus another if the seller paused it,
-    // or if the price has since dropped below where it was when their last talks ended.
-    const past = this.s.deals.filter(d => d.lid === l.id && d.wid === w.id);
+    // One deal per buyer per listing, whichever of their watches found it.
+    const past = this.s.deals.filter(d => d.lid === l.id && this.watch(d.wid).buyer === w.buyer);
     if (past.some(d => ACTIVE.includes(d.state) || d.state === 'confirmed')) return 0;
+    // "No thanks, not for me" sticks for good.
+    if (past.some(d => d.noReason === 'not_for_me')) return 0;
+    // Otherwise another go if the seller paused it or the buyer stopped a watch, or once the price
+    // has dropped below where it was, or the buyer has raised their top price, since the last talks ended.
     const last = past.at(-1);
-    if (last && last.state !== 'withdrawn' && !(l.price < (last.endPrice ?? -1))) return 0;
+    if (last && last.state !== 'withdrawn' && !(l.price < (last.endPrice ?? -1)) && !(w.max > (last.endMax ?? Infinity))) return 0;
     return this.score(l, w);
   }
 
@@ -280,7 +332,7 @@ class Market {
     }
     // decline
     this.record(d, side, 'decline', null, text || 'Thanks, but we\u2019ll leave it there.', false);
-    return this.end(d, 'no_deal', `${side === 'seller' ? 'Seller' : 'Buyer'}'s agent declined.`);
+    return this.end(d, 'no_deal', side === 'seller' ? 'seller_agent_declined' : 'buyer_agent_declined');
   }
 
   record(d, side, type, price, text, passTurn, final = false) {
@@ -305,7 +357,9 @@ class Market {
   }
 
   // Both-people-say-yes. by is a person id, or { token } from a confirm link.
-  confirm(dealId, by, yes) {
+  // reason, when a buyer says no: 'not_for_me' (default, their agent won't bring it up again)
+  // or 'too_expensive' (their agent tries again if the price drops).
+  confirm(dealId, by, yes, reason) {
     const d = this.deal(dealId);
     let side;
     if (by && by.token) side = ['seller', 'buyer'].find(s => d.tokens && d.tokens[s] === by.token) || fail(403, 'bad_link', 'This confirm link is not valid.');
@@ -314,8 +368,9 @@ class Market {
     if (d.yes[side] === true) return d;
     if (!yes) {
       d.yes[side] = false;
+      if (side === 'buyer') d.noReason = reason === 'too_expensive' ? 'too_expensive' : 'not_for_me';
       d.moves.push({ side, type: 'decline', price: null, text: 'My person decided not to go ahead. Thanks anyway.', day: this.s.day });
-      return this.end(d, 'no_deal', `The ${side} said no.`);
+      return this.end(d, 'no_deal', side === 'seller' ? 'seller_said_no' : 'buyer_said_no');
     }
     d.yes[side] = true;
     return this.maybeConfirm(d);
@@ -329,17 +384,59 @@ class Market {
     this.log(l, `Sold to ${this.name(w.buyer)} for ${gbp(d.price)}. Cash on pickup.`);
     this.notify(d, 'confirmed', `Both people said yes at ${gbp(d.price)}. Arrange pickup, cash on collection.`);
     // First to two yeses wins: close any competing deals.
-    for (const o of this.dealsFor(l.id)) if (o !== d && ACTIVE.includes(o.state)) this.end(o, 'no_deal', 'Sold to another buyer.');
+    for (const o of this.dealsFor(l.id)) if (o !== d && ACTIVE.includes(o.state)) this.end(o, 'no_deal', 'sold_to_other');
     return d;
   }
 
+  // After both yeses: the two people sort out pickup. Short messages, and a "collected" mark.
+  say(dealId, actor, text) {
+    const d = this.deal(dealId), side = this.side(d, actor);
+    if (d.state !== 'confirmed') fail(409, 'not_confirmed', 'You can message once both people have said yes.');
+    text = String(text || '').trim().slice(0, 500) || fail(422, 'bad_text', 'Write a message first.');
+    (d.chat ||= []).push({ side, text, day: this.s.day });
+    d.chat = d.chat.slice(-50);
+    this.notify(d, 'message', `${side} sent a pickup message`, side === 'seller' ? 'buyer' : 'seller');
+    return d;
+  }
+
+  collected(dealId, actor) {
+    const d = this.deal(dealId), side = this.side(d, actor);
+    if (d.state !== 'confirmed') fail(409, 'not_confirmed', 'Only a sold item can be marked collected.');
+    if (!d.collected) { d.collected = { by: side, day: this.s.day }; this.log(this.listing(d.lid), 'Marked as collected.'); }
+    return d;
+  }
+
+  // Why a deal ended, in the words of the side reading it. Never names the other side's secret price.
+  reasonText(d, side) {
+    const l = this.listing(d.lid), w = this.watch(d.wid);
+    const them = side === 'buyer' ? this.publicPerson(l.seller, w.buyer).name : this.publicPerson(w.buyer, l.seller).name;
+    const buyer = side === 'buyer';
+    const lastBuyer = [...d.moves].reverse().find(m => m.side === 'buyer' && m.price != null)?.price;
+    switch (d.why) {
+      case 'sold_to_other': return buyer ? `${them} went with another buyer. The first deal both people say yes to gets it.` : 'You sold it to another buyer.';
+      case 'seller_agent_declined': return buyer ? `${them}'s agent couldn't come down to a price within your top price (${gbp(w.max)}).` : `Your agent turned down ${them}'s best offer${lastBuyer ? ` of ${gbp(lastBuyer)}` : ''}, below your lowest price (${gbp(l.floor)}).`;
+      case 'buyer_agent_declined': return buyer ? `Your agent stopped: ${them} wanted more than your top price (${gbp(w.max)}).` : `${them}'s agent couldn't go any higher.`;
+      case 'buyer_said_no': return buyer ? (d.noReason === 'too_expensive' ? 'You said no thanks. Your agent will try again if the price drops.' : 'You said no thanks. Your agent won\u2019t bring this one up again.') : `${them} decided not to go ahead.`;
+      case 'seller_said_no': return buyer ? `${them} decided not to sell at this price.` : 'You said no to this buyer.';
+      case 'quiet': return `The talks went quiet for ${QUIET_DAYS} days.`;
+      case 'lapsed': {
+        const late = [d.yes?.[side] !== true ? 'You' : null, d.yes?.[buyer ? 'seller' : 'buyer'] !== true ? them : null].filter(Boolean);
+        return `${late.join(' and ')} didn't say yes within ${YES_DAYS} days, so the deal lapsed.`;
+      }
+      case 'paused': return buyer ? `${them} paused the listing. Your agent will try again if it comes back.` : 'You paused the listing.';
+      case 'circle': return buyer ? `${them} changed who can see it.` : 'You changed who can see it.';
+      case 'watch_stopped': return buyer ? 'You stopped watching for this.' : `${them} stopped looking.`;
+      default: return d.why || '';
+    }
+  }
+
   end(d, state, why) {
-    d.state = state;
-    const l = this.listing(d.lid);
-    d.endPrice = l.price;
+    d.state = state; d.why = why;
+    const l = this.listing(d.lid), w = this.watch(d.wid);
+    d.endPrice = l.price; d.endMax = w.max;
     this.trace('deal ended', { deal: d.id, listing: l.id, state, why });
-    this.log(l, `No deal with ${this.name(this.watch(d.wid).buyer)}'s agent (${why.replace(/\.$/, '').toLowerCase()}).`);
-    this.notify(d, state, why);
+    this.log(l, `No deal with ${this.name(w.buyer)}'s agent. ${this.reasonText(d, 'seller')}`);
+    this.notify(d, state, null, null, why);
     this.matchListing(l); // the next buyer gets a go
     return d;
   }
@@ -373,8 +470,8 @@ class Market {
     const day = this.s.day;
     for (const w of this.s.watches) if (!w.done && w.expires < day) w.done = true;
     for (const d of this.s.deals) {
-      if (d.state === 'talking' && day - d.lastDay > QUIET_DAYS) this.end(d, 'expired', `No reply for ${QUIET_DAYS} days.`);
-      else if (d.state === 'agreed' && day - (d.agreedDay ?? d.lastDay) > YES_DAYS) this.end(d, 'expired', `Both people didn't say yes within ${YES_DAYS} days.`);
+      if (d.state === 'talking' && day - d.lastDay > QUIET_DAYS) this.end(d, 'expired', 'quiet');
+      else if (d.state === 'agreed' && day - (d.agreedDay ?? d.lastDay) > YES_DAYS) this.end(d, 'expired', 'lapsed');
     }
     for (const l of this.s.listings) agents.keepFresh(l, this);
     for (const d of [...this.s.deals]) this.agentStep(d);
@@ -386,13 +483,15 @@ class Market {
   name(id) { return this.s.people[id]?.name || id; }
   log(l, text) { l.log.unshift({ day: this.s.day, text }); l.log.length = Math.min(l.log.length, 40); }
 
-  notify(d, kind, text, onlySide) {
+  // reason: an end-reason code; the text is then written for each side.
+  notify(d, kind, text, onlySide, reason) {
     const l = this.listing(d.lid), w = this.watch(d.wid);
     for (const [side, id] of [['seller', l.seller], ['buyer', w.buyer]]) {
       if (onlySide && side !== onlySide) continue;
       const p = this.s.people[id];
       if (!p?.outside) continue;
-      const ev = { at_day: this.s.day, kind, deal_id: d.id, listing_id: l.id, your_side: side, text };
+      const ev = { at_day: this.s.day, kind, deal_id: d.id, listing_id: l.id, your_side: side, text: reason ? this.reasonText(d, side) : text };
+      if (reason) ev.reason = reason;
       if (kind === 'agreed') ev.confirm_path = `/confirm/${d.tokens[side]}`;
       p.inbox.push(ev); p.inbox = p.inbox.slice(-50);
       this.events.push({ to: id, ev });
@@ -428,6 +527,26 @@ class Market {
       yes_by_day: d.state === 'agreed' ? (d.agreedDay ?? d.lastDay) + YES_DAYS : null,
       contact: d.state === 'confirmed' ? (side === 'seller' ? this.publicPerson(w.buyer, viewer) : this.publicPerson(l.seller, viewer)).name : null
     };
+    if (d.state === 'confirmed') {
+      const other = this.s.people[side === 'seller' ? w.buyer : l.seller];
+      const vp = this.s.people[viewer];
+      if (other?.street && !vp?.outside) out.contact_street = other.street;
+      out.chat = (d.chat || []).map(c => ({ side: c.side, text: c.text, day: c.day }));
+      out.collected = !!d.collected;
+    }
+    if (d.why) out.end_reason = { code: d.why, text: this.reasonText(d, side) };
+    if (side === 'buyer') {
+      out.watch.q = w.q;
+    } else {
+      out.watch = { q: w.label ?? cleanQ(w.q) };
+    }
+    // Competing buyers: the buyer learns how many others are talking; the seller sees each of them.
+    const rivals = this.dealsFor(l.id).filter(o => o !== d && ACTIVE.includes(o.state));
+    out.compete = l.compete;
+    if (ACTIVE.includes(d.state)) {
+      out.others_talking = rivals.length;
+      if (side === 'seller') out.rivals = rivals.map(o => ({ deal_id: o.id, buyer: this.publicPerson(this.watch(o.wid).buyer, viewer).name, state: o.state, price: o.state === 'agreed' ? o.price : this.standing(o, 'buyer'), buyer_said_yes: o.yes?.buyer === true }));
+    }
     if (d.state === 'agreed' && d.tokens) out.confirm_path = `/confirm/${d.tokens[side]}`;
     return out;
   }
@@ -440,11 +559,11 @@ class Market {
       people: Object.fromEntries(Object.entries(this.s.people).map(([id]) => [id, this.publicPerson(id, viewer)])),
       relation: Object.fromEntries(Object.keys(this.s.people).map(id => [id, this.level(viewer, id)])),
       listings: this.s.listings.filter(l => l.seller === viewer || (l.status !== 'paused' && this.visible(l, viewer))).map(l => this.publicListing(l, viewer)),
-      watches: this.s.watches.filter(w => this.watchOpen(w) || w.buyer === viewer).map(w => w.buyer === viewer ? { id: w.id, buyer: w.buyer, q: w.q, max: w.max, done: w.done, expires: w.expires } : { id: w.id, buyer: w.buyer, q: w.q, outside: !!this.s.people[w.buyer]?.outside }),
+      watches: this.s.watches.filter(w => this.watchOpen(w) || w.buyer === viewer).map(w => w.buyer === viewer ? { id: w.id, buyer: w.buyer, q: w.q, label: w.label ?? cleanQ(w.q), max: w.max, listing: w.lid, done: w.done, stopped: !!w.stopped, expires: w.expires } : { id: w.id, buyer: w.buyer, q: w.label ?? cleanQ(w.q), listing: w.lid, outside: !!this.s.people[w.buyer]?.outside }),
       deals: this.s.deals.filter(d => { try { this.side(d, viewer); return true; } catch { return false; } }).map(d => this.publicDeal(d, viewer)),
       outside: !!me.outside
     };
   }
 }
 
-module.exports = { Market, MarketError, CIRCLES, words, gbp, MAX_MOVES, QUIET_DAYS, YES_DAYS, DAILY_MATCHES, COMPETE_MAX };
+module.exports = { Market, MarketError, CIRCLES, words, gbp, cleanQ, ACTIVE, MAX_MOVES, QUIET_DAYS, YES_DAYS, DAILY_MATCHES, COMPETE_MAX };

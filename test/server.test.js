@@ -11,6 +11,8 @@ process.env.MARKET_DATA = path.join(dir, 'market.json');
 process.env.MARKET_TIMER = 'off';
 process.env.MARKET_LOG = 'off';       // keep test output quiet; lines are still kept in memory
 process.env.MARKET_LOG_FILE = 'off';
+process.env.MARKET_ENV_FILE = 'off'; // never read a developer's .env (or real key) in tests
+delete process.env.OPENROUTER_API_KEY;
 const { server, log, market } = require('../server/server');
 
 let base;
@@ -80,4 +82,12 @@ test('a refused move is logged as a warning with its reason code', async () => {
   const r = await call('POST', `/deals/${w.body.deals[0].id}/moves`, { type: 'offer', price: 26 }, { authorization: 'Bearer ' + reg.body.key });
   assert.equal(r.status, 422);
   assert.match(allLogs(), /WARN  POST \/deals\/\d+\/moves status=422 .*err=above_max/);
+});
+
+test('with no OpenRouter key, AI is off and the app is told to use quick mode', async () => {
+  const h = await call('GET', '/api/health');
+  assert.equal(h.body.ai, 'off');
+  const r = await call('POST', '/api/agent/describe', { note: 'kids bike' }, { 'x-person': 'you' });
+  assert.equal(r.status, 503);
+  assert.equal(r.body.error, 'ai_off');
 });

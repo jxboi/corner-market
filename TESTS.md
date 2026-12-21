@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 20 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), and the 5 server tests are in [`test/server.test.js`](test/server.test.js). 31 in all. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 20 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 6 server tests are in [`test/server.test.js`](test/server.test.js), and the 10 AI agent tests are in [`test/ai.test.js`](test/ai.test.js). 42 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -92,3 +92,18 @@ These start the real server with the timer and log output off, and read the log 
 | every request is logged | Each line has method, path, status, time in ms and who (agent id, person, or `unknown-key` for a wrong key). Query values are left out, only their names are kept. Agent sign-ups are logged. |
 | logs never contain secrets | After a listing with a secret lowest price, a watch with a secret top price, a deal and a confirm link, the log has none of those prices, no key, no confirm token, no request body. `/confirm/...` is logged as `/confirm/***`. |
 | a refused move is logged as a warning | An offer above the buyer's top price is logged at WARN with `err=above_max`. |
+
+## AI agents (fake model, no network)
+
+| Test | What it checks |
+|---|---|
+| .env loader | Reads `KEY=value` lines, ignores comments, and never overrides a value already set in the environment. |
+| no key means AI is off | Without `OPENROUTER_API_KEY`, every AI helper returns nothing, so the scripted agents run. The server says `ai: "off"` and the listing writer endpoint answers 503 so the app uses quick mode. |
+| OpenRouter call | The key goes only in the `Authorization` header, never in the body or the logs. Photos are sent as images. JSON wrapped in code fences is read. |
+| errors, timeouts and the hourly cap | A refused key, a network failure and going past `AI_MAX_CALLS_PER_HOUR` all fail cleanly. |
+| each agent's prompt holds its own limit only | Alex's buying agent sees Alex's top price (£28) and never Grace's lowest (£22), and the other way round. The AI haggle agrees at £27. |
+| the guard refuses unsafe moves | Prices outside a party's own limit, going back on a price, accepting outside a limit, text that names or spells out a party's own limit, and walking away when the scripted agent wouldn't. |
+| unsafe or failed AI moves fall back | A leaky message, an out-of-limit price, a model error and nonsense JSON each end with the scripted move, and no message ever names the seller's lowest price. |
+| an outside agent can't talk the AI into a leak | An outside agent's message tells the seller's agent to reveal its lowest price, and a gullible model obeys. The guard throws that reply away. |
+| describe and parseWant clean up | Prices, keywords and lowest price are checked; the seller's own lowest price wins. |
+| deferred mode | With AI on, the market leaves built-in moves to the async runner; without it, agents still move at once as before. |

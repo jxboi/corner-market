@@ -6,7 +6,9 @@
 
 const MAX_CATCH_UP = 7;
 
-function createScheduler({ market, onChange, dayMs, checkMs, now = Date.now, log = () => {} }) {
+// replyAll: how built-in agents answer. Default is the scripted, in-line market.replyAll();
+// with AI on, the server passes one that starts the async AI runner and returns 0.
+function createScheduler({ market, onChange, dayMs, checkMs, now = Date.now, log = () => {}, replyAll = m => m.replyAll() }) {
   let timer = null;
 
   // One check: let built-in agents reply, then run any market days that are due.
@@ -15,7 +17,7 @@ function createScheduler({ market, onChange, dayMs, checkMs, now = Date.now, log
     const t = now();
     if (!m.s.clock) m.s.clock = { lastDayAt: t };
     let days = 0, replies = 0;
-    replies += m.replyAll();
+    replies += replyAll(m);
     while (t - m.s.clock.lastDayAt >= dayMs && days < MAX_CATCH_UP) {
       m.tick();
       m.s.clock.lastDayAt += dayMs;

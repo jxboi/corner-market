@@ -301,8 +301,17 @@ function logL(l,who,text){l.log.unshift({day:S.day,who,text});}
 let sample=null;
 window.claude?.use?.('sample').then(s=>{sample=s;$('aiState').textContent=s?'':'';}).catch(()=>{});
 
+// The server's own AI (OpenRouter), when it has a key. Quiet: any failure means "use the next option".
+let SERVER_AI=false;
+async function serverAI(path,body){
+ if(!SERVER_AI)return null;
+ try{const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json','x-person':me},body:JSON.stringify(body)});return r.ok?await r.json():null;}catch(e){return null;}
+}
+
 async function agentDescribe(note,floor,imgBlob){
  const g=guess(note);
+ const sv=await serverAI('/api/agent/describe',{note,floor:floor||undefined,img:imgBlob?imgURL:undefined,categories:[...new Set(CATALOG.map(c=>c.cat))]});
+ if(sv&&sv.title)return{title:sv.title,desc:sv.description,cat:sv.category||g.cat,cond:sv.condition||g.cond,price:sv.price,floor:sv.floor,reason:sv.priceReason||'',kw:sv.keywords||[],by:'AI'};
  if(sample){
   try{
    const opts={modelTier:'default'};
@@ -334,6 +343,8 @@ async function agentParseWant(text){
  const m=text.match(/£\s?(\d+)/)||text.match(/under\s+(\d+)/i);
  const g=guess(text);
  const fallback={q:text,words:words(text).filter(w=>w.length>2&&!['for','the','and','under','with','my','some'].includes(w)),cat:g.cat==='Other'?'':g.cat,max:m?+m[1]:g.price};
+ const sv=await serverAI('/api/agent/want',{text,categories:[...new Set(CATALOG.map(c=>c.cat))]});
+ if(sv&&Array.isArray(sv.words))return{q:text,words:sv.words,cat:sv.category||'',max:+sv.max||fallback.max};
  if(!sample)return fallback;
  try{
   const v=await sample.json(`A shopper told their personal buying agent what to watch for on a UK neighbourhood second-hand market: """${text}"""
@@ -541,7 +552,7 @@ $('describe').onclick=async()=>{
  await imgReady;
  const b=$('describe');b.disabled=true;$('aiState').textContent='Your agent is writing\u2026';
  try{draft=await agentDescribe(note,+$('floor').value||0,imgBlob);}finally{b.disabled=false;}
- $('aiState').textContent=draft.by==='Claude'?'Written by your agent.':'Written in quick mode (no AI on this view).';
+ $('aiState').textContent=(draft.by==='Claude'||draft.by==='AI')?'Written by your agent.':'Written in quick mode (no AI on this view).';
  draft.circle=+$('circle').value;draft.img=imgURL;
  renderDraft();
 };
@@ -730,7 +741,7 @@ async function serverSend(){
  load();
 }
 async function boot(){
- try{const h=await fetch('/api/health').then(r=>r.json());SERVER=h&&h.market==='corner-market';}catch(e){}
+ try{const h=await fetch('/api/health').then(r=>r.json());SERVER=h&&h.market==='corner-market';SERVER_AI=!!(SERVER&&h.ai&&h.ai!=='off');}catch(e){}
  if(!SERVER){findMatches();render();return;}
  try{me=localStorage.getItem('cm-as')||'you';}catch(e){}
  const ppl=await fetch('/api/people').then(r=>r.json());

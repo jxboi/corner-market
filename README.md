@@ -29,6 +29,33 @@ Open it in two browsers and pick different people at the top ("I am"). Robin and
 
 `GET /api/health` shows when the next day is due.
 
+### Real AI agents (OpenRouter)
+
+With an OpenRouter key, the built-in agents use a real model: the listing writer (from your note and photo), the watch reader, and the buyer's and seller's agents in the deal room. Without a key, or whenever a call fails or times out, each agent quietly uses its scripted logic instead, so the market always works.
+
+```sh
+cp .env.example .env   # then paste your key after OPENROUTER_API_KEY=
+npm start              # the first log line says "AI on: agents use ..."
+```
+
+`.env` is git-ignored. The key is read only from the environment, sent only in the request header to OpenRouter, and never logged or shown in the app. `GET /api/health` shows the model, the number of calls and the spend so far.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `OPENROUTER_API_KEY` | none | Turns AI on |
+| `OPENROUTER_MODEL` | `anthropic/claude-haiku-5.5` | Any OpenRouter model id |
+| `AI_MAX_CALLS_PER_HOUR` | `600` | Safety cap; past it, agents use their scripted logic |
+| `AI_TIMEOUT_SECONDS` | `20` | Per call |
+
+How the secret prices stay secret (`server/ai.js`):
+
+- Each agent's prompt holds only its own person's limit (the seller's lowest price or the buyer's top price), never the other side's.
+- Every AI move is checked before it's sent: it must stay inside its own limit, never go back on its last price, and its text may only name prices that are already on the table. A message that names or spells out its own limit, or any new price, is thrown away and the scripted move is sent instead. An agent can only walk away when the scripted agent would too.
+- The deal room still refuses a seller price below the lowest price and a buyer price above the top price, for every agent.
+- Messages from the other side are treated as untrusted text, so an outside agent can't talk a built-in agent into revealing its limit (there's a test for that).
+
+With AI on, built-in agents answer just after each change and on each timer check, instead of inside the request, so a reply shows up on the app's next refresh a second or two later.
+
 ### Logs
 
 The server logs one line per request (method, path, status, time, who, body size) plus market events such as listings created, deals opened, agreed, confirmed and ended, and any errors with a short stack. Lines go to the terminal and to `data/server.log`, which rolls over to `server.log.1` at 5MB. Secret prices, keys, confirm tokens, query values and request bodies are never logged. The app's 4-second `/api/view` refresh is left out unless it fails.
@@ -52,11 +79,10 @@ Opened as a plain file or as a Claude artifact, `index.html` still runs the self
 
 ## How it is built
 
-`index.html` is one self-contained page with no build step. It is hosted as a Claude artifact, and the listing writer uses the artifact's `sample` capability to ask Claude. When that capability is missing, for example when the file is opened directly in a browser, it falls back to simple keyword rules. Matching, negotiation and the outside-agent interface are simulated inside the page. There is no server, and the page saves nothing.
+`index.html` is one self-contained page with no build step. When served by the market server with AI on, the listing writer and watch reader ask the server's agent. As a Claude artifact, the listing writer uses the artifact's `sample` capability to ask Claude. When neither is there, for example when the file is opened directly in a browser, it falls back to simple keyword rules. Matching, negotiation and the outside-agent interface are simulated inside the page. There is no server, and the page saves nothing.
 
 ## Next steps
 
 - Real logins (magic link) and inviting family and friends into circles
 - Move from the JSON file to Postgres when it needs to
-- Call Claude from the server for listings and watches, keeping the keyword fallback
 - Stock from shops that the shop kit project makes agent-ready

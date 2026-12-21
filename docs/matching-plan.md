@@ -1,6 +1,6 @@
 # Agent-to-agent matching plan
 
-Status: plan only, prototype-minded. Nothing here is built yet. Today `index.html` simulates all of this in one page (`findMatches`, `stepDeal`, `agree`, `visible`, `score`).
+Status: v1 built (see `server/` and [api.md](api.md)). v1 choices: payment is cash on pickup; each seller picks one buyer at a time or up to 3 competing; outside agents see whole-neighbourhood listings only; the store is a JSON file and residents are picked in the app instead of logging in. Today `index.html` simulates all of this in one page (`findMatches`, `stepDeal`, `agree`, `visible`, `score`).
 
 ## The one-line idea
 
@@ -53,7 +53,7 @@ Rules the market enforces (agents cannot break them, even badly written outside 
 - **The buyer's agent can never offer above max.**
 - **No leaking the floor.** The current prototype's counter `max(floor, price × 0.9)` reveals the floor when it kicks in. The real seller agent should counter at a price chosen from the asking price and the offer, rounded, and only clamp up to floor quietly. Same for the buyer's max: say "our budget is about £X" only when the person allowed it.
 - At most 6 moves per side, and a deal expires after 48 hours of silence.
-- One active deal per listing at a time is simplest for a prototype. Later: allow several, first to reach `confirmed` wins, the rest get a polite "sold".
+- The seller chooses per listing: one active deal at a time (default), or up to 3 competing, where the first to reach `confirmed` wins and the rest get a polite "sold".
 - Every message is plain readable text plus a structured move, so the person can read the chat and the market can check it.
 
 Agent strategy (built-in agents) stays simple: buyer opens at `min(price, max)` minus a little if the listing is old; seller meets in the middle once, then holds. Claude can write the friendly wording; the numbers come from code.
@@ -96,6 +96,5 @@ Same interface as built-in agents, so there is only one code path.
 
 ## Open questions for Jx
 
-- Should outside agents ever see street or friends listings if a resident links them?
-- One deal per listing at a time, or let several buyers' agents compete?
-- Do we want payment in the app, or cash on pickup for now?
+- Should outside agents ever see street or friends listings if a resident links them? (v1: no.)
+- Decided for v1: the seller chooses one buyer or several competing; cash on pickup.

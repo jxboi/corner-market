@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 33 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 15 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), and the 12 phone browser tests are in [`test/ui.test.js`](test/ui.test.js) and [`test/ui-ai.test.js`](test/ui-ai.test.js). 86 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 33 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 15 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 15 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), and the 14 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). 103 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -183,3 +183,40 @@ Needs a live check on a Mac with a real key: how well the real model identifies 
 | say yes for me: a seller's auto yes works at or above their chosen price... | Robin's "yes at £35 or more" sells the bike to Priya with no tap. It's clamped to at least the lowest price. Robin's own Accept swap tap counts as Robin's yes. |
 
 `test/ai.test.js` adds: **answering a question** from the listing only. The lowest price is never in the prompt, "don't know" goes to the seller, and an answer naming any price other than the asking price is thrown away.
+
+## Real-life situations (`test/scenarios.test.js` and `server/scenarios.js`)
+
+Each situation in the live simulation's menu is also a test. It starts from the demo neighbourhood, lets the agents talk, makes the people's taps, and checks the outcome:
+
+| Situation | Checks |
+|---|---|
+| Three buyers compete for one bike | Jordan and Robin's two yeses win. Alex's and Priya's deals end as `sold_to_other`. |
+| The seller picks the better of two offers | Jordan (higher top price) agreed at least as much as Alex. Robin's yes to Jordan wins, and Alex's deal ends. |
+| A buyer changes their mind and the next one gets a go | Alex's no thanks ends Alex's deal and Jordan's agent starts. |
+| Too low, then the buyer raises their price | The first talks end as no deal. Raising the top price opens a second deal, which agrees within both limits. |
+| A lowball offer that can't work | No deal, and no message names £60 or £61. |
+| Pickup times don't match | `needs_buyer`, then Jordan's one pick agrees pickup. |
+| A question only the seller can answer | The question waits for Robin. Robin's answer clears it. |
+| "Both for £40?" | One bundle deal agrees between the summed lowest and top prices. |
+| A swap instead of cash | No agent decides. After Robin accepts and Alex says yes, both items are sold. |
+| "Can you hold it for 5 days?" | 2 days are agreed by the agent. 5 days wait for Robin, with a £5 deposit. |
+| A buyer never says yes | After 3 days, Alex's deal has `lapsed` and Jordan's agent is on it. |
+| Nobody bites, the price drops, a watcher pounces | No deal at first. After 4 days the price has dropped and Jordan's agent got in touch. |
+| A shop's own agent buys from a resident | The outside agent haggles to agreed, agrees pickup with `pickup_ok`, and gets a confirm link. |
+| Family only means family only | Robin (family) is matched. Alex isn't, and never sees it. |
+| "Not for me" sticks, even after a price drop | Alex has one deal only, even after the price drops. |
+
+## The live simulation in a browser (`test/ui-live.test.js`)
+
+These run the server at a 1-second pace, with each person in their own browser window.
+
+| Test | What it checks |
+|---|---|
+| live: three windows watch three buyers' agents haggle... | The competing-buyers situation is loaded with three windows (Robin, Alex, Jordan). Robin's window shows an agent replying and new messages arriving without reloading. Jordan says yes in Jordan's window, Robin sees it and says yes, and Alex's window shows "went with another buyer" under Just ended. |
+| live: anyone can join as a new person in their own window | Joining as Morgan switches only that window. Another window stays Robin. |
+
+## Not covered yet (overnight additions)
+
+- Live AI behaviour (photo recognition, question answers and haggling with a real model) can only be checked on a Mac with a real key. This container can't reach OpenRouter.
+- No-shows after a hold (the buyer never collects) aren't handled. A deposit is recorded as an agreed term only, and no money moves.
+- Several people in one browser window, and real logins: each window is one person, picked in the menu.

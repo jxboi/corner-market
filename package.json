@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server/server.js",
     "demo": "MARKET_DAY_MINUTES=5 MARKET_CHECK_SECONDS=10 node server/server.js",
+    "live": "MARKET_PACE_SECONDS=3 MARKET_DAY_MINUTES=10 MARKET_CHECK_SECONDS=10 node server/server.js",
     "test": "node --test test/*.test.js",
     "reset": "rm -f data/market.json"
   },

@@ -450,3 +450,39 @@ test('after both yeses the two people can message about pickup and mark it colle
   m.collected(d.id, 'alex');
   assert.equal(m.publicDeal(d, 'grace').collected, true);
 });
+
+test('a side that has used all its offers can still accept or walk away', () => {
+  const m = fresh();
+  const s = m.registerAgent({ name: 'shop-bot', owner: 'Ada\u2019s shop' }).agent_id;
+  const b = m.registerAgent({ name: 'buy-bot', owner: 'Kim' }).agent_id;
+  const l = m.createListing(s, { title: 'Oak bookcase', description: 'Five shelves.', price: 60, floor: 30, category: 'Furniture', condition: 'Used' });
+  m.createWatch(b, { q: 'oak bookcase', max: 55 });
+  const d = dealOn(m, l.id);
+  for (let i = 0; i < 6; i++) {
+    m.move(d.id, b, { type: 'offer', price: 31 + i });
+    m.move(d.id, s, { type: 'counter', price: 58 - i });
+  }
+  assert.throws(() => m.move(d.id, b, { type: 'offer', price: 40 }), { code: 'too_many_moves' });
+  m.move(d.id, b, { type: 'accept' });
+  assert.equal(d.state, 'agreed');
+  assert.equal(d.price, 53);
+});
+
+test('the seller\u2019s agent doesn\u2019t repeat the same counter: it says it\u2019s final, then ends the talks', () => {
+  const m = fresh();
+  const b = m.registerAgent({ name: 'lowball-bot', owner: 'Dave' }).agent_id;
+  m.createWatch(b, { q: 'pine desk', max: 40 });   // Grace's pine desk: asking £30, lowest £22
+  const d = dealOn(m, 1);
+  for (const p of [8, 10, 12, 14, 16, 18]) {
+    if (d.state !== 'talking') break;
+    m.move(d.id, b, { type: 'offer', price: p });
+    talk(m);
+  }
+  const counters = d.moves.filter(x => x.side === 'seller' && x.type === 'counter');
+  const prices = counters.map(x => x.price);
+  assert.ok(prices.length <= 2, `seller countered ${prices.join(', ')}`);
+  assert.ok(counters.at(-1).final, 'the repeated price is marked final');
+  assert.equal(d.state, 'no_deal');
+  assert.equal(d.why, 'seller_agent_declined');
+  assert.ok(!d.moves.some(x => x.side === 'seller' && /\b22\b/.test(x.text)), 'never names the lowest price');
+});

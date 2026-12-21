@@ -7,6 +7,7 @@ const path = require('node:path');
 const { Market, MarketError, MAX_MOVES, QUIET_DAYS, DAILY_MATCHES } = require('./market');
 const seed = require('./seed');
 const { createScheduler } = require('./scheduler');
+const { createLogger, safePath, size } = require('./log');
 
 const ROOT = path.join(__dirname, '..');
 const DATA = process.env.MARKET_DATA || path.join(ROOT, 'data', 'market.json');
@@ -15,18 +16,26 @@ const PORT = +process.env.PORT || 8787;
 const DAY_MINUTES = +process.env.MARKET_DAY_MINUTES || 1440;
 const CHECK_SECONDS = +process.env.MARKET_CHECK_SECONDS || 60;
 const TIMER_ON = process.env.MARKET_TIMER !== 'off';
+const BODY_LIMIT = 2_000_000; // bytes; the app shrinks photos well below this
+const log = createLogger({ defaultFile: path.join(path.dirname(DATA), 'server.log') });
 
 function load() {
-  try { return JSON.parse(fs.readFileSync(DATA, 'utf8')); } catch { return seed(); }
+  if (!fs.existsSync(DATA)) { log.info('no saved market, starting from the demo neighbourhood', { data: DATA }); return seed(); }
+  try { return JSON.parse(fs.readFileSync(DATA, 'utf8')); }
+  catch (e) { log.error('could not read saved market, starting from the demo neighbourhood', { data: DATA, err: e.message }); return seed(); }
 }
-let market = new Market(load());
+// Deal and listing events, with ids and states only (no prices).
+const trace = (event, fields) => log.info(event, fields);
+let market = new Market(load(), { trace });
 let saveT;
 function save() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
-    fs.mkdirSync(path.dirname(DATA), { recursive: true });
-    fs.writeFileSync(DATA + '.tmp', JSON.stringify(market.s));
-    fs.renameSync(DATA + '.tmp', DATA);
+    try {
+      fs.mkdirSync(path.dirname(DATA), { recursive: true });
+      fs.writeFileSync(DATA + '.tmp', JSON.stringify(market.s));
+      fs.renameSync(DATA + '.tmp', DATA);
+    } catch (e) { log.error('save failed', { data: DATA, err: e.message }); }
   }, 50);
 }
 
@@ -36,7 +45,10 @@ function flush() {
   for (const { to, ev } of evs) {
     const url = market.s.people[to]?.callback_url;
     if (!url || !/^https?:\/\//.test(url)) continue;
-    fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ev), signal: AbortSignal.timeout(3000) }).catch(() => {});
+    const host = (() => { try { return new URL(url).host; } catch { return '?'; } })();
+    fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ev), signal: AbortSignal.timeout(3000) })
+      .then(r => { if (!r.ok) log.warn('webhook refused', { to, host, status: r.status, kind: ev.kind }); })
+      .catch(e => log.warn('webhook failed', { to, host, kind: ev.kind, err: e.name === 'TimeoutError' ? 'timeout' : e.message }));
   }
 }
 
@@ -64,10 +76,20 @@ const send = (res, status, body, type = 'application/json') => {
   res.writeHead(status, { 'content-type': type + (type.startsWith('text/') || type === 'application/json' ? '; charset=utf-8' : ''), 'cache-control': 'no-store' });
   res.end(type === 'application/json' ? JSON.stringify(body, null, 2) : body);
 };
+const tooBig = () => new MarketError(413, 'too_big', `That's too large to send (the limit is ${size(BODY_LIMIT)}). If it has a photo, try a smaller one.`);
+// Reads a JSON body. Too large: stop keeping it, let the rest arrive, then reply 413,
+// rather than cutting the connection (which leaves the app with no answer at all).
 const readBody = req => new Promise((ok, bad) => {
-  let n = 0; const chunks = [];
-  req.on('data', c => { n += c.length; if (n > 2_000_000) { bad(new MarketError(413, 'too_big', 'Request body too large.')); req.destroy(); } else chunks.push(c); });
-  req.on('end', () => { const s = Buffer.concat(chunks).toString('utf8'); if (!s) return ok({}); try { ok(JSON.parse(s)); } catch { bad(new MarketError(400, 'bad_json', 'Body is not valid JSON.')); } });
+  const declared = +req.headers['content-length'];
+  if (declared > BODY_LIMIT) { req.bodyBytes = declared; req.resume(); req.on('end', () => bad(tooBig())); req.on('error', () => bad(tooBig())); return; }
+  let n = 0, over = false; const chunks = [];
+  req.on('data', c => { n += c.length; if (n > BODY_LIMIT) over = true; else chunks.push(c); });
+  req.on('end', () => {
+    req.bodyBytes = n;
+    if (over) return bad(tooBig());
+    const s = Buffer.concat(chunks).toString('utf8'); if (!s) return ok({});
+    try { ok(JSON.parse(s)); } catch { bad(new MarketError(400, 'bad_json', 'Body is not valid JSON.')); }
+  });
   req.on('error', bad);
 });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,12 +108,13 @@ function actor(req, { required = true } = {}) {
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Bearer ')) {
     const id = market.agentByKey(auth.slice(7).trim());
-    if (!id) throw new MarketError(401, 'bad_key', 'Unknown agent key.');
+    if (!id) { req.who = 'unknown-key'; throw new MarketError(401, 'bad_key', 'Unknown agent key.'); }
+    req.who = id;
     if (limited(id)) throw new MarketError(429, 'slow_down', 'Too many requests. Try again in a minute.');
     return id;
   }
   const p = req.headers['x-person'];
-  if (p && market.s.people[p] && !market.s.people[p].outside) return p;
+  if (p && market.s.people[p] && !market.s.people[p].outside) return (req.who = p);
   if (required) throw new MarketError(401, 'no_key', 'Send "Authorization: Bearer <key>". Register at POST /agents.');
   return null;
 }
@@ -136,7 +159,7 @@ async function route(req, res) {
     if (m === 'GET' && p === '/api/people') return Object.entries(market.s.people).filter(([, v]) => !v.outside).map(([id, v]) => ({ id, name: v.name, demo: !!v.demo }));
     if (m === 'GET' && p === '/api/view') return market.view(actor(req));
     if (m === 'POST' && p === '/api/tick') { actor(req); mut = true; const day = market.tick(); scheduler.manualDay(); return { day }; }
-    if (m === 'POST' && p === '/api/reset') { actor(req); market = new Market(seed()); scheduler.manualDay(); mut = true; return { ok: true }; }
+    if (m === 'POST' && p === '/api/reset') { actor(req); market = new Market(seed(), { trace }); log.warn('market reset to the demo neighbourhood', { who: req.who });scheduler.manualDay(); mut = true; return { ok: true }; }
 
     // ----- open API (built-in app and outside agents share it) -----
     if (m === 'POST' && p === '/agents') { mut = true; return market.registerAgent(await readBody(req)); }
@@ -180,24 +203,36 @@ async function route(req, res) {
 }
 
 const server = http.createServer((req, res) => {
+  const t0 = process.hrtime.bigint();
+  let err;
+  res.on('finish', () => {
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    if (req.url === '/api/view' && res.statusCode === 200 && process.env.MARKET_LOG_POLLS !== 'on') return; // the app polls every 4 s
+    const lvl = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
+    log[lvl](`${req.method} ${safePath(req.url)}`, { status: res.statusCode, ms: ms.toFixed(1), who: req.who, in: size(req.bodyBytes), err: err && err.code, reason: err && err.status === 413 ? err.message : undefined });
+  });
+  res.on('close', () => { if (!res.writableFinished) log.warn(`${req.method} ${safePath(req.url)}`, { status: 'no reply, connection closed', who: req.who }); });
   route(req, res).catch(e => {
-    if (e instanceof MarketError) return send(res, e.status, { error: e.code, message: e.message });
-    console.error(e);
+    if (e instanceof MarketError) { err = e; return send(res, e.status, { error: e.code, message: e.message }); }
+    err = { code: 'server_error' };
+    log.error('unhandled error', { path: safePath(req.url), who: req.who, err: e.message, stack: (e.stack || '').split('\n').slice(1, 4).map(x => x.trim()).join(' | ') });
     send(res, 500, { error: 'server_error', message: 'Something went wrong.' });
   });
 });
+server.on('clientError', (e, socket) => { log.warn('bad request from client', { err: e.code || e.message }); if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'); });
 
 const scheduler = createScheduler({
   market: () => market,
   onChange: () => { save(); flush(); },
   dayMs: DAY_MINUTES * 60_000,
   checkMs: CHECK_SECONDS * 1000,
-  log: msg => console.log(msg)
+  log: msg => log.info(msg)
 });
 
 if (require.main === module) server.listen(PORT, () => {
-  console.log(`Corner market on http://localhost:${PORT}`);
-  if (TIMER_ON) { scheduler.start(); console.log(`Timer on: a market day every ${DAY_MINUTES} min, checking every ${CHECK_SECONDS} s.`); }
-  else console.log('Timer off: days only move with "Skip ahead a day".');
+  log.info(`Corner market on http://localhost:${PORT}`, { data: DATA, log: log.file || 'terminal only', day: market.s.day });
+  if (TIMER_ON) { scheduler.start(); log.info(`timer on: a market day every ${DAY_MINUTES} min, checking every ${CHECK_SECONDS} s`); }
+  else log.info('timer off: days only move with "Skip ahead a day"');
 });
-module.exports = { server, scheduler, get market() { return market; } };
+module.exports = { server, scheduler, log, get market() { return market; } };
+if (require.main === module) process.on('uncaughtException', e => { log.error('uncaught exception, stopping', { err: e.message, stack: (e.stack || '').split('\n').slice(1, 4).map(x => x.trim()).join(' | ') }); process.exit(1); });

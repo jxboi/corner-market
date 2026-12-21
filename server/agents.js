@@ -27,7 +27,7 @@ function seller(d, l) {
   const offer = lastBy(d, 'buyer');
   if (!offer) return null;
   const p = offer.price;
-  if (p >= l.price) return { type: 'accept', text: `Yes, ${gbp(p)} works. I'll check with my person and suggest a pickup time.` };
+  if (p >= l.price) return { type: 'accept', text: `Yes, ${gbp(p)} works. I'll check with my person.` };
   if (offer.final) {
     return p >= l.floor
       ? { type: 'accept', text: `Fair enough, ${gbp(p)} it is.` }

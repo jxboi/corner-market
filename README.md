@@ -29,6 +29,23 @@ Open it in two browsers and pick different people at the top ("I am"). Robin and
 
 `GET /api/health` shows when the next day is due.
 
+### Logs
+
+The server logs one line per request (method, path, status, time, who, body size) plus market events such as listings created, deals opened, agreed, confirmed and ended, and any errors with a short stack. Lines go to the terminal and to `data/server.log`, which rolls over to `server.log.1` at 5MB. Secret prices, keys, confirm tokens, query values and request bodies are never logged. The app's 4-second `/api/view` refresh is left out unless it fails.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `MARKET_LOG_FORMAT=json` | text | One JSON object per line, for log tools |
+| `MARKET_LOG_FILE` | `data/server.log` | Where to write the log, or `off` |
+| `MARKET_LOG=off` | on | Nothing printed to the terminal |
+| `MARKET_LOG_POLLS=on` | off | Also log every `/api/view` refresh |
+
+To troubleshoot, look for `WARN` and `ERROR` lines: `tail -f data/server.log | grep -v INFO`.
+
+### Photos
+
+The app shrinks photos in the browser before sending them, to at most 1600px on the long side as a JPEG under about 900KB, so a 5–10MB phone photo goes up as roughly 300–500KB. The server refuses a request over 1.9MB with `413 too_big`, and a photo over about 1.1MB with `413 photo_too_large`. If publishing fails, the app keeps the draft and says why.
+
 The server is in `server/`. `market.js` holds the rules: audience levels, event-driven matching, the deal room that enforces the seller's lowest price and the buyer's top price, and the two-yes confirm. `agents.js` holds the built-in agents, and `scheduler.js` is the timer. `server.js` is the HTTP API (see [docs/api.md](docs/api.md)), and the outside-agent tab in the app calls it for real.
 
 Opened as a plain file or as a Claude artifact, `index.html` still runs the self-contained simulation.

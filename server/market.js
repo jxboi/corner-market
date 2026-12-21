@@ -8,6 +8,7 @@ const CIRCLES = { 1: 'Family only', 2: 'Friends and family', 3: 'My street', 4: 
 const LEVEL = { family: 1, friend: 2 };
 const MAX_MOVES = 6;          // per side, per deal
 const QUIET_DAYS = 2;         // a talking deal expires after this many days with no move
+const YES_DAYS = 2;           // an agreed deal lapses if both people haven't said yes within this many days
 const DAILY_MATCHES = 3;      // new matches per watch per day
 const WATCH_DAYS = 14;
 const ACTIVE = ['talking', 'agreed'];
@@ -72,7 +73,7 @@ class Market {
     if (!(price > 0)) fail(422, 'bad_price', 'Price must be more than £0.');
     let floor = b.floor == null || b.floor === '' ? price : Math.round(+b.floor);
     if (!(floor > 0)) floor = price;
-    floor = Math.min(floor, price);
+    if (floor > price) fail(422, 'floor_above_price', `Your lowest price (${gbp(floor)}) is above your asking price (${gbp(price)}). Lower it, or raise the price.`);
     let circle = +b.circle || 4;
     if (!CIRCLES[circle]) fail(422, 'bad_circle', 'circle must be 1 (family), 2 (friends), 3 (street) or 4 (neighbourhood).');
     if (p.outside) circle = 4;
@@ -98,18 +99,34 @@ class Market {
     if (l.seller !== actor) fail(403, 'not_yours', 'Only the seller can change this listing.');
     if (l.status === 'sold') fail(409, 'sold', 'This listing is sold.');
     if ('fresh' in b) { l.fresh = !!b.fresh; this.log(l, l.fresh ? 'Keep-it-fresh switched on.' : 'Keep-it-fresh switched off. I\u2019ll leave the price alone.'); }
+    // Check prices first, so a bad edit changes nothing.
+    const price = 'price' in b ? Math.round(+b.price) : l.price;
+    const floor = 'floor' in b ? Math.round(+b.floor) : l.floor;
+    if (!(price > 0)) fail(422, 'bad_price', 'Price must be more than £0.');
+    if (!(floor > 0)) fail(422, 'bad_floor', 'Lowest price must be more than £0.');
+    if (floor > price) fail(422, 'floor_above_price', `Your lowest price (${gbp(floor)}) is above your asking price (${gbp(price)}). Lower it, or raise the price.`);
+    if ('circle' in b && !CIRCLES[+b.circle]) fail(422, 'bad_circle', 'circle must be 1 (family), 2 (friends), 3 (street) or 4 (neighbourhood).');
+    if ('title' in b && !String(b.title).trim()) fail(422, 'bad_title', 'A listing needs a title.');
+
     if ('status' in b && ['live', 'paused'].includes(b.status) && b.status !== l.status) {
       l.status = b.status;
-      this.log(l, l.status === 'live' ? 'Relisted.' : 'Paused. Hidden from buyers.');
-      if (l.status === 'paused') for (const d of this.dealsFor(l.id)) if (d.state === 'talking') this.end(d, 'withdrawn', 'The seller paused the listing.');
+      this.log(l, l.status === 'live' ? 'Relisted. Buyers whose talks I stopped get another go.' : 'Paused. Hidden from buyers.');
+      if (l.status === 'paused') for (const d of this.dealsFor(l.id)) if (ACTIVE.includes(d.state)) this.end(d, 'withdrawn', 'The seller paused the listing.');
     }
-    if ('compete' in b) { l.compete = !!b.compete; this.log(l, l.compete ? `Several buyers can now compete (up to ${COMPETE_MAX} at once).` : 'One buyer at a time from now on.'); }
-    if ('price' in b) {
-      const np = Math.round(+b.price);
-      if (!(np > 0)) fail(422, 'bad_price', 'Price must be more than £0.');
-      l.price = np; l.floor = Math.min(l.floor, np);
+    if ('compete' in b && !!b.compete !== l.compete) { l.compete = !!b.compete; this.log(l, l.compete ? `Several buyers can now compete (up to ${COMPETE_MAX} at once).` : 'One buyer at a time from now on.'); }
+    if ('title' in b) l.title = String(b.title).trim().slice(0, 100);
+    if ('desc' in b || 'description' in b) l.desc = String(b.desc ?? b.description).slice(0, 1000);
+    if ('cat' in b || 'category' in b) l.cat = String(b.cat ?? b.category).slice(0, 40);
+    if ('cond' in b || 'condition' in b) l.cond = String(b.cond ?? b.condition).slice(0, 60);
+    if (price !== l.price) this.log(l, `You changed the price from ${gbp(l.price)} to ${gbp(price)}.`);
+    if (floor !== l.floor) this.log(l, `You changed your lowest price to ${gbp(floor)}.`);
+    l.price = price; l.floor = floor;
+    if ('circle' in b && +b.circle !== l.circle && !this.person(l.seller).outside) {
+      l.circle = +b.circle;
+      this.log(l, `Now shown to ${CIRCLES[l.circle].toLowerCase()}.`);
+      // Buyers who can no longer see it stop talking.
+      for (const d of this.dealsFor(l.id)) if (ACTIVE.includes(d.state) && !this.visible(l, this.watch(d.wid).buyer)) this.end(d, 'withdrawn', 'The seller changed who can see it.');
     }
-    if ('floor' in b) l.floor = Math.min(Math.max(1, Math.round(+b.floor) || l.floor), l.price);
     this.matchListing(l);
     return l;
   }
@@ -165,7 +182,12 @@ class Market {
 
   candidate(l, w) {
     if (!this.watchOpen(w) || l.seller === w.buyer || !this.visible(l, w.buyer)) return 0;
-    if (this.s.deals.some(d => d.lid === l.id && d.wid === w.id)) return 0; // each pair gets one go
+    // Each buyer gets one go at a listing, plus another if the seller paused it,
+    // or if the price has since dropped below where it was when their last talks ended.
+    const past = this.s.deals.filter(d => d.lid === l.id && d.wid === w.id);
+    if (past.some(d => ACTIVE.includes(d.state) || d.state === 'confirmed')) return 0;
+    const last = past.at(-1);
+    if (last && last.state !== 'withdrawn' && !(l.price < (last.endPrice ?? -1))) return 0;
     return this.score(l, w);
   }
 
@@ -259,7 +281,7 @@ class Market {
 
   agree(d, price) {
     const l = this.listing(d.lid), w = this.watch(d.wid);
-    d.state = 'agreed'; d.price = price;
+    d.state = 'agreed'; d.price = price; d.agreedDay = this.s.day;
     // Demo residents say yes on their own; real people and outside agents' owners must tap yes.
     d.yes = { seller: !!this.person(l.seller).demo || null, buyer: !!this.person(w.buyer).demo || null };
     d.tokens = { seller: token(), buyer: token() };
@@ -299,6 +321,7 @@ class Market {
   end(d, state, why) {
     d.state = state;
     const l = this.listing(d.lid);
+    d.endPrice = l.price;
     this.log(l, `No deal with ${this.name(this.watch(d.wid).buyer)}'s agent (${why.replace(/\.$/, '').toLowerCase()}).`);
     this.notify(d, state, why);
     this.matchListing(l); // the next buyer gets a go
@@ -334,8 +357,8 @@ class Market {
     const day = this.s.day;
     for (const w of this.s.watches) if (!w.done && w.expires < day) w.done = true;
     for (const d of this.s.deals) {
-      if (d.state !== 'talking') continue;
-      if (day - d.lastDay > QUIET_DAYS) this.end(d, 'expired', `No reply for ${QUIET_DAYS} days.`);
+      if (d.state === 'talking' && day - d.lastDay > QUIET_DAYS) this.end(d, 'expired', `No reply for ${QUIET_DAYS} days.`);
+      else if (d.state === 'agreed' && day - (d.agreedDay ?? d.lastDay) > YES_DAYS) this.end(d, 'expired', `Both people didn't say yes within ${YES_DAYS} days.`);
     }
     for (const l of this.s.listings) agents.keepFresh(l, this);
     for (const d of [...this.s.deals]) this.agentStep(d);
@@ -385,7 +408,9 @@ class Market {
       watch: side === 'buyer' ? { id: w.id, q: w.q, max: w.max } : { q: w.q },
       buyer: this.publicPerson(w.buyer, viewer), seller: this.publicPerson(l.seller, viewer),
       moves: d.moves.map(m => ({ side: m.side, type: m.type, price: m.price, text: m.text, day: m.day })),
-      price: d.price, yes: d.yes, day: d.day
+      price: d.price, yes: d.yes, day: d.day,
+      yes_by_day: d.state === 'agreed' ? (d.agreedDay ?? d.lastDay) + YES_DAYS : null,
+      contact: d.state === 'confirmed' ? (side === 'seller' ? this.publicPerson(w.buyer, viewer) : this.publicPerson(l.seller, viewer)).name : null
     };
     if (d.state === 'agreed' && d.tokens) out.confirm_path = `/confirm/${d.tokens[side]}`;
     return out;
@@ -406,4 +431,4 @@ class Market {
   }
 }
 
-module.exports = { Market, MarketError, CIRCLES, words, gbp, MAX_MOVES, QUIET_DAYS, DAILY_MATCHES, COMPETE_MAX };
+module.exports = { Market, MarketError, CIRCLES, words, gbp, MAX_MOVES, QUIET_DAYS, YES_DAYS, DAILY_MATCHES, COMPETE_MAX };

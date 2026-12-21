@@ -28,16 +28,16 @@ test('a whole-neighbourhood listing reaches neighbours outside family, friends a
   // Grace lives on Ash Lane and has no family or friend link to Robin, who lives on Elm Road.
   assert.equal(m.level('you', 'grace'), 4);
   const l = m.createListing('you', { title: 'Big box of Lego, City sets', price: 20, floor: 15, cat: 'Toys', circle: 4 });
-  // She can see it, find it by search and gets it in her own view...
+  // Grace can see it, find it by search and gets it in Grace's own view...
   assert.ok(m.visible(l, 'grace'));
   assert.ok(m.search('grace', { q: 'lego' }).some(x => x.id === l.id));
   assert.ok(m.view('grace').listings.some(x => x.id === l.id));
   assert.ok(m.view('sam').listings.some(x => x.id === l.id), 'and so does Sam, also on Ash Lane');
-  // ...and her agent's watch for Lego or toys is matched to it straight away.
+  // ...and Grace's agent's watch for Lego or toys is matched to it straight away.
   const d = m.dealsFor(l.id)[0];
   assert.ok(d, 'deal opened');
   assert.equal(m.watch(d.wid).buyer, 'grace');
-  // The same listing shared only with Robin's street does not reach her.
+  // The same listing shared only with Robin's street does not reach Grace.
   const street = m.createListing('you', { title: 'Second box of Lego', price: 20, floor: 15, cat: 'Toys', circle: 3 });
   assert.ok(!m.visible(street, 'grace'));
   assert.ok(!m.view('grace').listings.some(x => x.id === street.id));
@@ -188,4 +188,81 @@ test('one buyer at a time is the default', () => {
   m.createWatch('you', { q: 'kettle', max: 15 });
   const l = m.createListing('tom', { title: 'Kettle', price: 10, circle: 4 });
   assert.equal(m.dealsFor(l.id).length, 1);
+});
+
+// ---------- fixes from the seller journey test ----------
+
+test('a lowest price above the asking price is refused, not quietly changed', () => {
+  const m = fresh();
+  assert.throws(() => m.createListing('you', { title: 'Bike', price: 45, floor: 50 }), /above your asking price/);
+  const l = m.createListing('you', { title: 'Bike', price: 45, floor: 30 });
+  assert.throws(() => m.updateListing('you', l.id, { floor: 60 }), /above your asking price/);
+  assert.throws(() => m.updateListing('you', l.id, { price: 20 }), /above your asking price/, 'dropping the price under the floor is refused too');
+  assert.equal(l.price, 45);
+  assert.equal(l.floor, 30, 'a refused edit changes nothing');
+});
+
+test('an agreed deal lapses if both people have not said yes in 2 days, and the item goes back on sale', () => {
+  const m = fresh();
+  const w = m.createWatch('alex', { q: 'pine desk', max: 40 }); // Alex is a real person, must tap yes
+  const d = m.dealsFor(1)[0];
+  m.tick();
+  assert.equal(d.state, 'agreed');
+  const pub = m.publicDeal(d, 'alex');
+  assert.equal(pub.yes_by_day, d.agreedDay + 2);
+  m.tick(); m.tick();
+  assert.equal(d.state, 'agreed', 'still waiting on the last day');
+  m.tick();
+  assert.equal(d.state, 'expired');
+  assert.equal(m.listing(1).status, 'live');
+  assert.throws(() => m.confirm(d.id, 'alex', true), /expired/);
+  void w;
+});
+
+test('a sold deal names who to arrange pickup with', () => {
+  const m = fresh();
+  m.createWatch('alex', { q: 'pine desk', max: 40 });
+  const d = m.dealsFor(1)[0];
+  m.tick();
+  m.confirm(d.id, 'alex', true);
+  assert.equal(d.state, 'confirmed');
+  assert.equal(m.publicDeal(d, 'alex').contact, 'Grace, Ash Lane');
+});
+
+test('pausing stops talks, and relisting gives those buyers another go', () => {
+  const m = fresh();
+  const l = m.createListing('you', { title: 'Kids bike', price: 45, floor: 40, cat: 'Bikes', circle: 4 });
+  const first = m.dealsFor(l.id)[0];
+  assert.equal(m.watch(first.wid).buyer, 'priya');
+  m.updateListing('you', l.id, { status: 'paused' });
+  assert.equal(first.state, 'withdrawn');
+  m.updateListing('you', l.id, { status: 'live' });
+  const again = m.dealsFor(l.id).find(d => d !== first);
+  assert.ok(again, 'Priya is matched again');
+  assert.equal(again.wid, first.wid);
+});
+
+test('a buyer whose talks ended gets another go once the price drops', () => {
+  const m = fresh();
+  const l = m.createListing('you', { title: 'Kids bike', price: 45, floor: 45, cat: 'Bikes', circle: 4 });
+  const first = m.dealsFor(l.id)[0];
+  for (let i = 0; i < 4 && first.state === 'talking'; i++) m.tick();
+  assert.equal(first.state, 'no_deal', 'Priya (max £35) could not reach £45');
+  assert.equal(m.dealsFor(l.id).filter(d => d.wid === first.wid).length, 1, 'no second go at the same price');
+  m.updateListing('you', l.id, { price: 34, floor: 30 });
+  const again = m.dealsFor(l.id).filter(d => d.wid === first.wid);
+  assert.equal(again.length, 2, 'matched again after the price drop');
+});
+
+test('the seller can edit a live listing; narrowing who sees it stops talks with buyers who no longer can', () => {
+  const m = fresh();
+  const l = m.createListing('you', { title: 'Kids bike', price: 45, floor: 40, cat: 'Bikes', circle: 4 });
+  const d = m.dealsFor(l.id)[0]; // Priya, Robin's friend
+  m.updateListing('you', l.id, { title: 'Kids bike, blue', desc: 'New tyres', cat: 'Bikes', compete: true });
+  assert.equal(l.title, 'Kids bike, blue');
+  assert.equal(l.desc, 'New tyres');
+  assert.equal(l.compete, true);
+  m.updateListing('you', l.id, { circle: 1 }); // family only: Priya is a friend, not family
+  assert.equal(d.state, 'withdrawn');
+  assert.throws(() => m.updateListing('alex', l.id, { price: 1 }), /Only the seller/);
 });

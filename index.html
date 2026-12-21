@@ -27,7 +27,7 @@ header{background:var(--band);color:var(--bandink)}
 .clock{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .day{font-family:Outfit;font-weight:800;font-size:20px}
 nav{display:flex;gap:4px;overflow-x:auto;padding-top:4px}
-nav button{background:transparent;color:var(--bandink);border:0;border-radius:12px 12px 0 0;padding:12px 16px;font:600 16px Outfit,sans-serif;cursor:pointer;white-space:nowrap;min-height:44px}
+nav button{flex:none;background:transparent;color:var(--bandink);border:0;border-radius:12px 12px 0 0;padding:12px 16px;font:600 16px Outfit,sans-serif;cursor:pointer;white-space:nowrap;min-height:44px}
 nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
 nav .n{background:var(--acc);color:#fff;border-radius:99px;padding:0 7px;font-size:13px;margin-left:6px}
 button,.btn{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 18px;border-radius:12px;border:2px solid var(--plum);background:var(--plum);color:var(--bg);cursor:pointer}
@@ -65,6 +65,10 @@ section[hidden]{display:none}
 .empty{padding:30px;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:18px}
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:24px;align-items:start}
 @media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.two{grid-template-columns:minmax(0,1fr)}nav button{padding:10px 12px;font-size:15px}}
+.err{color:var(--acc);font-weight:600;font-size:14px;margin:8px 0 0}
+details.past{margin-top:24px}details.past summary{cursor:pointer;font:600 18px Outfit,sans-serif;min-height:44px;display:flex;align-items:center}
+.edit{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:8px}
 .steps{display:grid;gap:10px;margin:10px 0 0;padding:0;list-style:none}
 .steps li{display:flex;gap:12px;align-items:flex-start}
 .steps i{flex:none;width:30px;height:30px;border-radius:50%;background:var(--plum);color:var(--bg);font:800 15px/30px Outfit;text-align:center;font-style:normal}
@@ -315,11 +319,15 @@ Reply with JSON only: {"title":string,"description":string,"category":string,"co
   }catch(e){if(e&&e.code==='rate_limited')toast('Your agent is busy, using its quick mode.');}
  }
  // fallback: simple rules
- const first=note.split(/[,.\n]/)[0].trim();
- const title=first.charAt(0).toUpperCase()+first.slice(1);
- const rest=note.slice(first.length).replace(/^[,.\s]+/,'').trim();
+ const parts=note.split(/[,.\n]/).map(x=>x.trim()).filter(Boolean);
+ // A very short first clause ("camping tent") makes a thin title, so add the next one.
+ const head=parts.length>1&&parts[0].split(/\s+/).length<3?parts.slice(0,2):parts.slice(0,1);
+ const t=head.join(', ');const title=t.charAt(0).toUpperCase()+t.slice(1);
+ const rest=parts.slice(head.length).join(', ');
  const desc=`${title}${rest?', '+rest:''}. Ready to collect locally, message me with any questions.`;
- return{title,desc,cat:g.cat,cond:g.cond,price:g.price,floor:floor||Math.round(g.price*.75),reason:`Similar ${g.cat.toLowerCase()} go for about ${gbp(g.price)} round here.`,kw:words(note).filter(w=>w.length>3).slice(0,5),by:'quick mode'};
+ const STOP=new Set(['the','and','with','from','that','this','some','very','bit','for','has','have','inch','inches','person','used','twice','once','good','condition','outgrew','grew','only','been','still','works','just','about','size','my'].filter(w=>!g.k?.includes(w)));
+ const kw=[...new Set(words(note).filter(w=>w.length>2&&!STOP.has(w)))].slice(0,5);
+ return{title,desc,cat:g.cat,cond:g.cond,price:g.price,floor:floor||Math.round(g.price*.75),reason:`Similar ${g.cat.toLowerCase()} go for about ${gbp(g.price)} round here.`,kw,by:'quick mode'};
 }
 
 async function agentParseWant(text){
@@ -422,21 +430,46 @@ function listingCard(l,opts={}){
  ${opts.mine?`<div class="muted">${l.views} views · lowest price ${gbp(l.floor)} (hidden from buyers)</div>
  <div class="row" style="justify-content:space-between">
   <label class="switch"><input type="checkbox" data-fresh="${l.id}" ${l.fresh?'checked':''}> Keep it fresh</label>
-  ${l.status==='live'?`<button class="ghost" data-pause="${l.id}">Pause</button>`:l.status==='paused'?`<button class="ghost" data-pause="${l.id}">Relist</button>`:''}
+  <span class="row" style="margin:0">${l.status!=='sold'?`<button class="ghost" data-edit="${l.id}">Edit</button>`:''}
+  ${l.status==='live'?`<button class="ghost" data-pause="${l.id}">Pause</button>`:l.status==='paused'?`<button class="ghost" data-pause="${l.id}">Relist</button>`:''}</span>
  </div>
- <ul class="log">${l.log.length?l.log.map(e=>`<li><b>Day ${e.day}.</b> ${esc(e.text)}</li>`).join(''):'<li class="muted">Your agent will report here. Try "Skip ahead a day".</li>'}</ul>`:''}
+ ${editing===l.id?editForm(l):''}
+ <ul class="log">${l.log.length?l.log.map(e=>`<li><b>Day ${e.day}.</b> ${esc(e.text)}</li>`).join(''):`<li class="muted">${SERVER?'Your agent will report here as it works.':'Your agent will report here. Try "Skip ahead a day".'}</li>`}</ul>`:''}
  </article>`;
+}
+let editing=null,forceMine=false;
+function editForm(l){
+ return `<form class="edit" data-form="${l.id}">
+ <label for="eTitle">Title</label><input id="eTitle" value="${esc(l.title)}">
+ <label for="eDesc">Description</label><textarea id="eDesc" rows="3">${esc(l.desc)}</textarea>
+ <div class="two"><div><label for="ePrice">Price, £</label><input id="ePrice" type="number" min="1" value="${l.price}"></div>
+ <div><label for="eFloor">Lowest, £</label><input id="eFloor" type="number" min="1" value="${l.floor}"></div></div>
+ <div class="two"><div><label for="eCircle">Who can see it</label><select id="eCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===l.circle?' selected':''}>${v}</option>`).join('')}</select></div>
+ <div><label for="eCompete">Buyers</label><select id="eCompete"><option value="0">One at a time</option><option value="1"${l.compete?' selected':''}>Several compete</option></select></div></div>
+ <p class="err" id="eErr" hidden></p>
+ <div class="row"><button type="submit">Save changes</button><button type="button" class="ghost" data-cancel="1">Cancel</button></div></form>`;
+}
+// Lowest price can't be above the asking price: say so instead of quietly changing it.
+function priceError(price,floor){
+ if(!(price>0))return'Set a price above £0.';
+ if(!(floor>0))return'Set a lowest price above £0.';
+ if(floor>price)return`Your lowest price (${gbp(floor)}) is above your asking price (${gbp(price)}). Lower it, or raise the price, so your agent has room to haggle.`;
+ return'';
 }
 function render(){
  $('dayLabel').textContent='Day '+S.day;
  const mine=S.listings.filter(l=>l.seller==='you');
- $('mine').innerHTML=mine.length?mine.map(l=>listingCard(l,{mine:true})).join(''):'<div class="empty">Nothing listed yet. Try one of the examples above.</div>';
+ // Don't redraw a listing form the seller is typing in.
+ if(!editing||forceMine)$('mine').innerHTML=mine.length?mine.map(l=>listingCard(l,{mine:true})).join(''):'<div class="empty">Nothing listed yet. Try one of the examples above.</div>';
  const feed=S.listings.filter(l=>l.seller!=='you'&&l.status==='live'&&visible(l,'you'));
  $('feed').innerHTML=feed.map(l=>listingCard(l)).join('');
  $('myWants').innerHTML=S.wants.filter(w=>w.who==='you'&&!w.done).map(w=>`<li>${esc(w.q)} <span class="muted">· up to ${gbp(w.max)}</span></li>`).join('')||'<li class="muted">Nothing yet.</li>';
  $('theirWants').innerHTML=S.wants.filter(w=>w.who!=='you').map(w=>`<li><b>${esc(PEOPLE[w.who].name)}</b>${w.outside||PEOPLE[w.who].outside?' <span class="tag">outside agent</span>':''}: ${esc(w.q)} ${w.max?`<span class="muted">· up to ${gbp(w.max)}</span>`:''}</li>`).join('')||'<li class="muted">Nobody yet.</li>';
- const ds=[...S.deals].reverse();
- $('deals').innerHTML=ds.length?ds.map(dealCard).join(''):'<div class="empty">No deals yet. List something, or tell your agent what you want, then skip ahead a day.</div>';
+ forceMine=false;
+ const ds=[...S.deals].reverse(),open=ds.filter(d=>d.stage!=='no deal'&&d.stage!=='done'),past=ds.filter(d=>d.stage==='no deal'||d.stage==='done');
+ const wasOpen=document.querySelector('details.past')?.open;
+ $('deals').innerHTML=(open.length?open.map(dealCard).join(''):`<div class="empty">No live deals. ${SERVER?'List something, or tell your agent what you want. Agents get to work straight away.':'List something, or tell your agent what you want, then skip ahead a day.'}</div>`)
+  +(past.length?`<details class="past"${wasOpen?' open':''} style="grid-column:1/-1"><summary>Past deals (${past.length})</summary><div class="grid">${past.map(dealCard).join('')}</div></details>`:'');
  const n=S.deals.filter(d=>d.stage==='agreed'&&needsYou(d)).length;
  $('dealN').hidden=!n;$('dealN').textContent=n;
 }
@@ -450,9 +483,10 @@ function dealCard(d){
  <div class="muted">Seller: ${esc(sN)} · Buyer: ${esc(bN)}${PEOPLE[w.who].outside?' (outside agent)':''}</div>
  <div class="chat">${d.msgs.map(m=>`<div class="msg ${m.from}"><small>${esc(agentOf(m.from==='s'?l.seller:w.who))}</small>${esc(m.text)}</div>`).join('')}</div>
  ${d.stage==='agreed'?`<p style="margin:12px 0 0"><b>${gbp(d.price)}</b>. Seller ${d.ok.s?'said yes':'still to say yes'} · buyer ${d.ok.b?'said yes':'still to say yes'}.</p>
+ ${d.yesBy?`<p class="muted" style="margin:4px 0 0">Both people need to say yes by day ${d.yesBy}, or the deal lapses and the item goes back on sale.</p>`:''}
  ${you&&!d.ok[you]?`<div class="row"><button data-yes="${d.id}">Yes, ${you==='s'?'sell':'buy'} for ${gbp(d.price)}</button><button class="ghost" data-no="${d.id}">No thanks</button></div>`:''}`:''}
- ${d.stage==='done'?`<p style="margin:12px 0 0">Sold for <b>${gbp(d.price)}</b>. Pickup: Saturday 10am at ${esc(sN==='You'?'your door':sN+'\u2019s door')}. Pay on collection.</p>`:''}
- ${d.stage==='talking'?'<p class="muted" style="margin:10px 0 0">Skip ahead a day to see the next reply.</p>':''}
+ ${d.stage==='done'?`<p style="margin:12px 0 0">Sold for <b>${gbp(d.price)}</b>. ${you?`Arrange pickup with ${esc(you==='s'?bN:sN)}.`:'Pickup is arranged between the two of them.'} Pay cash on collection.</p>`:''}
+ ${d.stage==='talking'?`<p class="muted" style="margin:10px 0 0">${SERVER?'Your agent replies within a few minutes.':'Skip ahead a day to see the next reply.'}</p>`:''}
  </article>`;
 }
 
@@ -495,12 +529,15 @@ function renderDraft(){
  <div class="two"><div><label for="dCat">Category</label><input id="dCat" value="${esc(draft.cat)}"></div>
  <div><label for="dCond">Condition</label><input id="dCond" value="${esc(draft.cond)}"></div></div>
  ${draft.reason?`<p class="muted">Why this price: ${esc(draft.reason)}</p>`:''}
+ <p class="err" id="dErr" hidden></p>
  <div class="row"><button id="publish">Publish to ${esc(CIRCLES[draft.circle].toLowerCase())}</button><button class="ghost" id="discard">Start again</button></div></div>`;
  $('publish').onclick=publish;$('discard').onclick=()=>{draft=null;location.reload();};
 }
 function publish(){
+ const pe=priceError(+$('dPrice').value,+$('dFloor').value);
+ if(pe){$('dErr').textContent=pe;$('dErr').hidden=false;$('dFloor').focus();return;}
  if(SERVER)return serverPublish();
- const price=+$('dPrice').value||draft.price,floor=Math.min(+$('dFloor').value||draft.floor,price);
+ const price=+$('dPrice').value||draft.price,floor=+$('dFloor').value||draft.floor;
  const l={id:++seq,seller:'you',title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,day:S.day,views:0,fresh:true,status:'live',kw:draft.kw,img:draft.img,log:[]};
  logL(l,'agent',`Listed to ${CIRCLES[l.circle].toLowerCase()}. I'll keep an eye on it.`);
  S.listings.push(l);findMatches();
@@ -510,6 +547,25 @@ function publish(){
  render();
 }
 $('mine').onchange=e=>{const id=e.target.dataset.fresh;if(id&&SERVER)return api('PATCH','/listings/'+id,{fresh:e.target.checked}).then(load);if(id){const l=S.listings.find(x=>x.id==id);l.fresh=e.target.checked;logL(l,'agent',l.fresh?'Keep-it-fresh switched on.':'Keep-it-fresh switched off. I\u2019ll leave the price alone.');render();}};
+$('mine').addEventListener('click',e=>{
+ const ed=e.target.dataset.edit;if(ed){editing=editing==ed?null:+ed;forceMine=true;render();if(editing)$('eTitle').focus();e.stopImmediatePropagation();return;}
+ if(e.target.dataset.cancel){editing=null;forceMine=true;render();e.stopImmediatePropagation();}
+});
+$('mine').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const id=+e.target.dataset.form,l=S.listings.find(x=>x.id===id);
+ const ch={title:$('eTitle').value.trim(),desc:$('eDesc').value,price:+$('ePrice').value,floor:+$('eFloor').value,circle:+$('eCircle').value,compete:$('eCompete').value==='1'};
+ const pe=priceError(ch.price,ch.floor)||(!ch.title?'A listing needs a title.':'');
+ if(pe){$('eErr').textContent=pe;$('eErr').hidden=false;return;}
+ if(SERVER){
+  const r=await fetch('/listings/'+id,{method:'PATCH',headers:{'content-type':'application/json','x-person':me},body:JSON.stringify(ch)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){$('eErr').textContent=j.message||'Could not save.';$('eErr').hidden=false;return;}
+  editing=null;forceMine=true;await load();toast('Saved. Your agent is using the new details.');return;
+ }
+ if(ch.price!==l.price)logL(l,'agent',`You changed the price from ${gbp(l.price)} to ${gbp(ch.price)}.`);
+ Object.assign(l,ch);editing=null;forceMine=true;findMatches();render();toast('Saved.');
+});
 $('mine').onclick=e=>{const id=e.target.dataset.pause;if(id&&SERVER){const l=S.listings.find(x=>x.id==id);return api('PATCH','/listings/'+id,{status:l.status==='live'?'paused':'live'}).then(load);}if(id){const l=S.listings.find(x=>x.id==id);l.status=l.status==='live'?'paused':'live';logL(l,'agent',l.status==='live'?'Relisted.':'Paused. Hidden from buyers.');render();}};
 $('deals').onclick=e=>{
  const y=e.target.dataset.yes,n=e.target.dataset.no;const d=S.deals.find(x=>x.id==(y||n));if(!d)return;
@@ -600,7 +656,7 @@ async function load(){
  S.deals=v.deals.map(d=>{
   if(!S.listings.some(l=>l.id===d.listing.id))S.listings.push(L(d.listing));
   const wid='d'+d.id;S.wants.push({id:wid,who:id(d.buyer.id),q:d.watch.q,max:d.watch.max,done:true,hidden:true});
-  return{id:d.id,lid:d.listing.id,wid,stage:STAGE[d.state]||'no deal',price:d.price,ok:{s:d.yes?.seller===true,b:d.yes?.buyer===true},msgs:d.moves.map(m=>({from:m.side==='seller'?'s':'b',text:m.text}))};
+  return{id:d.id,lid:d.listing.id,wid,yesBy:d.yes_by_day,stage:STAGE[d.state]||'no deal',price:d.price,ok:{s:d.yes?.seller===true,b:d.yes?.buyer===true},msgs:d.moves.map(m=>({from:m.side==='seller'?'s':'b',text:m.text}))};
  });
  S.wants=S.wants.filter(w=>!w.hidden||S.deals.some(d=>d.wid===w.id));
  render();
@@ -608,12 +664,12 @@ async function load(){
  $('myWants').innerHTML=S.wants.filter(w=>w.who==='you'&&!w.hidden&&!w.done).map(w=>`<li>${esc(w.q)} <span class="muted">· up to ${gbp(w.max)}</span></li>`).join('')||'<li class="muted">Nothing yet.</li>';
 }
 async function serverPublish(){
- const price=+$('dPrice').value||draft.price,floor=Math.min(+$('dFloor').value||draft.floor,price);
+ const price=+$('dPrice').value,floor=+$('dFloor').value;
  const l=await api('POST','/listings',{title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,compete:$('dCompete').value==='1',kw:draft.kw,img:draft.img});
  $('note').value='';$('floor').value='';$('photo').value='';imgURL=null;imgBlob=null;draft=null;
  await load();
  const hits=S.deals.filter(d=>d.lid===l.id).length;
- $('draft').innerHTML=`<div class="card"><h3>Listed.</h3><p>${hits?'Good news: a buyer\u2019s agent is already interested. See Agent deals.':'No buyer agents are after this yet. Your agent keeps watching and will tell you.'}</p><p class="muted">Everyone on this server sees it, if they're in the audience you picked. Press "Skip ahead a day" to let the agents work.</p></div>`;
+ $('draft').innerHTML=`<div class="card"><h3>Listed.</h3><p>${hits?'Good news: a buyer\u2019s agent is already interested. See Agent deals.':'No buyer agents are after this yet. Your agent keeps watching and will tell you.'}</p><p class="muted">Everyone on this server in the audience you picked can see it. Your agent works on its own from here and reports on the listing below.</p></div>`;
 }
 const SREQ={
  'Register':{method:'POST',path:'/agents',body:{name:'ada-corner-shop.example',owner:'Ada\u2019s Corner Shop',callback_url:null}},

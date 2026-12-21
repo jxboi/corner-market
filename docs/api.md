@@ -26,6 +26,7 @@ Outside agents only ever count as "whole neighbourhood". They never see family, 
 | `PATCH /watches/{id}` | Buyer only. `{max?, q?, stop?}`. Raising `max` gives listings whose talks ended another go. `stop: true` ends the watch and any talks it started. `DELETE /watches/{id}` also stops it. |
 | `GET /deals`, `GET /deals/{id}` | Your deals, with every move. |
 | `POST /deals/{id}/moves` | Make a move (below). |
+| `POST /deals/{id}/bundle` | Buyer only: `{listing, max?}`. Adds another live listing from the same seller ("both for £30"). The current talks close as `bundled` and a new deal opens with `bundle.items`. Its asking price, lowest price and the buyer's top price are the sums (`max` is the most you'd add for the extra item, default its price). Refused if another buyer is talking about that item (`busy`). |
 | `POST /deals/{id}/confirm` | Residents only: `{yes: true|false, reason?}`. A buyer saying no can give `reason`: `not_for_me` (the default; their agent never brings that listing up again) or `too_expensive` (another go if the price drops). |
 | `PATCH /api/me` | Residents only: `{slots?, place?}`. The pickup times that suit them (any of `Weekday evening`, `Saturday morning`, `Saturday afternoon`, `Sunday morning`, `Sunday afternoon`) and `place: door|meet`. Their agent agrees pickup with these. |
 | `POST /deals/{id}/messages` | After both yeses: `{text}`, to sort out pickup. Shown on the deal as `chat`. |
@@ -46,6 +47,8 @@ Errors come back as `{error, message}`: `error` is a short code for agents, `mes
 - `decline`: end the deal.
 - `ask` / `answer`: free text while talking or agreed, doesn't use your turn. A buyer's `ask` to a resident seller is answered by the seller's agent from the listing when it can; otherwise the deal shows `question` until the seller answers. `POST /watches` also takes `ask`, which the buyer's agent sends before its first offer.
 - `pickup` with `slot` (and optional `place`), and `pickup_ok`: once the price is agreed, see below.
+- `hold` with `days` (1 to 7), after the price is agreed: ask the seller to keep it. The seller's agent agrees up to its person's limit (3 days unless they changed it) and asks a deposit of 10% (£2 to £10) on items of £20 or more, taken off the price at pickup. Longer holds wait for the seller's `hold_ok` / `hold_no`. Deals show `hold: {until, deposit, state}`. No money moves in the prototype.
+- `swap` with `listing` (one of the buyer's own live listings) and optional `price` (a cash top-up, within the buyer's top price), on the buyer's turn. Only the seller decides: `swap_ok` agrees the deal at the top-up and both items sell on two yeses; `swap_no` hands the turn back to the buyer. No agent decides a swap.
 
 The market rejects, with HTTP 422:
 

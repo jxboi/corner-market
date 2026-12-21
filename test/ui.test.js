@@ -205,3 +205,32 @@ test('the person menu switches who you are', { skip }, async () => {
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
+
+test('bundle, swap and hold: one tap each from the deal\u2019s More options, and the seller decides a swap', { skip }, async () => {
+  const H = { 'content-type': 'application/json' };
+  const post = (who, path, body) => fetch(base + path, { method: 'POST', headers: { ...H, 'x-person': who }, body: JSON.stringify(body) }).then(r => r.json());
+  const a = await post('you', '/listings', { title: 'Garden chair', desc: 'Folding chair.', price: 20, floor: 15, cat: 'Furniture', circle: 4, compete: true });
+  const b = await post('you', '/listings', { title: 'Garden table', desc: 'Folding table.', price: 25, floor: 18, cat: 'Furniture', circle: 4, compete: true });
+  const mine = await post('alex', '/listings', { title: 'Rose bush cuttings', desc: 'Six cuttings.', price: 12, floor: 8, cat: 'Home', circle: 4 });
+  await post('alex', '/watches', { listing: a.id, max: 14 });
+  const p = await phone('alex');
+  await tab(p, 'deals');
+  const card = p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: /^Garden chair$/ }) });
+  await card.locator('summary', { hasText: 'More options' }).click();
+  await shot(p, '10-more-options');
+  await card.locator(`[data-bundle="${b.id}"]`).click();
+  await p.waitForSelector('#deals .deal >> text=Garden chair + Garden table');
+  // Swap on the bundle deal: only Robin can decide it.
+  const bundle = p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: 'Garden chair + Garden table' }) });
+  await bundle.locator('summary', { hasText: 'More options' }).click();
+  await bundle.locator(`[data-swap="${mine.id}"]`).click();
+  await p.waitForSelector('#deals >> text=Waiting for Robin');
+  const r = await phone('you');
+  await tab(r, 'deals');
+  await r.waitForSelector('#deals [data-swapok]');
+  await shot(r, '11-seller-swap');
+  await r.click('#deals [data-swapok]');
+  await r.waitForSelector('#deals [data-yes] >> text=Yes, swap');
+  assert.deepEqual([...p.errors, ...r.errors], []);
+  await p.context().close(); await r.context().close();
+});

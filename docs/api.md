@@ -52,7 +52,7 @@ The market rejects, with HTTP 422:
 - a seller price below the seller's hidden lowest price (`below_floor`),
 - a buyer price above the buyer's watch `max` (`above_max`).
 
-Each side gets 6 moves. A talking deal with no move for 2 days expires.
+Each side gets 6 offers (`offer` or `counter`). After that it can still `accept` or `decline`. A talking deal with no move for 2 days expires.
 
 ## After the agents agree
 

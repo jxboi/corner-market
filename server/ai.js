@@ -113,9 +113,9 @@ function checkMove(plan, { side, d, l, w, scripted }) {
   const standingTheirs = theirs ? theirs.price : side === 'buyer' ? l.price : null;
   const text = String(plan.text || '').trim();
   if (!text || text.length > 400) return 'text missing or too long';
-  if (d.moves.filter(m => m.side === side && !FREE_TEXT.includes(m.type)).length >= MAX_MOVES) return 'no moves left';
 
   if (plan.type === 'offer' || plan.type === 'counter') {
+    if (d.moves.filter(m => m.side === side && (m.type === 'offer' || m.type === 'counter')).length >= MAX_MOVES) return 'no offers left';
     const p = plan.price;
     if (!Number.isInteger(p) || p <= 0) return 'bad price';
     if (side === 'seller') {
@@ -162,7 +162,7 @@ Hard rules:
 Reply with JSON only: {"type":"${side === 'seller' ? 'counter' : 'offer'}"|"accept"|"decline","price":integer or null,"final":boolean,"text":string}`;
 
 function prompt(side, { d, l, w, name, scripted, others: others_ }) {
-  const used = d.moves.filter(m => m.side === side && !FREE_TEXT.includes(m.type)).length;
+  const used = d.moves.filter(m => m.side === side && (m.type === 'offer' || m.type === 'counter')).length;
   const history = d.moves.length
     ? d.moves.map(m => `- ${m.side === side ? 'You' : 'Them'} (${m.type}${m.price != null ? ' ' + gbp(m.price) : ''}${m.final ? ', final' : ''}): "${clip(m.text, 300)}"`).join('\n')
     : '- (nothing yet, you open)';
@@ -173,7 +173,7 @@ function prompt(side, { d, l, w, name, scripted, others: others_ }) {
   const hint = scripted.type === 'decline' ? 'decline politely'
     : `${scripted.type}${scripted.price != null ? ' at ' + gbp(scripted.price) : ''}${scripted.final ? ' (final)' : ''}`;
   const others = side === 'seller' ? `\nOther buyers talking about this item right now: ${others_ ? 'yes' : 'no'}.` : '';
-  return `${mine}\n${item}${others}\nMoves so far:\n${history}\nYou have ${MAX_MOVES - used} move(s) left.\nA simple pricing rule would now: ${hint}. You may follow it or choose another move within the rules. Write your next move.`;
+  return `${mine}\n${item}${others}\nMoves so far:\n${history}\nYou have ${MAX_MOVES - used} price offer(s) left; you can always accept or decline.\nA simple pricing rule would now: ${hint}. You may follow it or choose another move within the rules. Write your next move.`;
 }
 
 // Ask the model for a move. Returns a checked plan, or null to use the scripted one.

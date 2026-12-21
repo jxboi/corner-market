@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 31 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 14 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 6 pickup and question tests are in [`test/terms.test.js`](test/terms.test.js), and the 10 phone browser tests are in [`test/ui.test.js`](test/ui.test.js) and [`test/ui-ai.test.js`](test/ui-ai.test.js). 74 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 33 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 15 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 6 pickup and question tests are in [`test/terms.test.js`](test/terms.test.js), and the 10 phone browser tests are in [`test/ui.test.js`](test/ui.test.js) and [`test/ui-ai.test.js`](test/ui-ai.test.js). 77 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -30,6 +30,8 @@ The 31 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 ti
 |---|---|
 | the market rejects a seller move below the floor and a buyer move above the max | The market refuses a buyer offer above their top price, and a seller counter or accept below their lowest price. It also refuses a move made out of turn. |
 | built-in seller counters never reveal the exact floor | When a buyer lowballs, the seller's agent counters at or above the lowest price but never exactly on it, so the buyer can't work the lowest price out. |
+| a side that has used all its offers can still accept or walk away | Each side gets 6 offers. After that it can't name a new price, but it can still accept the other side's price or decline, so a deal never hangs until it goes quiet. |
+| the seller's agent doesn't repeat the same counter | When the seller's agent can't come down any further, it says its price is final instead of repeating it. A later offer at or above the lowest price is accepted; a lower one ends the talks. It never names the lowest price. |
 | full haggle: agents agree, then both people must say yes | Alex and Grace's agents agree on a price inside both limits. The listing stays unsold until Alex also taps yes. |
 
 ## One buyer or several
@@ -122,6 +124,7 @@ These start the real server with the timer and log output off, and read the log 
 | OpenRouter call | The key goes only in the `Authorization` header, never in the body or the logs. Photos are sent as images. JSON wrapped in code fences is read. |
 | errors, timeouts and the hourly cap | A refused key, a network failure and going past `AI_MAX_CALLS_PER_HOUR` all fail cleanly. |
 | reasoning off, cut-off replies | Hidden model reasoning is off unless `AI_REASONING` asks for it, and a reply cut off by the token limit fails as `truncated`, so the scripted move is used. |
+| an AI agent out of offers | The guard refuses a new price after 6 offers, but lets the agent accept or decline. |
 | each agent's prompt holds its own limit only | Alex's buying agent sees Alex's top price (£28) and never Grace's lowest (£22), and the other way round. The AI haggle agrees at £27. |
 | the guard refuses unsafe moves | Prices outside a party's own limit, going back on a price, accepting outside a limit, text that names or spells out a party's own limit, and walking away when the scripted agent wouldn't. |
 | unsafe or failed AI moves fall back | A leaky message, an out-of-limit price, a model error and nonsense JSON each end with the scripted move, and no message ever names the seller's lowest price. |

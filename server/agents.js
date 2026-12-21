@@ -49,6 +49,13 @@ function seller(d, l, m) {
   let c = Math.round((p + l.price) / 2);
   if (c <= l.floor) c = aboveFloor(l.floor, l.price);
   if (asked && asked.price <= c) c = asked.price; // never go back up
+  if (c > p && asked && c === asked.price) {
+    // We can't come down any further. Say so once, rather than repeating the same number until the deal goes quiet.
+    if (asked.final) return p >= l.floor
+      ? { type: 'accept', text: `Fair enough, ${gbp(p)} it is.` }
+      : { type: 'decline', text: `Sorry, ${gbp(c)} was our best price. Good luck with the search!` };
+    return { type: 'counter', price: c, final: true, text: `${gbp(c)} is the best we can do, I'm afraid.` };
+  }
   // Only mention other interest when another buyer really is talking.
   const busy = othersTalking(d, l, m) ? 'Another buyer is interested too. ' : '';
   return c > p

@@ -324,9 +324,10 @@ class Market {
     if (d.state !== 'talking') fail(409, 'not_talking', `This deal is ${d.state.replace('_', ' ')}.`);
     if (!['offer', 'counter', 'accept', 'decline', 'ask', 'answer'].includes(type)) fail(422, 'bad_move', 'type must be offer, counter, accept, decline, ask, answer, pickup or pickup_ok.');
     if (d.turn !== side) fail(409, 'not_your_turn', 'Wait for the other agent to reply.');
-    if (d.moves.filter(m => m.side === side && !['ask', 'answer'].includes(m.type)).length >= MAX_MOVES) fail(409, 'too_many_moves', `Each side gets ${MAX_MOVES} moves.`);
     const other = side === 'seller' ? 'buyer' : 'seller';
     if (type === 'offer' || type === 'counter') {
+      // Only new prices count toward the limit, so a side that has used them all can still accept or walk away.
+      if (d.moves.filter(m => m.side === side && (m.type === 'offer' || m.type === 'counter')).length >= MAX_MOVES) fail(409, 'too_many_moves', `Each side gets ${MAX_MOVES} offers. You can still accept or decline.`);
       const price = Math.round(+b.price);
       if (!(price > 0)) fail(422, 'bad_price', 'price must be more than £0.');
       // The two walls. The error only goes to the agent's own side, so it can name its own limit.

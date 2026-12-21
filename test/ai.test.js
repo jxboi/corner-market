@@ -233,3 +233,12 @@ test('answering a question: from the listing only, says when it doesn\u2019t kno
   assert.equal(await ai.answerQuestion(reply({ known: true, answer: 'I could do £25 for you.' }), l, 'Best price?'), null);
   assert.equal(await ai.answerQuestion(reply({ known: true, answer: 'It\u2019s £30, as listed.' }), l, 'Price?'), 'It\u2019s £30, as listed.');
 });
+
+test('an AI agent that has used all its offers may still accept or decline, but not offer again', () => {
+  const moves = [];
+  for (let i = 0; i < 6; i++) moves.push({ side: 'buyer', type: 'offer', price: 10 + i }, { side: 'seller', type: 'counter', price: 29 - i });
+  const ctx = { side: 'buyer', d: { moves }, l: { price: 30, floor: 22 }, w: { max: 28 }, scripted: { type: 'decline' } };
+  assert.equal(ai.checkMove({ type: 'offer', price: 20, text: 'Would £20 do?' }, ctx), 'no offers left');
+  assert.equal(ai.checkMove({ type: 'accept', text: '£24 works for us.' }, ctx), null);
+  assert.equal(ai.checkMove({ type: 'decline', text: 'Thanks, but we\u2019ll leave it.' }, ctx), null);
+});

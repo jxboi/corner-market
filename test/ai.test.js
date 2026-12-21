@@ -222,3 +222,14 @@ test('photo first: answers go back to the model, and the finished listing asks n
   assert.deepEqual(v.questions, []);
   assert.equal(v.price, 38);
 });
+
+test('answering a question: from the listing only, says when it doesn\u2019t know, and never names another price', async () => {
+  const l = { title: 'Pine desk', price: 30, floor: 22, cond: 'Used', desc: 'Solid pine desk, 110 cm wide.' };
+  const reply = v => ({ on: true, json: async (system, user) => { reply.last = { system, user }; return v; } });
+  let llm = reply({ known: true, answer: 'It is 110 cm wide.' });
+  assert.equal(await ai.answerQuestion(llm, l, 'How wide is it?'), 'It is 110 cm wide.');
+  assert.doesNotMatch(reply.last.user, /22/, 'the lowest price is never in the prompt');
+  assert.equal(await ai.answerQuestion(reply({ known: false, answer: 'Not sure' }), l, 'Is it oak?'), null);
+  assert.equal(await ai.answerQuestion(reply({ known: true, answer: 'I could do £25 for you.' }), l, 'Best price?'), null);
+  assert.equal(await ai.answerQuestion(reply({ known: true, answer: 'It\u2019s £30, as listed.' }), l, 'Price?'), 'It\u2019s £30, as listed.');
+});

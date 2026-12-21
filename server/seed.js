@@ -10,13 +10,13 @@ module.exports = function seed() {
     day: 1,
     seq: 100,
     people: {
-      you:   { name: 'Robin, no. 7', street: 'Elm Road' },
-      alex:  { name: 'Alex, no. 3', street: 'Elm Road' },
+      you:   { name: 'Robin, no. 7', street: 'Elm Road', slots: ['Saturday morning', 'Saturday afternoon', 'Sunday afternoon'] },
+      alex:  { name: 'Alex, no. 3', street: 'Elm Road', slots: ['Weekday evening', 'Saturday morning'] },
       mum:   { name: 'Mum', street: 'Birch Close', demo: true },
-      priya: { name: 'Priya (friend)', street: 'Oak Street', demo: true },
-      tom:   { name: 'Tom, no. 14', street: 'Elm Road', demo: true },
-      grace: { name: 'Grace, Ash Lane', street: 'Ash Lane', demo: true },
-      sam:   { name: 'Sam, Ash Lane', street: 'Ash Lane', demo: true }
+      priya: { name: 'Priya (friend)', street: 'Oak Street', demo: true, slots: ['Saturday afternoon', 'Sunday morning'] },
+      tom:   { name: 'Tom, no. 14', street: 'Elm Road', demo: true, slots: ['Weekday evening', 'Saturday morning'] },
+      grace: { name: 'Grace, Ash Lane', street: 'Ash Lane', demo: true, slots: ['Weekday evening', 'Saturday morning', 'Sunday morning'] },
+      sam:   { name: 'Sam, Ash Lane', street: 'Ash Lane', demo: true, slots: ['Sunday afternoon'], place: 'meet' }
     },
     circles: [
       { a: 'you', b: 'mum', level: 'family' },

@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 31 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 13 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), and the 8 phone browser tests are in [`test/ui.test.js`](test/ui.test.js) and [`test/ui-ai.test.js`](test/ui-ai.test.js). 65 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 31 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 14 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 6 pickup and question tests are in [`test/terms.test.js`](test/terms.test.js), and the 10 phone browser tests are in [`test/ui.test.js`](test/ui.test.js) and [`test/ui-ai.test.js`](test/ui-ai.test.js). 74 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -139,8 +139,10 @@ These drive the real app in Chromium at an iPhone-sized screen (390×844), again
 | seller: note, one tap to write, one tap to list, then the listing opens | No Write button until there's a note. The note form steps aside for the draft, extra fields (lowest price, buyers, category) are folded away. Quick mode's one condition question moves the price (Well used: £40 to £32) and adds the condition to the description. Listing clears the note and opens the new listing at the top of My listings, showing Priya's agent already talking. |
 | a photo with no AI on asks for a few words instead of guessing | With AI off, a photo alone doesn't make up a listing. The app asks for a few words, and the photo stays attached to the draft. |
 | the 4-second refresh keeps an opened listing open | A listing the person opened stays open across the app's refresh. |
-| buyer: get this for me, then say yes from Deals | Alex taps Get this for me on the desk, sets a top price, the Deals badge appears, the agents' chat is folded once a price is agreed, one tap says yes, and a pickup message sends. |
+| buyer: get this for me, then say yes from Deals | Alex taps Get this for me on the desk, sets a top price, the Deals badge appears, pickup already reads Weekday evening at Grace's door (the time both ticked), the agents' chat is folded once a price is agreed, one tap says yes, and a pickup message sends. |
 | watches: add one, change its price, stop it | Add a watch, change its top price inline, stop it from the same row. |
+| questions: the seller is only asked when the listing doesn't say, and answers in one line | Alex's "get this for me" carries a question the bookcase listing doesn't answer. Robin sees it under Needs you, types one line, and Alex's deal shows the answer. |
+| pickup settings: tick the times that suit you in the menu | Ticking Sunday morning in the menu saves it to the server. |
 | the person menu switches who you are | The avatar opens the menu, picking Alex switches the avatar letter. |
 
 ## Photo-first selling with AI (`test/ui-ai.test.js` and `test/ai.test.js`)
@@ -154,3 +156,16 @@ These drive the real app in Chromium at an iPhone-sized screen (390×844), again
 | photo first: answers go back to the model, and the finished listing asks nothing more (ai.test.js) | The answers are in the prompt, the model is told to ask no more, and any questions it asks anyway are dropped. |
 
 Needs a live check on a Mac with a real key: how well the real model identifies items from real photos, and whether its questions are useful.
+
+## Pickup and questions (`test/terms.test.js`)
+
+| Test | What it checks |
+|---|---|
+| pickup: when both people's times overlap... | Robin and Priya both do Saturday afternoon, so the agents agree it at Robin's door with two short messages, and nobody is asked. |
+| pickup: with no shared time, only the buyer is asked... | Robin only does weekday evenings. Priya is shown Robin's times and picks one, and Robin's agent agrees for Robin because Robin ticked it. |
+| pickup: someone who prefers to meet in public... | A meet-in-public preference gives a public place. Unknown slots, an empty slot list and people outside the deal are refused. |
+| pickup: with an outside agent... | Robin's agent suggests Robin's first time and the outside agent gets a `pickup` event. The outside agent's counter-suggestion is agreed straight away if Robin ticked that time; otherwise it waits for Robin's one tap. |
+| questions: the seller's agent answers from the listing... | "Does it come with stabilisers?" is answered by quoting the listing. "Is the frame aluminium?" goes to Robin as `question`, and Robin's answer clears it. |
+| questions: an agent never talks about the lowest price... | Asking for the lowest price never gets a number. A question added to "get this for me" is asked and answered before the first offer. |
+
+`test/ai.test.js` adds: **answering a question** from the listing only. The lowest price is never in the prompt, "don't know" goes to the seller, and an answer naming any price other than the asking price is thrown away.

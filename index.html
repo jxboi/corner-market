@@ -128,6 +128,7 @@ details.more[open]>summary::after,details.fold[open]>summary::after{transform:ro
 .msg.s{background:var(--band);color:var(--bandink);justify-self:end}
 .msg.b{background:var(--bg);border:1px solid var(--line)}
 .msg small{display:block;font-size:12px;opacity:.75}
+.pk{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;font-size:15px}
 .note{background:var(--soft);border-radius:10px;padding:8px 12px;margin:10px 0 0;font-size:14px}
 .inline{display:flex;gap:8px;align-items:center}.inline input{flex:1 1 120px;width:auto}
 details.fold{margin-top:8px}
@@ -238,12 +239,16 @@ dialog h2{font-size:20px;margin-bottom:4px}
 </main>
 
 <dialog id="sheet" aria-labelledby="sheetT">
- <h2 id="sheetT">Demo controls</h2>
+ <h2 id="sheetT">You and your agent</h2>
  <p class="muted" id="foot" style="margin:0">Every person, item and agent here is demo data. Nothing is really bought or sold.</p>
  <div id="asWrap" hidden><label for="as">I am</label><select id="as"></select></div>
  <label>Market day</label>
  <div class="inline"><b id="dayBig" style="font:800 22px Outfit,sans-serif;flex:1">Day 1</b><button id="tick" class="ghost">Skip ahead a day</button></div>
  <p class="hint">Lets every agent do a day's work straight away.</p>
+ <div id="prefsWrap" hidden><label>Pickup times that suit you</label>
+ <div class="chips" id="prefSlots" style="margin-top:4px"></div>
+ <label class="switch" style="margin-top:6px"><input type="checkbox" id="prefMeet"> Meet somewhere public instead of my door</label>
+ <p class="hint">Your agent agrees pickup with these, and only asks you when times don't match.</p></div>
  <form method="dialog"><button class="wide" style="margin-top:16px">Done</button></form>
 </dialog>
 <div class="toast" id="toast" hidden role="status"></div>
@@ -467,7 +472,33 @@ function tick(){
  const mine=S.deals.filter(d=>d.stage==='agreed'&&needsYou(d)).length;
  if(!mine)toast(`Day ${S.day}: agents checked every listing and want.`);
 }
-const needsYou=d=>{const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);return(l.seller==='you'&&!d.ok.s)||(w.who==='you'&&!d.ok.b);};
+const needsYou=d=>{const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);return(d.stage==='agreed'&&((l.seller==='you'&&!d.ok?.s)||(w.who==='you'&&!d.ok?.b)))||pickupNeedsYou(d)||questionNeedsYou(d);};
+// Pickup and questions: what to show, and whether the viewer has to do anything.
+function pickupHTML(d,you,other){
+ const pk=d.pickup;if(!pk||!you||!SERVER)return'';
+ const pin='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:2px"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+ const line=t=>`<p class="pk">${pin}<span>${t}</span></p>`;
+ const place=esc(you==='s'?pk.place.replace('the seller\u2019s door','your door'):pk.place);
+ if(pk.state==='agreed')return line(`<b>${esc(pk.slot)}</b> · ${place}`);
+ const chips=(opts,label)=>`<p class="q" style="margin-top:10px">${label}</p><div class="chips" style="margin-top:6px">${opts.map(o=>`<button type="button" data-slot="${esc(o)}" data-deal="${d.id}">${esc(o)}</button>`).join('')}</div>`;
+ if(pk.state==='needs_buyer')return you==='b'?line(place)+chips(pk.options,`When can you collect? ${esc(other)} can do:`):line(`Waiting for ${esc(other)} to pick a pickup time.`);
+ if(pk.state==='proposed'){
+  if(pk.by===(you==='s'?'seller':'buyer'))return line(`You suggested <b>${esc(pk.slot)}</b> · ${place}. Waiting for ${esc(other)}.`);
+  return line(`${esc(other)} suggests <b>${esc(pk.slot)}</b> · ${place}`)+`<div class="acts"><button data-pkok="${d.id}">That works</button></div>`+`<details class="fold"><summary>Suggest another time</summary>${chips(SLOTS.filter(x=>x!==pk.slot),'')}</details>`;
+ }
+ return'';
+}
+const pickupNeedsYou=d=>{const pk=d.pickup,l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);if(!pk)return false;const you=l.seller==='you'?'seller':w.who==='you'?'buyer':null;if(!you)return false;
+ return(pk.state==='needs_buyer'&&you==='buyer')||(pk.state==='proposed'&&pk.by!==you);};
+const questionNeedsYou=d=>!!(d.question&&S.listings.find(x=>x.id===d.lid)?.seller==='you');
+function questionHTML(d,you,other){
+ if(!SERVER||!you)return'';
+ if(d.question&&you==='s')return`<div class="note"><b>${esc(other)} asks:</b> ${esc(d.question.text)}<p class="hint" style="margin:2px 0 0">Your agent couldn\u2019t tell from the listing.</p>
+ <form class="reply" data-reply="${d.id}"><div class="inline" style="margin-top:8px"><input name="t" maxlength="300" placeholder="Your answer" aria-label="Your answer to ${esc(other)}"><button type="submit">Send</button></div></form></div>`;
+ if(you==='b'&&(d.stage==='talking'||d.stage==='agreed'))return`<details class="fold" data-k="ask${d.id}"><summary>Ask ${esc(other)} something</summary><form class="reply" data-ask="${d.id}"><div class="inline"><input name="t" maxlength="200" placeholder="e.g. Does it come with the charger?" aria-label="Your question"><button type="submit">Ask</button></div></form><p class="hint">Your agent asks. The seller\u2019s agent answers from the listing, or checks with them.</p></details>`;
+ return'';
+}
+
 
 // ---------- render ----------
 // Replace a container's HTML only when it changed, and keep any open <details data-k> open,
@@ -506,7 +537,8 @@ function buyerAction(l){
  const busy=S.deals.some(d=>d.lid===l.id&&S.wants.find(w=>w.id===d.wid)?.who==='you'&&(d.stage==='talking'||d.stage==='agreed'))||S.wants.some(w=>w.who==='you'&&!w.done&&w.listing===l.id);
  if(busy)return'';
  if(getting===l.id)return`<form class="get" data-getform="${l.id}"><label for="gMax">Most you'd pay, £</label>
- <div class="inline"><input id="gMax" type="number" min="1" inputmode="decimal" value="${l.price}"><button type="submit">Go</button></div><p class="hint">Kept secret. Your agent haggles below it. <button type="button" class="link" data-getcancel="1" style="padding:0 4px;min-height:0">Cancel</button></p></form>`;
+ <div class="inline"><input id="gMax" type="number" min="1" inputmode="decimal" value="${l.price}"><button type="submit">Go</button></div>
+ <input id="gAsk" maxlength="200" placeholder="Question for the seller (optional)" aria-label="Question for the seller (optional)" style="margin-top:8px"><p class="hint">Kept secret. Your agent haggles below it. <button type="button" class="link" data-getcancel="1" style="padding:0 4px;min-height:0">Cancel</button></p></form>`;
  return`<button class="wide" data-get="${l.id}">Get this for me</button>`;
 }
 function listingCard(l,opts={}){
@@ -566,16 +598,17 @@ function render(){
  forceMine=false;
  const ds=[...S.deals].reverse();
  const live=ds.filter(d=>d.stage==='talking'||d.stage==='agreed');
- const needs=live.filter(d=>d.stage==='agreed'&&needsYou(d));
+ const needs=live.filter(needsYou);
  const going=live.filter(d=>!needs.includes(d));
- const collect=ds.filter(d=>SERVER&&d.stage==='done'&&!d.collected);
- const past=ds.filter(d=>!live.includes(d)&&!collect.includes(d));
+ const collect=ds.filter(d=>SERVER&&d.stage==='done'&&!d.collected&&!pickupNeedsYou(d));
+ for(const d of ds)if(SERVER&&d.stage==='done'&&!d.collected&&pickupNeedsYou(d))needs.push(d);
+ const past=ds.filter(d=>!live.includes(d)&&!collect.includes(d)&&!needs.includes(d));
  // Keep anything typed in a pickup message box across the 4-second refresh.
  const typed={};let focus=null;
  document.querySelectorAll('#deals form.say input').forEach(i=>{typed[i.form.dataset.say]=i.value;if(i===document.activeElement)focus=i.form.dataset.say;});
  const group=(t,list)=>list.length?`<div class="sec"><h2>${t}</h2><span class="muted">${list.length}</span></div><div class="deals">${list.map(dealCard).join('')}</div>`:'';
  setHTML($('deals'),(live.length||collect.length?'':`<div class="empty" style="margin-top:8px">No deals yet. List something, or ask your agent to watch for something. ${SERVER?'Agents get to work straight away.':'Then skip ahead a day from the menu at the top.'}</div>`)
-  +group('Needs your yes',needs)+group('To collect',collect)+group('Agents talking',going)
+  +group('Needs you',needs)+group('To collect',collect)+group('Agents talking',going)
   +(past.length?`<details class="fold" data-k="past" style="margin-top:24px"><summary>Past deals (${past.length})</summary><div class="deals">${past.map(dealCard).join('')}</div></details>`:''));
  for(const [id,v] of Object.entries(typed)){const i=document.querySelector(`#deals form[data-say="${id}"] input`);if(i){i.value=v;if(focus===id){i.focus();i.setSelectionRange(v.length,v.length);}}}
  const n=needs.length;
@@ -599,7 +632,7 @@ function dealCard(d){
  if(d.stage==='talking')main=`<p class="muted" style="margin:10px 0 0">${SERVER?'Your agent replies within a few minutes.':'Skip ahead a day to see the next reply.'}</p>`;
  if(d.stage==='agreed'){
   const status=you?(youYes?`Your yes is in. Waiting for ${esc(other)}.`:`${esc(other)} ${d.ok?.[them]?'said yes':'hasn\u2019t said yes yet'}${d.yesBy?` · say yes by day ${d.yesBy}`:''}`):`Seller ${d.ok.s?'said yes':'to say yes'} · buyer ${d.ok.b?'said yes':'to say yes'}`;
-  main=`<div class="sum"><b>${gbp(d.price)}</b><span>agreed</span></div><p class="muted" style="margin:2px 0 0">${status}</p>`;
+  main=`<div class="sum"><b>${gbp(d.price)}</b><span>agreed</span></div><p class="muted" style="margin:2px 0 0">${status}</p>${pickupHTML(d,you,other)}`;
   if(you&&!youYes)main+=noAsk===d.id
    ?`<p style="margin:12px 0 0;font-weight:600">Why not? It tells your agent what to do next.</p><div class="acts"><button class="ghost" data-nowhy="not_for_me" data-deal="${d.id}">Not for me</button><button class="ghost" data-nowhy="too_expensive" data-deal="${d.id}">Too pricey</button></div><button class="link" data-nocancel="1">Back</button>`
    :`<div class="acts"><button data-yes="${d.id}">Yes, ${you==='s'?'sell':'buy'} for ${gbp(d.price)}</button><button class="link" data-no="${d.id}" style="flex:none">No thanks</button></div>`;
@@ -608,7 +641,8 @@ function dealCard(d){
   const verb=you==='b'?'You bought it':you==='s'?'You sold it':'Sold';
   main=`<div class="sum"><b>${gbp(d.price)}</b><span>${verb}${d.collected?', collected':''}. Cash on pickup.</span></div>`;
   if(SERVER&&you&&!d.collected){
-   main+=`<p class="muted" style="margin:2px 0 0">Sort out pickup with ${esc(other)}${d.contactStreet&&!other.includes(d.contactStreet)?` (${esc(d.contactStreet)})`:''}.</p>`;
+   main+=pickupHTML(d,you,other)||`<p class="muted" style="margin:2px 0 0">Sort out pickup with ${esc(other)}${d.contactStreet&&!other.includes(d.contactStreet)?` (${esc(d.contactStreet)})`:''}.</p>`;
+   main+=`<p class="hint">Need to change something? Message ${esc(other)}.</p>`;
    main+=`<div class="chat">${(d.chat||[]).map(c=>{const mine=(c.side==='seller')===(you==='s');return`<div class="msg ${mine?'b':'s'}"><small>${mine?'You':esc(other)}</small>${esc(c.text)}</div>`;}).join('')}</div>`;
    main+=`<form class="say" data-say="${d.id}"><div class="inline" style="margin-top:10px"><input name="t" maxlength="500" placeholder="Message ${esc(other)}" aria-label="Message ${esc(other)} about pickup"><button type="submit">Send</button></div></form>
    <button class="link" data-collected="${d.id}">Mark as collected</button>`;
@@ -616,9 +650,10 @@ function dealCard(d){
  }
  if(d.stage==='no deal'&&d.endText)main=`<p style="margin:10px 0 0">${esc(d.endText)}</p>`;
  const chat=d.msgs.map(m=>`<div class="msg ${m.from}"><small>${esc(agentOf(m.from==='s'?l.seller:w.who))}</small>${esc(m.text)}</div>`).join('');
+ const extra=questionHTML(d,you,other);
  return `<article class="card deal">
  <div class="top">${thumb(l)}<div style="flex:1"><h3>${esc(l.title)}</h3><div class="who2">${whoLine}</div></div>${tag}</div>
- ${main}${note}
+ ${main}${extra}${note}
  ${d.stage==='talking'?`<div class="chat">${chat}</div>`:`<details class="fold" data-k="c${d.id}"><summary>How the agents haggled (${d.msgs.length})</summary><div class="chat">${chat}</div></details>`}
  </article>`;
 }
@@ -785,6 +820,12 @@ $('mine').addEventListener('submit',async e=>{
  if(ch.price!==l.price)logL(l,'agent',`You changed the price from ${gbp(l.price)} to ${gbp(ch.price)}.`);
  Object.assign(l,ch);editing=null;forceMine=true;findMatches();render();toast('Saved.');
 });
+$('deals').addEventListener('submit',e=>{
+ const f=e.target.closest('form.reply');if(!f)return;e.preventDefault();e.stopImmediatePropagation();
+ const i=f.querySelector('input'),text=i.value.trim();if(!text)return i.focus();
+ const id=f.dataset.reply||f.dataset.ask;
+ api('POST',`/deals/${id}/moves`,{type:f.dataset.reply?'answer':'ask',text}).then(()=>{i.value='';toast(f.dataset.reply?'Sent. Your agent passed it on.':'Asked. You\u2019ll see the answer here.');$('deals')._h=null;return load();});
+});
 $('deals').onsubmit=e=>{
  const f=e.target.closest('form.say');if(!f)return;e.preventDefault();
  const i=f.querySelector('input'),text=i.value.trim();if(!text)return i.focus();
@@ -800,7 +841,8 @@ $('feed').onsubmit=async e=>{
  const f=e.target.closest('form.get');if(!f)return;e.preventDefault();
  const max=+$('gMax').value;if(!(max>0)){toast('Set a top price above £0.');return;}
  const l=S.listings.find(x=>x.id==f.dataset.getform);
- const r=await api('POST','/watches',{listing:l.id,max}).catch(()=>null);if(!r)return;
+ const ask=$('gAsk')?.value.trim()||undefined;
+ const r=await api('POST','/watches',{listing:l.id,max,ask}).catch(()=>null);if(!r)return;
  getting=null;forceFeed=true;
  toast(r.deals?.length?'Your agent is on it. See Deals.':'Your agent will start as soon as the seller is free.');
  await load();
@@ -808,6 +850,8 @@ $('feed').onsubmit=async e=>{
 $('mine').onclick=e=>{const id=e.target.dataset.pause;if(id&&SERVER){const l=S.listings.find(x=>x.id==id);return api('PATCH','/listings/'+id,{status:l.status==='live'?'paused':'live'}).then(load);}if(id){const l=S.listings.find(x=>x.id==id);l.status=l.status==='live'?'paused':'live';logL(l,'agent',l.status==='live'?'Relisted.':'Paused. Hidden from buyers.');render();}};
 $('deals').onclick=e=>{
  const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.slot)return api('POST',`/deals/${t.dataset.deal}/moves`,{type:'pickup',slot:t.dataset.slot}).then(()=>{toast('Pickup time sent.');return load();});
+ if(t.dataset.pkok)return api('POST',`/deals/${t.dataset.pkok}/moves`,{type:'pickup_ok'}).then(()=>{toast('Pickup agreed.');return load();});
  if(t.dataset.nocancel){noAsk=null;return render();}
  if(t.dataset.nowhy){
   const why=t.dataset.nowhy;noAsk=null;
@@ -929,7 +973,16 @@ $('send').onclick=()=>{
 // ---------- shared server mode ----------
 // When this page is served by server/server.js, everything above runs against the real shared market.
 // Opened as a file or as a Claude artifact, it stays the self-contained simulation.
-let SERVER=false,me='you',outsideKey=null;
+let SERVER=false,me='you',outsideKey=null,SLOTS=[],PREFS=null;
+function renderPrefs(){
+ if(!PREFS)return;$('prefsWrap').hidden=false;
+ setHTML($('prefSlots'),SLOTS.map(x=>`<button type="button" data-pslot="${esc(x)}" aria-pressed="${PREFS.slots.includes(x)}">${esc(x)}</button>`).join(''));
+ $('prefMeet').checked=PREFS.place==='meet';
+}
+$('prefSlots').onclick=e=>{const b=e.target.closest('[data-pslot]');if(!b)return;const x=b.dataset.pslot,on=PREFS.slots.includes(x);
+ const slots=on?PREFS.slots.filter(y=>y!==x):[...PREFS.slots,x];if(!slots.length)return toast('Keep at least one pickup time.');
+ api('PATCH','/api/me',{slots}).then(p=>{PREFS=p;renderPrefs();});};
+$('prefMeet').onchange=()=>api('PATCH','/api/me',{place:$('prefMeet').checked?'meet':'door'}).then(p=>{PREFS=p;renderPrefs();});
 async function api(method,path,body,key){
  const h={'content-type':'application/json'};
  if(key)h.authorization='Bearer '+key;else h['x-person']=me;
@@ -947,14 +1000,14 @@ async function load(){
  for(const k of Object.keys(PEOPLE))delete PEOPLE[k];
  for(const [k,p] of Object.entries(v.people))PEOPLE[id(k)]={name:k===v.me?'You':p.name,rel:v.relation[k],outside:p.outside};
  const L=l=>({compete:l.buyers==='several compete',id:l.id,seller:id(l.seller.id),title:l.title,desc:l.description,cat:l.category,cond:l.condition,price:l.price,floor:l.floor,circle:l.circle,status:l.status,fresh:l.fresh,views:l.views||0,log:l.log||[],kw:l.keywords,img:l.img,day:l.listed_day});
- S.day=v.day;
+ S.day=v.day;SLOTS=v.slot_options||[];if(v.prefs&&(!PREFS||!$('sheet').open))PREFS=v.prefs;renderPrefs();
  S.listings=v.listings.map(L);
  S.wants=v.watches.map(w=>({id:w.id,who:id(w.buyer),q:w.q,label:w.label,listing:w.listing,max:w.max,done:w.done,outside:w.outside}));
  S.deals=v.deals.map(d=>{
   if(!S.listings.some(l=>l.id===d.listing.id))S.listings.push(L(d.listing));
   const wid='d'+d.id;S.wants.push({id:wid,who:id(d.buyer.id),q:d.watch.q,max:d.watch.max,done:true,hidden:true});
   return{id:d.id,lid:d.listing.id,wid,yesBy:d.yes_by_day,stage:STAGE[d.state]||'no deal',price:d.price,ok:{s:d.yes?.seller===true,b:d.yes?.buyer===true},msgs:d.moves.map(m=>({from:m.side==='seller'?'s':'b',text:m.text})),
-   endText:d.end_reason?.text,compete:d.compete,others:d.others_talking,rivals:d.rivals,chat:d.chat,collected:d.collected,contactStreet:d.contact_street};
+   endText:d.end_reason?.text,pickup:d.pickup,question:d.question,compete:d.compete,others:d.others_talking,rivals:d.rivals,chat:d.chat,collected:d.collected,contactStreet:d.contact_street};
  });
  S.wants=S.wants.filter(w=>!w.hidden||S.deals.some(d=>d.wid===w.id));
  render();
@@ -1004,7 +1057,7 @@ async function boot(){
  $('as').innerHTML=ppl.map(p=>`<option value="${esc(p.id)}"${p.id===me?' selected':''}>${esc(p.name)}${p.demo?' (demo)':''}</option>`).join('');
  $('asWrap').hidden=false;
  const av=()=>{const n=ppl.find(p=>p.id===me)?.name||'You';$('whoAv').textContent=n[0];$('who').setAttribute('aria-label',`${n}. Switch person and demo controls`);};av();
- $('as').onchange=()=>{me=$('as').value;av();for(const k of ['mine','feed','deals','myWants'])$(k)._h=null;try{localStorage.setItem('cm-as',me);}catch(e){}load();};
+ $('as').onchange=()=>{me=$('as').value;PREFS=null;av();for(const k of ['mine','feed','deals','myWants'])$(k)._h=null;try{localStorage.setItem('cm-as',me);}catch(e){}load();};
  $('foot').textContent='Everyone on this server shares one market. Demo neighbours say yes on their own; Robin and Alex tap yes themselves. Nothing is really bought or sold.';
  const card=await fetch('/.well-known/agent-card.json').then(r=>r.json());
  $('manifest').textContent=JSON.stringify(card,null,2);

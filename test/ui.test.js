@@ -132,6 +132,8 @@ test('buyer: get this for me, then say yes from Deals', { skip }, async () => {
   await shot(p, '05-deal-needs-yes');
   const chatHidden = await p.locator('#deals .deal details.fold').first().evaluate(d => !d.open);
   assert.ok(chatHidden, 'the agents\u2019 chat is folded away once a price is agreed');
+  // The agents already agreed pickup from both people's times: Alex and Grace both do weekday evenings.
+  assert.match(await p.textContent('#deals .deal .pk'), /Weekday evening.*Ash Lane, at the seller’s door/);
   await p.click('#deals [data-yes]');
   await p.waitForSelector('#deals form.say');
   await p.fill('#deals form.say input', 'Could I collect Saturday morning?');
@@ -155,6 +157,39 @@ test('watches: add one, change its price, stop it', { skip }, async () => {
   await p.locator('#myWants .watch', { hasText: 'sofa' }).locator('[data-wedit]').click();
   await p.click('#myWants [data-wstop]');
   await p.waitForFunction(() => !document.querySelector('#myWants').textContent.includes('sofa'));
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('questions: the seller is only asked when the listing doesn\u2019t say, and answers in one line', { skip }, async () => {
+  const H = { 'content-type': 'application/json' };
+  const post = (who, path, body) => fetch(base + path, { method: 'POST', headers: { ...H, 'x-person': who }, body: JSON.stringify(body) }).then(r => r.json());
+  const l = await post('you', '/listings', { title: 'Oak bookcase', desc: 'Oak bookcase, five shelves.', price: 50, floor: 40, cat: 'Furniture', circle: 4 });
+  const w = await post('alex', '/watches', { listing: l.id, max: 45, ask: 'Does it come with wall fixings?' });
+  const id = w.deals[0].id;
+  const p = await phone('you');
+  await tab(p, 'deals');
+  await p.waitForSelector(`#deals form[data-reply="${id}"]`);
+  assert.match(await p.textContent('#deals .sec h2'), /Needs you/);
+  await shot(p, '08-seller-question');
+  await p.fill(`#deals form[data-reply="${id}"] input`, 'Yes, two brackets.');
+  await p.click(`#deals form[data-reply="${id}"] button`);
+  await p.waitForSelector(`#deals form[data-reply="${id}"]`, { state: 'detached' });
+  const d = await fetch(base + '/deals/' + id, { headers: { 'x-person': 'alex' } }).then(r => r.json());
+  assert.equal(d.moves.find(m => m.type === 'answer').text, 'Yes, two brackets.');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('pickup settings: tick the times that suit you in the menu', { skip }, async () => {
+  const p = await phone('alex');
+  await p.click('#who');
+  await p.waitForSelector('#prefSlots [data-pslot]');
+  await p.click('#prefSlots [data-pslot="Sunday morning"]');
+  await p.waitForSelector('#prefSlots [data-pslot="Sunday morning"][aria-pressed=true]');
+  await shot(p, '09-pickup-settings');
+  const v = await fetch(base + '/api/view', { headers: { 'x-person': 'alex' } }).then(r => r.json());
+  assert.ok(v.prefs.slots.includes('Sunday morning'));
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });

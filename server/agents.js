@@ -73,4 +73,20 @@ function keepFresh(l, m) {
   }
 }
 
-module.exports = { buyer, seller, keepFresh, aboveFloor, belowMax };
+// The seller's agent answers a buyer's question from the listing alone. Null means "I don't know,
+// ask my person". It never makes things up and never talks about the lowest price.
+const QSTOP = new Set(['does', 'have', 'with', 'come', 'comes', 'there', 'what', 'this', 'that', 'still', 'your', 'they', 'them', 'would', 'could', 'should', 'about', 'into', 'from', 'any', 'item', 'it', 'is', 'are', 'the', 'and', 'how', 'much', 'many', 'will', 'were', 'been', 'which', 'when', 'where', 'please', 'thanks', 'hello', 'know']);
+function answer(l, q, { slots = [], place = '' } = {}) {
+  const t = String(q || '').toLowerCase();
+  if (/(lowest|least|minimum|bottom|floor|best price|cheapest)/.test(t)) return 'The price is in the listing, and I can talk numbers in the offers.';
+  if (/(available|still for sale|still got|sold yet)/.test(t)) return 'Yes, it\u2019s still available.';
+  if (/(collect|pick ?up|pickup|when can|where)/.test(t)) return `Pickup is usually ${slots.slice(0, 3).join(', ').toLowerCase()}, ${place.replace(/^./, c => c.toLowerCase())}. We'll fix a time once you've both said yes.`;
+  const ws = (t.match(/[a-z]+/g) || []).filter(w => w.length > 3 && !QSTOP.has(w));
+  if (!ws.length) return null;
+  const text = `${l.desc} Condition: ${l.cond}.`;
+  const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const hit = sentences.find(s => { const sw = s.toLowerCase().match(/[a-z]+/g) || []; return ws.some(w => sw.some(x => x.slice(0, 5) === w.slice(0, 5))); });
+  return hit ? `From the listing: "${hit.trim()}"` : null;
+}
+
+module.exports = { buyer, seller, keepFresh, aboveFloor, belowMax, answer };

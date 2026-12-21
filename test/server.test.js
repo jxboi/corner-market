@@ -1,0 +1,83 @@
+'use strict';
+// HTTP tests: the real server on a random port, with its own data file and no timer.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-test-'));
+process.env.MARKET_DATA = path.join(dir, 'market.json');
+process.env.MARKET_TIMER = 'off';
+process.env.MARKET_LOG = 'off';       // keep test output quiet; lines are still kept in memory
+process.env.MARKET_LOG_FILE = 'off';
+const { server, log, market } = require('../server/server');
+
+let base;
+test.before(() => new Promise(ok => server.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; ok(); })));
+test.after(() => new Promise(ok => server.close(ok)));
+
+const call = async (method, p, body, headers = {}) => {
+  const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
+  return { status: r.status, body: await r.json().catch(() => null) };
+};
+const allLogs = () => log.lines.join('\n');
+
+test('an oversized request gets a clear 413 reply instead of a dropped connection', async () => {
+  const big = JSON.stringify({ title: 'Bike', price: 40, img: 'data:image/jpeg;base64,' + 'A'.repeat(2_500_000) });
+  const r = await call('POST', '/listings', big, { 'x-person': 'you' });
+  assert.equal(r.status, 413);
+  assert.equal(r.body.error, 'too_big');
+  assert.match(r.body.message, /too large/);
+  assert.match(allLogs(), /WARN  POST \/listings status=413 .*who=you in=2\.\dMB err=too_big/);
+});
+
+test('a photo over the cap is refused with a reason, not silently dropped', async () => {
+  const img = 'data:image/jpeg;base64,' + 'A'.repeat(1_600_000); // under the 2 MB body limit, over the photo cap
+  const r = await call('POST', '/listings', { title: 'Bike', price: 40, img }, { 'x-person': 'you' });
+  assert.equal(r.status, 413);
+  assert.equal(r.body.error, 'photo_too_large');
+  const bad = await call('POST', '/listings', { title: 'Bike', price: 40, img: 'data:text/html;base64,AAAA' }, { 'x-person': 'you' });
+  assert.equal(bad.status, 422);
+  const ok = await call('POST', '/listings', { title: 'Bike', price: 40, img: 'data:image/jpeg;base64,' + 'A'.repeat(400_000) }, { 'x-person': 'you' });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.body.img, 'a normal photo is kept');
+});
+
+test('every request is logged with method, path, status, time and who', async () => {
+  await call('GET', '/listings?q=desk&max=40');
+  const reg = await call('POST', '/agents', { name: 'log-bot', owner: 'Someone' });
+  await call('GET', '/deals', undefined, { authorization: 'Bearer ' + reg.body.key });
+  await call('GET', '/deals', undefined, { authorization: 'Bearer cmk_wrong' });
+  const logs = allLogs();
+  assert.match(logs, /INFO  GET \/listings\?q&max status=200 ms=\d+\.\d/);
+  assert.match(logs, new RegExp(`INFO  GET /deals status=200 ms=[\\d.]+ who=${reg.body.agent_id}`));
+  assert.match(logs, /WARN  GET \/deals status=401 .*who=unknown-key err=bad_key/);
+  assert.match(logs, /agent registered agent=agent-\d+/);
+});
+
+test('logs never contain secret prices, keys, confirm tokens or request bodies', async () => {
+  const reg = await call('POST', '/agents', { name: 'secret-bot', owner: 'Someone' });
+  const key = reg.body.key;
+  const l = await call('POST', '/listings', { title: 'Zebra lamp', price: 8888, floor: 7777, circle: 4 }, { 'x-person': 'you' });
+  const w = await call('POST', '/watches', { q: 'zebra lamp', max: 9999 }, { authorization: 'Bearer ' + key });
+  const dealId = w.body.deals[0].id;
+  await call('POST', `/deals/${dealId}/moves`, { type: 'offer', price: 8888 }, { authorization: 'Bearer ' + key });
+  // Robin's built-in agent accepts at the asking price
+  market.replyAll();
+  const d = await call('GET', `/deals/${dealId}`, undefined, { authorization: 'Bearer ' + key });
+  assert.equal(d.body.state, 'agreed');
+  await fetch(base + d.body.confirm_path);
+  const logs = allLogs();
+  for (const secret of ['7777', '9999', '8888', key, d.body.confirm_path.split('/').pop(), 'Zebra lamp']) assert.ok(!logs.includes(secret), `log leaks ${secret}`);
+  assert.match(logs, /GET \/confirm\/\*\*\* status=200/);
+  assert.match(logs, new RegExp(`deal agreed deal=${dealId} listing=${l.body.id}`));
+});
+
+test('a refused move is logged as a warning with its reason code', async () => {
+  const reg = await call('POST', '/agents', { name: 'pushy-bot', owner: 'Someone' });
+  const w = await call('POST', '/watches', { q: 'pine desk', max: 25 }, { authorization: 'Bearer ' + reg.body.key });
+  const r = await call('POST', `/deals/${w.body.deals[0].id}/moves`, { type: 'offer', price: 26 }, { authorization: 'Bearer ' + reg.body.key });
+  assert.equal(r.status, 422);
+  assert.match(allLogs(), /WARN  POST \/deals\/\d+\/moves status=422 .*err=above_max/);
+});

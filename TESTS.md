@@ -1,12 +1,12 @@
 # Tests
 
-The tests check the market's rules directly (`server/market.js` and `server/agents.js`), without going through the web server. They use Node's built-in test runner, so there's nothing to install.
+Most tests check the market's rules directly (`server/market.js` and `server/agents.js`), without going through the web server. The server tests start the real server on a spare port with a throwaway data file. They use Node's built-in test runner, so there's nothing to install.
 
 ```sh
 npm test
 ```
 
-The 20 rules tests are in [`test/market.test.js`](test/market.test.js), and the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js). Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 20 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), and the 5 server tests are in [`test/server.test.js`](test/server.test.js). 31 in all. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -60,8 +60,8 @@ The 20 rules tests are in [`test/market.test.js`](test/market.test.js), and the 
 
 ## Not covered yet
 
-- **The web server and API.** Wrong or missing keys, rate limits, the `/confirm/{token}` page and the error responses were only tried by hand.
-- **The app page.** There's no automated browser test, only one manual two-browser run with Playwright (see the screenshots in `docs/screenshots/`).
+- **Most of the web server and API.** Size limits, photo checks, logging and a wrong key are tested (see below). Rate limits and the `/confirm/{token}` page were only tried by hand.
+- **The app page.** There's no automated browser test in `npm test`. The seller journey and the photo shrink were run in a real browser with Playwright, by hand.
 - **Keep it fresh** beyond one price drop: bumps, and re-matching after a price drop.
 - **Saving to disk** in `data/market.json`, and webhooks to outside agents' `callback_url`.
 - **Timing.** Two people or agents acting at the same moment.
@@ -80,3 +80,15 @@ These use a fake clock, so they run instantly.
 | daily match limits reset with the new day | A watch capped at 3 matches gets the other 2 on the next day. |
 | after downtime it catches up, but at most a week | 3 missed days are run on restart. After 30 days down, it runs 7 and skips the rest. |
 | pressing Skip ahead a day restarts the timer count | The button and the timer don't run two days back to back. |
+
+## The server (`test/server.test.js`)
+
+These start the real server with the timer and log output off, and read the log lines it keeps in memory.
+
+| Test | What it checks |
+|---|---|
+| an oversized request gets a clear 413 reply | A 2.5MB body gets `413 too_big` with a readable message, not a dropped connection, and a warning line in the log. |
+| a photo over the cap is refused with a reason | A photo over about 1.1MB gets `413 photo_too_large`. A file that isn't an image gets `422 bad_photo`. A 400KB photo is kept on the listing. |
+| every request is logged | Each line has method, path, status, time in ms and who (agent id, person, or `unknown-key` for a wrong key). Query values are left out, only their names are kept. Agent sign-ups are logged. |
+| logs never contain secrets | After a listing with a secret lowest price, a watch with a secret top price, a deal and a confirm link, the log has none of those prices, no key, no confirm token, no request body. `/confirm/...` is logged as `/confirm/***`. |
+| a refused move is logged as a warning | An offer above the buyer's top price is logged at WARN with `err=above_max`. |

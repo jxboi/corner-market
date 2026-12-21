@@ -19,14 +19,23 @@ class MarketError extends Error {
 }
 const fail = (status, code, msg) => { throw new MarketError(status, code, msg); };
 
+const PHOTO_MAX = 1_500_000; // characters of data URL, about 1.1 MB of image
+// A photo must be a data:image URL under the size cap. Refuse instead of quietly dropping it.
+const photo = img => {
+  if (img == null || img === '') return null;
+  if (typeof img !== 'string' || !/^data:image\/(jpeg|png|webp|gif);base64,/.test(img)) fail(422, 'bad_photo', 'The photo must be a JPEG, PNG, WebP or GIF.');
+  if (img.length > PHOTO_MAX) fail(413, 'photo_too_large', 'That photo is too large. Try a smaller one.');
+  return img;
+};
 const words = s => String(s ?? '').toLowerCase().match(/[a-z]+/g) || [];
 const gbp = n => '£' + Math.round(n);
 const token = () => crypto.randomBytes(18).toString('base64url');
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 
 class Market {
-  constructor(state) {
+  constructor(state, { trace = () => {} } = {}) {
     this.s = state;
+    this.trace = trace; // (event, fields) for server logs: ids and states only, never prices
     this.events = []; // outbound notifications for outside agents, drained by the server
   }
 
@@ -58,6 +67,7 @@ class Market {
     const id = 'agent-' + (++this.s.seq);
     const key = 'cmk_' + token();
     this.s.people[id] = { name: `${name} (for ${owner})`, outside: true, owner, callback_url: callback_url ? String(callback_url).slice(0, 300) : null, keyHash: hash(key), inbox: [] };
+    this.trace('agent registered', { agent: id });
     return { agent_id: id, key, note: 'Keep this key secret. Send it as "Authorization: Bearer <key>".' };
   }
 
@@ -84,11 +94,12 @@ class Market {
       cat: String(b.cat ?? b.category ?? 'Other').slice(0, 40),
       cond: String(b.cond ?? b.condition ?? 'Used').slice(0, 60),
       kw: Array.isArray(b.kw ?? b.keywords) ? (b.kw ?? b.keywords).slice(0, 8).map(x => String(x).toLowerCase().slice(0, 30)) : [],
-      img: typeof b.img === 'string' && b.img.startsWith('data:image/') && b.img.length < 1_500_000 ? b.img : null,
+      img: photo(b.img),
       price, floor, circle, compete: !!b.compete, status: 'live', fresh: !p.outside && b.fresh !== false,
       day: this.s.day, views: 0, log: []
     };
     this.s.listings.push(l);
+    this.trace('listing created', { listing: l.id, seller, circle, photo: !!l.img });
     this.log(l, `Listed to ${CIRCLES[circle].toLowerCase()}. I'll keep an eye on it.`);
     this.matchListing(l);
     return l;
@@ -143,6 +154,7 @@ class Market {
       expires: this.s.day + WATCH_DAYS, done: false, cap: { day: this.s.day, n: 0 }
     };
     this.s.watches.push(w);
+    this.trace('watch created', { watch: w.id, buyer });
     this.matchWatch(w);
     return w;
   }
@@ -213,6 +225,7 @@ class Market {
     w.cap.n++;
     const d = { id: ++this.s.seq, lid: l.id, wid: w.id, state: 'talking', turn: 'buyer', moves: [], day: this.s.day, lastDay: this.s.day, price: null, yes: null, tokens: null };
     this.s.deals.push(d);
+    this.trace('deal opened', { deal: d.id, listing: l.id, buyer: w.buyer });
     this.log(l, `${this.name(w.buyer)}'s agent is interested. Talking now.`);
     this.notify(d, 'match', 'New match. The buyer\u2019s agent moves first.');
     // A built-in buyer agent opens straight away; outside agents open when they like.
@@ -282,6 +295,7 @@ class Market {
   agree(d, price) {
     const l = this.listing(d.lid), w = this.watch(d.wid);
     d.state = 'agreed'; d.price = price; d.agreedDay = this.s.day;
+    this.trace('deal agreed', { deal: d.id, listing: l.id });
     // Demo residents say yes on their own; real people and outside agents' owners must tap yes.
     d.yes = { seller: !!this.person(l.seller).demo || null, buyer: !!this.person(w.buyer).demo || null };
     d.tokens = { seller: token(), buyer: token() };
@@ -311,6 +325,7 @@ class Market {
     if (!(d.yes.seller === true && d.yes.buyer === true)) return d;
     const l = this.listing(d.lid), w = this.watch(d.wid);
     d.state = 'confirmed'; l.status = 'sold'; w.done = true;
+    this.trace('deal confirmed', { deal: d.id, listing: l.id });
     this.log(l, `Sold to ${this.name(w.buyer)} for ${gbp(d.price)}. Cash on pickup.`);
     this.notify(d, 'confirmed', `Both people said yes at ${gbp(d.price)}. Arrange pickup, cash on collection.`);
     // First to two yeses wins: close any competing deals.
@@ -322,6 +337,7 @@ class Market {
     d.state = state;
     const l = this.listing(d.lid);
     d.endPrice = l.price;
+    this.trace('deal ended', { deal: d.id, listing: l.id, state, why });
     this.log(l, `No deal with ${this.name(this.watch(d.wid).buyer)}'s agent (${why.replace(/\.$/, '').toLowerCase()}).`);
     this.notify(d, state, why);
     this.matchListing(l); // the next buyer gets a go

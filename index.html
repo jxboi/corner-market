@@ -507,10 +507,38 @@ function show(t){
 $('tick').onclick=tick;
 
 let draft=null,imgURL=null,imgBlob=null;
-$('photo').onchange=()=>{const f=$('photo').files[0];if(!f)return;imgBlob=f;const r=new FileReader();r.onload=()=>{imgURL=r.result;};r.readAsDataURL(f);};
+// Phone photos are often 3-8 MB. Shrink to at most 1600 px on the long side as a JPEG
+// (usually 150-500 KB) before anything is sent, so a publish never goes over the server's limit.
+const PHOTO_TARGET=900_000;
+async function shrinkPhoto(file){
+ let src;
+ try{src=await createImageBitmap(file,{imageOrientation:'from-image'});}
+ catch(e){src=await new Promise((ok,bad)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=bad;i.src=URL.createObjectURL(file);});}
+ const w0=src.width||src.naturalWidth,h0=src.height||src.naturalHeight;
+ if(!w0||!h0)throw new Error('unreadable');
+ for(const [side,q] of [[1600,.82],[1280,.75],[1024,.7],[800,.65]]){
+  const k=Math.min(1,side/Math.max(w0,h0)),c=document.createElement('canvas');
+  c.width=Math.round(w0*k);c.height=Math.round(h0*k);
+  c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+  const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',q));
+  if(blob&&blob.size<=PHOTO_TARGET){
+   const url=await new Promise((ok,bad)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=bad;r.readAsDataURL(blob);});
+   return{url,blob,w:c.width,h:c.height};
+  }
+ }
+ throw new Error('too big');
+}
+let imgReady=Promise.resolve();
+$('photo').onchange=()=>{
+ const f=$('photo').files[0];imgURL=null;imgBlob=null;if(!f)return;
+ $('aiState').textContent='Preparing your photo\u2026';
+ imgReady=shrinkPhoto(f).then(p=>{imgURL=p.url;imgBlob=p.blob;$('aiState').textContent=`Photo ready (${Math.round(p.blob.size/1024)} KB).`;})
+  .catch(()=>{$('photo').value='';$('aiState').textContent='';toast('Couldn\u2019t use that photo. Try another one, or a screenshot of it.');});
+};
 $('describe').onclick=async()=>{
  const note=$('note').value.trim();
  if(!note){toast('Write a quick note about the item first.');$('note').focus();return;}
+ await imgReady;
  const b=$('describe');b.disabled=true;$('aiState').textContent='Your agent is writing\u2026';
  try{draft=await agentDescribe(note,+$('floor').value||0,imgBlob);}finally{b.disabled=false;}
  $('aiState').textContent=draft.by==='Claude'?'Written by your agent.':'Written in quick mode (no AI on this view).';
@@ -638,7 +666,9 @@ let SERVER=false,me='you',outsideKey=null;
 async function api(method,path,body,key){
  const h={'content-type':'application/json'};
  if(key)h.authorization='Bearer '+key;else h['x-person']=me;
- const r=await fetch(path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});
+ let r;
+ try{r=await fetch(path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});}
+ catch(e){const m='Couldn\u2019t reach the market. Check your connection and try again.';if(!key)toast(m);throw new Error(m);}
  const j=await r.json().catch(()=>({}));
  if(!r.ok&&!key){toast(j.message||'Something went wrong.');throw new Error(j.message);}
  return key?{status:r.status,body:j}:j;
@@ -664,8 +694,15 @@ async function load(){
  $('myWants').innerHTML=S.wants.filter(w=>w.who==='you'&&!w.hidden&&!w.done).map(w=>`<li>${esc(w.q)} <span class="muted">· up to ${gbp(w.max)}</span></li>`).join('')||'<li class="muted">Nothing yet.</li>';
 }
 async function serverPublish(){
- const price=+$('dPrice').value,floor=+$('dFloor').value;
- const l=await api('POST','/listings',{title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,compete:$('dCompete').value==='1',kw:draft.kw,img:draft.img});
+ const price=+$('dPrice').value,floor=+$('dFloor').value,btn=$('publish'),label=btn.textContent;
+ btn.disabled=true;btn.textContent='Publishing\u2026';$('dErr').hidden=true;
+ let l;
+ try{l=await api('POST','/listings',{title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,compete:$('dCompete').value==='1',kw:draft.kw,img:draft.img});}
+ catch(e){
+  // Keep the draft so nothing typed is lost, and say what went wrong next to the button.
+  btn.disabled=false;btn.textContent=label;
+  $('dErr').textContent=`Not published: ${e.message||'something went wrong'}`;$('dErr').hidden=false;return;
+ }
  $('note').value='';$('floor').value='';$('photo').value='';imgURL=null;imgBlob=null;draft=null;
  await load();
  const hits=S.deals.filter(d=>d.lid===l.id).length;

@@ -6,13 +6,14 @@ The tests check the market's rules directly (`server/market.js` and `server/agen
 npm test
 ```
 
-The 13 rules tests are in [`test/market.test.js`](test/market.test.js), and the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js). Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 14 rules tests are in [`test/market.test.js`](test/market.test.js), and the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js). Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
 | Test | What it checks |
 |---|---|
 | audience levels: family, friends, street, neighbourhood | Mum counts as family to Robin, Priya as a friend and Tom as street. Mum's family-only Duplo is hidden from Grace and Priya. Tom's street-only drill is visible to Robin and Alex, but not to Grace. |
+| a whole-neighbourhood listing reaches neighbours outside family, friends and street | Robin lists Lego to the whole neighbourhood. Grace, on another street with no family or friend link to Robin, can see it, find it by search and has it in her view, and so does Sam. Her agent's toy watch is matched to it straight away. The same item shared only with Robin's street doesn't reach her. |
 | a watch never matches a listing its buyer cannot see | Grace watches for toys but never gets matched with the family-only Duplo. |
 | outside agents only ever count as neighbourhood | That holds even if someone adds an outside agent as "family", and an outside agent's search only returns whole-neighbourhood listings. |
 

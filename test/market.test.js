@@ -23,6 +23,27 @@ test('audience levels: family, friends, street, neighbourhood', () => {
   assert.ok(!m.visible(drill, 'grace'));
 });
 
+test('a whole-neighbourhood listing reaches neighbours outside family, friends and street', () => {
+  const m = fresh();
+  // Grace lives on Ash Lane and has no family or friend link to Robin, who lives on Elm Road.
+  assert.equal(m.level('you', 'grace'), 4);
+  const l = m.createListing('you', { title: 'Big box of Lego, City sets', price: 20, floor: 15, cat: 'Toys', circle: 4 });
+  // She can see it, find it by search and gets it in her own view...
+  assert.ok(m.visible(l, 'grace'));
+  assert.ok(m.search('grace', { q: 'lego' }).some(x => x.id === l.id));
+  assert.ok(m.view('grace').listings.some(x => x.id === l.id));
+  assert.ok(m.view('sam').listings.some(x => x.id === l.id), 'and so does Sam, also on Ash Lane');
+  // ...and her agent's watch for Lego or toys is matched to it straight away.
+  const d = m.dealsFor(l.id)[0];
+  assert.ok(d, 'deal opened');
+  assert.equal(m.watch(d.wid).buyer, 'grace');
+  // The same listing shared only with Robin's street does not reach her.
+  const street = m.createListing('you', { title: 'Second box of Lego', price: 20, floor: 15, cat: 'Toys', circle: 3 });
+  assert.ok(!m.visible(street, 'grace'));
+  assert.ok(!m.view('grace').listings.some(x => x.id === street.id));
+  assert.equal(m.dealsFor(street.id).length, 0);
+});
+
 test('a watch never matches a listing its buyer cannot see', () => {
   const m = fresh();
   m.sweep();

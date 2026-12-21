@@ -1,0 +1,42 @@
+// Simple in-process timer: the server runs the market's daily step on real time.
+// It calls the same market.tick() as the "Skip ahead a day" button, so the rules don't change.
+// If the server is down, nothing runs; when it comes back it catches up on missed days (up to MAX_CATCH_UP).
+// A Postgres-backed job queue can replace this later by calling the same functions.
+'use strict';
+
+const MAX_CATCH_UP = 7;
+
+function createScheduler({ market, onChange, dayMs, checkMs, now = Date.now, log = () => {} }) {
+  let timer = null;
+
+  // One check: let built-in agents reply, then run any market days that are due.
+  function runDue() {
+    const m = market();
+    const t = now();
+    if (!m.s.clock) m.s.clock = { lastDayAt: t };
+    let days = 0, replies = 0;
+    replies += m.replyAll();
+    while (t - m.s.clock.lastDayAt >= dayMs && days < MAX_CATCH_UP) {
+      m.tick();
+      m.s.clock.lastDayAt += dayMs;
+      days++;
+    }
+    // After a long outage, skip what we couldn't catch up rather than looping forever.
+    if (t - m.s.clock.lastDayAt >= dayMs) m.s.clock.lastDayAt = t;
+    if (days || replies) { onChange(); log(`scheduler: ${days} day(s) run, ${replies} agent reply(ies), now day ${m.s.day}`); }
+    return { days, replies, day: m.s.day };
+  }
+
+  // The manual button counts as a day, so the timer restarts its count from now.
+  function manualDay() { const m = market(); m.s.clock = { lastDayAt: now() }; }
+
+  function nextDayAt() { const c = market().s.clock; return c ? c.lastDayAt + dayMs : null; }
+
+  return {
+    runDue, manualDay, nextDayAt, dayMs, checkMs,
+    start() { if (!timer) { runDue(); timer = setInterval(runDue, checkMs); timer.unref?.(); } return this; },
+    stop() { clearInterval(timer); timer = null; }
+  };
+}
+
+module.exports = { createScheduler, MAX_CATCH_UP };

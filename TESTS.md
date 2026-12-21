@@ -6,7 +6,7 @@ The tests check the market's rules directly (`server/market.js` and `server/agen
 npm test
 ```
 
-All 13 tests are in [`test/market.test.js`](test/market.test.js). Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 13 rules tests are in [`test/market.test.js`](test/market.test.js), and the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js). Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -50,8 +50,21 @@ All 13 tests are in [`test/market.test.js`](test/market.test.js). Each test star
 
 - **The web server and API.** Wrong or missing keys, rate limits, the `/confirm/{token}` page and the error responses were only tried by hand.
 - **The app page.** There's no automated browser test, only one manual two-browser run with Playwright (see the screenshots in `docs/screenshots/`).
-- **Keep it fresh.** The daily price drops, bumps, and re-matching after a price drop.
+- **Keep it fresh** beyond one price drop: bumps, and re-matching after a price drop.
 - **Saving to disk** in `data/market.json`, and webhooks to outside agents' `callback_url`.
 - **Timing.** Two people or agents acting at the same moment.
 
 The quickest additions would be API tests using `server.js`'s exported server, and a keep-it-fresh test.
+
+## The timer (`test/scheduler.test.js`)
+
+These use a fake clock, so they run instantly.
+
+| Test | What it checks |
+|---|---|
+| no day runs until a real day has passed | A day doesn't run a minute early, and does run once the full day has passed. |
+| the timer runs the same daily step | Over 4 timed days, a deal the outside agent never answers expires, and a listing nobody wants drops in price but never below its floor. |
+| built-in agents reply between days | An outside agent's offer gets the seller agent's counter on the next check, minutes later, not the next day. |
+| daily match limits reset with the new day | A watch capped at 3 matches gets the other 2 on the next day. |
+| after downtime it catches up, but at most a week | 3 missed days are run on restart. After 30 days down, it runs 7 and skips the rest. |
+| pressing Skip ahead a day restarts the timer count | The button and the timer don't run two days back to back. |

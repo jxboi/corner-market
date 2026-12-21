@@ -82,6 +82,21 @@ test('OpenRouter errors, timeouts and the hourly cap all fail cleanly', async ()
   await assert.rejects(capped.json('s', 'u'), { code: 'budget' });
 });
 
+test('reasoning is off by default, and a reply cut off by the token limit fails as truncated', async () => {
+  const sent = [], logs = [];
+  const reply = finish => async (url, opts) => { sent.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({ choices: [{ finish_reason: finish, message: { content: finish === 'length' ? '{"type":"counter","price":38,"text":"Thanks, I can' : '{"type":"accept","text":"Deal."}' } }], usage: { completion_tokens: 250 } }) }; };
+  const off = createLLM({ key: FAKE_KEY, reasoning: undefined, fetchImpl: reply('stop') });
+  assert.deepEqual(await off.json('s', 'u'), { type: 'accept', text: 'Deal.' });
+  assert.deepEqual(sent[0].reasoning, { enabled: false });
+  const low = createLLM({ key: FAKE_KEY, reasoning: 'low', fetchImpl: reply('stop') });
+  await low.json('s', 'u');
+  assert.deepEqual(sent[1].reasoning, { effort: 'low' });
+  const cut = createLLM({ key: FAKE_KEY, fetchImpl: reply('length'), log: (...a) => logs.push(JSON.stringify(a)) });
+  await assert.rejects(cut.json('s', 'u', { task: 'seller move' }), { code: 'truncated' });
+  assert.equal(cut.stats.failures, 1);
+  assert.match(logs.join(''), /"err":"truncated"/);
+});
+
 test('each agent\u2019s prompt holds its own limit and never the other side\u2019s', async () => {
   const { m, d } = deskDeal();
   const llm = fakeLLM(sensible);

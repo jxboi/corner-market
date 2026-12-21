@@ -41,7 +41,7 @@ async function describe(llm, { note, floor, img, categories, answers }) {
     + (n ? `Seller's note: """${n}"""` : 'The seller only sent a photo.')
     + (ans.length ? `\nThe seller answered:\n${ans.map(a => `- ${a.q} ${a.a}`).join('\n')}\nUse these answers. Ask no more questions.` : '');
   try {
-    const v = await llm.json(DESCRIBE_SYSTEM, img ? { text, images: [img] } : text, { maxTokens: 700, task: ans.length ? 'describe answers' : 'describe' });
+    const v = await llm.json(DESCRIBE_SYSTEM, img ? { text, images: [img] } : text, { maxTokens: 1200, task: ans.length ? 'describe answers' : 'describe' });
     const price = Math.round(+v.price);
     if (!v.title || !(price > 0) || price > 100_000) return null;
     let low = Math.round(+floor) || Math.round(+v.floor) || Math.round(price * 0.75);
@@ -67,7 +67,7 @@ async function parseWant(llm, { text, categories }) {
     const v = await llm.json('You are a personal buying agent on a UK neighbourhood second-hand market. Reply with JSON only.',
       `A shopper told you what to watch for: """${clip(text, 500)}"""
 Return {"words":[lowercase single-word keywords incl. synonyms, max 8],"category":one of ${cats.join(', ') || 'any short category'} or "","max":number in GBP (their budget, or a sensible second-hand price if none given)}`,
-      { maxTokens: 200, temperature: 0.2, task: 'want' });
+      { maxTokens: 400, temperature: 0.2, task: 'want' });
     const max = Math.round(+v.max);
     if (!Array.isArray(v.words) || !(max > 0)) return null;
     return { words: v.words.map(w => clip(w, 24).toLowerCase()).filter(w => /^[a-z]+$/.test(w)).slice(0, 8), category: clip(v.category, 30), max };
@@ -159,7 +159,7 @@ function prompt(side, { d, l, w, name, scripted, others: others_ }) {
 async function planMove(llm, ctx) {
   if (!llm?.on || !ctx.scripted) return null;
   let v;
-  try { v = await llm.json(SYSTEM(ctx.side), prompt(ctx.side, ctx), { maxTokens: 250, task: ctx.side + ' move' }); }
+  try { v = await llm.json(SYSTEM(ctx.side), prompt(ctx.side, ctx), { maxTokens: 500, task: ctx.side + ' move' }); }
   catch { return null; }
   const type = v.type === 'offer' || v.type === 'counter' ? (ctx.side === 'seller' ? 'counter' : 'offer') : String(v.type || '');
   const plan = { type, text: clip(v.text, 400), final: !!v.final };

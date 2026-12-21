@@ -46,6 +46,7 @@ npm start              # the first log line says "AI on: agents use ..."
 | `OPENROUTER_MODEL` | `anthropic/claude-haiku-5.5` | Any OpenRouter model id |
 | `AI_MAX_CALLS_PER_HOUR` | `600` | Safety cap; past it, agents use their scripted logic |
 | `AI_TIMEOUT_SECONDS` | `20` | Per call |
+| `AI_REASONING` | `off` | Model reasoning: `off`, `low`, `medium` or `high`. Off keeps replies short, cheap and complete |
 
 How the secret prices stay secret (`server/ai.js`):
 

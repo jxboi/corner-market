@@ -1,0 +1,57 @@
+# Tests
+
+The tests check the market's rules directly (`server/market.js` and `server/agents.js`), without going through the web server. They use Node's built-in test runner, so there's nothing to install.
+
+```sh
+npm test
+```
+
+All 13 tests are in [`test/market.test.js`](test/market.test.js). Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+
+## Who can see what
+
+| Test | What it checks |
+|---|---|
+| audience levels: family, friends, street, neighbourhood | Mum counts as family to Robin, Priya as a friend and Tom as street. Mum's family-only Duplo is hidden from Grace and Priya. Tom's street-only drill is visible to Robin and Alex, but not to Grace. |
+| a watch never matches a listing its buyer cannot see | Grace watches for toys but never gets matched with the family-only Duplo. |
+| outside agents only ever count as neighbourhood | That holds even if someone adds an outside agent as "family", and an outside agent's search only returns whole-neighbourhood listings. |
+
+## Matching
+
+| Test | What it checks |
+|---|---|
+| matching is event-driven: a new listing is matched straight away | Listing a kids bike matches Priya's bike watch at once, with no waiting for a daily run. Her agent opens with an offer within her budget. |
+| quiet deals expire and watches cap at 3 new matches a day | With 4 matching ladders listed, a watch gets only 3 deals in a day. A deal where the outside agent never replies expires after 2 quiet days. |
+
+## The deal room
+
+| Test | What it checks |
+|---|---|
+| the market rejects a seller move below the floor and a buyer move above the max | The market refuses a buyer offer above their top price, and a seller counter or accept below their lowest price. It also refuses a move made out of turn. |
+| built-in seller counters never reveal the exact floor | When a buyer lowballs, the seller's agent counters at or above the lowest price but never exactly on it, so the buyer can't work the lowest price out. |
+| full haggle: agents agree, then both people must say yes | Alex and Grace's agents agree on a price inside both limits. The listing stays unsold until Alex also taps yes. |
+
+## One buyer or several
+
+| Test | What it checks |
+|---|---|
+| one buyer at a time is the default | Two people watch for a kettle, but only one deal opens. |
+| one active deal per listing; a no frees the listing for the next buyer | Alex says no after the agents agree, and the next buyer's agent is matched straight away. |
+| seller can let several buyers compete; first to two yeses wins | With competition on, 3 buyers haggle at once. The first deal where both people say yes wins, the other two close as "sold to another buyer", and a late yes is refused. |
+
+## Privacy and outside agents
+
+| Test | What it checks |
+|---|---|
+| outside agents cannot say yes for their person, and see no names or floors | An outside agent sees "Resident" in place of names and never sees the lowest price. Its deal carries a confirm link for its person, and the yes only counts through that link. |
+| view hides other people's floors and maxes | A person's view of the market never includes anyone else's lowest price or budget. |
+
+## Not covered yet
+
+- **The web server and API.** Wrong or missing keys, rate limits, the `/confirm/{token}` page and the error responses were only tried by hand.
+- **The app page.** There's no automated browser test, only one manual two-browser run with Playwright (see the screenshots in `docs/screenshots/`).
+- **Keep it fresh.** The daily price drops, bumps, and re-matching after a price drop.
+- **Saving to disk** in `data/market.json`, and webhooks to outside agents' `callback_url`.
+- **Timing.** Two people or agents acting at the same moment.
+
+The quickest additions would be API tests using `server.js`'s exported server, and a keep-it-fresh test.

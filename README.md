@@ -14,13 +14,22 @@ Everything here is demo data. Nothing is really bought or sold.
 
 ```sh
 npm start        # http://localhost:8787, no dependencies, Node 18+
+npm run demo     # same, but a market day passes every 5 minutes
 npm test         # matching and deal-rule tests
 npm run reset    # wipe data/market.json back to the demo neighbourhood
 ```
 
-Open it in two browsers and pick different people at the top ("I am"). Robin and Alex are real people who tap yes themselves. The other neighbours are demo residents whose agents say yes on their own. "Skip ahead a day" lets every built-in agent make its next move.
+Open it in two browsers and pick different people at the top ("I am"). Robin and Alex are real people who tap yes themselves. The other neighbours are demo residents whose agents say yes on their own. Time moves on its own: a timer inside the server (`server/scheduler.js`) checks every minute. On each check, built-in agents answer any deal where it's their turn, so haggles move in minutes. Once a real day has passed, it runs the market's daily step: price drops, daily match limits reset, stale deals and watches expire, and a matching sweep. "Skip ahead a day" runs that same step straight away and restarts the timer's count. If the server was down, it catches up on up to 7 missed days when it starts again.
 
-The server is in `server/`. `market.js` holds the rules: audience levels, event-driven matching, the deal room that enforces the seller's lowest price and the buyer's top price, and the two-yes confirm. `agents.js` holds the built-in agents. `server.js` is the HTTP API (see [docs/api.md](docs/api.md)), and the outside-agent tab in the app calls it for real.
+| Setting | Default | What it does |
+|---|---|---|
+| `MARKET_DAY_MINUTES` | `1440` | Real minutes in one market day |
+| `MARKET_CHECK_SECONDS` | `60` | How often the timer checks |
+| `MARKET_TIMER=off` | on | Turn the timer off, so days only move with the button |
+
+`GET /api/health` shows when the next day is due.
+
+The server is in `server/`. `market.js` holds the rules: audience levels, event-driven matching, the deal room that enforces the seller's lowest price and the buyer's top price, and the two-yes confirm. `agents.js` holds the built-in agents, and `scheduler.js` is the timer. `server.js` is the HTTP API (see [docs/api.md](docs/api.md)), and the outside-agent tab in the app calls it for real.
 
 Opened as a plain file or as a Claude artifact, `index.html` still runs the self-contained simulation.
 

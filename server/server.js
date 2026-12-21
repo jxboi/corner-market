@@ -6,10 +6,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Market, MarketError, MAX_MOVES, QUIET_DAYS, DAILY_MATCHES } = require('./market');
 const seed = require('./seed');
+const { createScheduler } = require('./scheduler');
 
 const ROOT = path.join(__dirname, '..');
 const DATA = process.env.MARKET_DATA || path.join(ROOT, 'data', 'market.json');
 const PORT = +process.env.PORT || 8787;
+// One market day in real minutes (default a real day), and how often the timer checks.
+const DAY_MINUTES = +process.env.MARKET_DAY_MINUTES || 1440;
+const CHECK_SECONDS = +process.env.MARKET_CHECK_SECONDS || 60;
+const TIMER_ON = process.env.MARKET_TIMER !== 'off';
 
 function load() {
   try { return JSON.parse(fs.readFileSync(DATA, 'utf8')); } catch { return seed(); }
@@ -111,7 +116,7 @@ async function route(req, res) {
     if (m === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, fs.readFileSync(path.join(ROOT, 'index.html')), 'text/html');
     if (m === 'GET' && (p === '/.well-known/agent-card.json' || p === '/.well-known/agent.json')) return card(base);
     if (m === 'GET' && p === '/docs/api') return send(res, 200, fs.readFileSync(path.join(ROOT, 'docs', 'api.md')), 'text/markdown');
-    if (m === 'GET' && p === '/api/health') return { market: 'corner-market', version: '0.2.0', day: market.s.day };
+    if (m === 'GET' && p === '/api/health') return { market: 'corner-market', version: '0.2.0', day: market.s.day, timer: TIMER_ON ? { day_minutes: DAY_MINUTES, check_seconds: CHECK_SECONDS, next_day_at: new Date(scheduler.nextDayAt()).toISOString() } : 'off' };
 
     // ----- confirm links for people behind outside agents -----
     const cf = p.match(/^\/confirm\/([\w-]+)$/);
@@ -130,8 +135,8 @@ async function route(req, res) {
     // ----- resident app -----
     if (m === 'GET' && p === '/api/people') return Object.entries(market.s.people).filter(([, v]) => !v.outside).map(([id, v]) => ({ id, name: v.name, demo: !!v.demo }));
     if (m === 'GET' && p === '/api/view') return market.view(actor(req));
-    if (m === 'POST' && p === '/api/tick') { actor(req); mut = true; return { day: market.tick() }; }
-    if (m === 'POST' && p === '/api/reset') { actor(req); market = new Market(seed()); mut = true; return { ok: true }; }
+    if (m === 'POST' && p === '/api/tick') { actor(req); mut = true; const day = market.tick(); scheduler.manualDay(); return { day }; }
+    if (m === 'POST' && p === '/api/reset') { actor(req); market = new Market(seed()); scheduler.manualDay(); mut = true; return { ok: true }; }
 
     // ----- open API (built-in app and outside agents share it) -----
     if (m === 'POST' && p === '/agents') { mut = true; return market.registerAgent(await readBody(req)); }
@@ -182,5 +187,17 @@ const server = http.createServer((req, res) => {
   });
 });
 
-if (require.main === module) server.listen(PORT, () => console.log(`Corner market on http://localhost:${PORT}`));
-module.exports = { server, get market() { return market; } };
+const scheduler = createScheduler({
+  market: () => market,
+  onChange: () => { save(); flush(); },
+  dayMs: DAY_MINUTES * 60_000,
+  checkMs: CHECK_SECONDS * 1000,
+  log: msg => console.log(msg)
+});
+
+if (require.main === module) server.listen(PORT, () => {
+  console.log(`Corner market on http://localhost:${PORT}`);
+  if (TIMER_ON) { scheduler.start(); console.log(`Timer on: a market day every ${DAY_MINUTES} min, checking every ${CHECK_SECONDS} s.`); }
+  else console.log('Timer off: days only move with "Skip ahead a day".');
+});
+module.exports = { server, scheduler, get market() { return market; } };

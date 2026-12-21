@@ -320,6 +320,14 @@ class Market {
     catch (e) { if (e instanceof MarketError) { this.move(d.id, who, { type: 'decline' }); return true; } throw e; }
   }
 
+  // Built-in agents answer any deal where it's their turn. The scheduler calls this between days,
+  // so agents reply within minutes instead of waiting for the next day.
+  replyAll() {
+    let n = 0;
+    for (const d of [...this.s.deals]) if (this.agentStep(d)) n++;
+    return n;
+  }
+
   // One day of agent work.
   tick() {
     this.s.day++;

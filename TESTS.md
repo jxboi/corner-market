@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 33 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 15 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 15 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), and the 14 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). 103 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 33 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 15 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 15 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 15 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). 109 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -149,6 +149,7 @@ These drive the real app in Chromium at an iPhone-sized screen (390×844), again
 | pickup settings: tick the times that suit you in the menu | Ticking Sunday morning in the menu saves it to the server. |
 | bundle, swap and hold: one tap each from the deal's More options... | Alex adds Robin's garden table to the chair deal in one tap, and the deal becomes "Garden chair + Garden table". Alex offers a swap, and Robin sees it under Needs you, accepts in one tap, and gets "Yes, swap". |
 | the person menu switches who you are | The avatar opens the menu, picking Alex switches the avatar letter. |
+| Agents tab: a ready-to-paste Claude setup and HTTP snippet for this server... | The Claude (MCP) setup and the curl lines point at this server and use `delegate`. The request box is folded. Registering and sending the Watch example from the page opens a deal where the market's agent has already made the outside agent's first offer. |
 
 ## Photo-first selling with AI (`test/ui-ai.test.js` and `test/ai.test.js`)
 
@@ -183,6 +184,16 @@ Needs a live check on a Mac with a real key: how well the real model identifies 
 | say yes for me: a seller's auto yes works at or above their chosen price... | Robin's "yes at £35 or more" sells the bike to Priya with no tap. It's clamped to at least the lowest price. Robin's own Accept swap tap counts as Robin's yes. |
 
 `test/ai.test.js` adds: **answering a question** from the listing only. The lowest price is never in the prompt, "don't know" goes to the seller, and an answer naming any price other than the asking price is thrown away.
+
+## Outside agents plugging in (`test/outside.test.js`)
+
+| Test | What it checks |
+|---|---|
+| delegate (buyer): one watch call... | An outside agent's watch with `delegate: true` gets an agreed deal within both limits without making a move. The market's agent also takes the seller's pickup time. The outside agent gets a confirm link, and nobody says yes for its person. No message gives away the top price. |
+| delegate (seller): an outside agent's listing is haggled by the market's agent... | A shop's listing with `delegate: true` is haggled by the market's agent and agreed at or above its floor, which the shop's side never says. |
+| delegate can be switched on later... | Without `delegate`, nobody moves for an outside agent. `PATCH /watches/{id} {delegate: true}` hands its open talks to the market's agent. Residents can't set it (their own agent already haggles). |
+| MCP server: an MCP client registers, searches, watches... | `examples/mcp-server.js` answers `initialize` and `tools/list` (7 tools). Watching without a key is a clear tool error. Search, register, watch (delegate on by default), my deals and check events work against the real server, and the agreed event carries a full confirm URL. Unknown methods get `-32601`. |
+| the example outside agent finds an item and prints a confirm link | `node examples/outside-agent.js "copper kettle" 22` registers, watches with delegate, and prints the confirm link once the deal is agreed. |
 
 ## Real-life situations (`test/scenarios.test.js` and `server/scenarios.js`)
 

@@ -105,6 +105,7 @@ class Market {
       kw: Array.isArray(b.kw ?? b.keywords) ? (b.kw ?? b.keywords).slice(0, 8).map(x => String(x).toLowerCase().slice(0, 30)) : [],
       img: photo(b.img),
       price, floor, circle, compete: !!b.compete, autoYes: autoPrice(b.auto_yes, floor, price), status: 'live', fresh: !p.outside && b.fresh !== false,
+      delegate: !!p.outside && !!b.delegate,
       day: this.s.day, views: 0, log: []
     };
     this.s.listings.push(l);
@@ -135,6 +136,7 @@ class Market {
     }
     if ('compete' in b && !!b.compete !== l.compete) { l.compete = !!b.compete; this.log(l, l.compete ? `Several buyers can now compete (up to ${COMPETE_MAX} at once).` : 'One buyer at a time from now on.'); }
     if ('auto_yes' in b) l.autoYes = autoPrice(b.auto_yes, floor, price);
+    if ('delegate' in b && this.person(l.seller).outside) l.delegate = !!b.delegate;
     if ('title' in b) l.title = String(b.title).trim().slice(0, 100);
     if ('desc' in b || 'description' in b) l.desc = String(b.desc ?? b.description).slice(0, 1000);
     if ('cat' in b || 'category' in b) l.cat = String(b.cat ?? b.category).slice(0, 40);
@@ -170,6 +172,7 @@ class Market {
       cat: String(b.cat ?? b.category ?? '').slice(0, 40),
       ask: String(b.ask || '').trim().slice(0, 200) || null,
       autoYes: !!b.auto_yes && !this.person(buyer).outside,
+      delegate: !!b.delegate && !!this.person(buyer).outside,
       expires: this.s.day + WATCH_DAYS, done: false, cap: { day: this.s.day, n: 0 }
     };
     this.s.watches.push(w);
@@ -190,6 +193,7 @@ class Market {
       return w;
     }
     if (w.done) fail(409, 'watch_done', 'This watch has finished.');
+    if ('delegate' in b && this.person(w.buyer).outside) { w.delegate = !!b.delegate; for (const d of this.s.deals) if (d.wid === w.id) this.agentStep(d); }
     if ('max' in b) {
       const max = Math.round(+b.max);
       if (!(max > 0)) fail(422, 'bad_max', 'A watch needs a top price (max) above £0.');
@@ -290,7 +294,7 @@ class Market {
     this.log(l, `${this.name(w.buyer)}'s agent is interested. Talking now.`);
     this.notify(d, 'match', 'New match. The buyer\u2019s agent moves first.');
     // A built-in buyer agent asks its person's question (if any), then opens straight away; outside agents open when they like.
-    if (!this.person(w.buyer).outside) {
+    if (this.marketAgent(w.buyer, w)) {
       if (w.ask) this.move(d.id, w.buyer, { type: 'ask', text: w.ask });
       this.agentStep(d);
     }
@@ -475,7 +479,7 @@ class Market {
     this.trace('bundle opened', { deal: nd.id, listings: [nd.lid, ...nd.extra].join(',') });
     this.log(main, `${this.name(w.buyer)}'s agent asked about ${add.title} too, as a bundle.`);
     this.notify(nd, 'match', 'Bundle deal opened. The buyer\u2019s agent moves first.');
-    if (!this.person(w.buyer).outside) this.agentStep(nd);
+    if (this.marketAgent(w.buyer, w)) this.agentStep(nd);
     return nd;
   }
 
@@ -592,7 +596,12 @@ class Market {
       const side = sIn ? 'seller' : 'buyer', slot = this.slotsOf(sIn ? s : b)[0];
       d.pickup = { slot, place, state: 'proposed', by: side };
       this.record(d, side, 'pickup', null, `For pickup, how about ${slot.toLowerCase()}, ${place.replace(/^./, c => c.toLowerCase())}?`, false);
-      this.notify(d, 'pickup', `Pickup suggested: ${slot}, ${place}. Reply with a pickup_ok move, or a pickup move with another slot.`, side === 'seller' ? 'buyer' : 'seller');
+      const otherSide = side === 'seller' ? 'buyer' : 'seller';
+      if ((otherSide === 'seller' ? l : w).delegate) {
+        d.pickup.state = 'agreed'; delete d.pickup.by;
+        this.record(d, otherSide, 'pickup_ok', null, `${slot} suits us.`, false);
+        this.notify(d, 'pickup', `Pickup agreed for you: ${slot}, ${place}. Send a pickup move to change it.`, otherSide);
+      } else this.notify(d, 'pickup', `Pickup suggested: ${slot}, ${place}. Reply with a pickup_ok move, or a pickup move with another slot.`, otherSide);
     } else d.pickup = { state: 'open', place };
   }
 
@@ -615,7 +624,7 @@ class Market {
     pk.slot = slot; delete pk.options;
     this.record(d, side, 'pickup', null, text || `For pickup, how about ${slot.toLowerCase()}, ${pk.place.replace(/^./, c => c.toLowerCase())}?`, false);
     // The other side's own agent says yes on its person's behalf when the time is one they ticked.
-    if (!this.person(other).outside && this.slotsOf(other).includes(slot)) {
+    if ((!this.person(other).outside && this.slotsOf(other).includes(slot)) || (otherSide === 'seller' ? l : w).delegate) {
       pk.state = 'agreed'; delete pk.by;
       this.record(d, otherSide, 'pickup_ok', null, `${slot} suits us.`, false);
     } else {
@@ -675,13 +684,16 @@ class Market {
 
   // ---------- built-in agents ----------
   isBuiltIn(id) { return !this.person(id).outside; }
+  // Does the market's own agent haggle for this person here? Residents always; an outside agent
+  // when it set delegate on that watch or listing.
+  marketAgent(id, wOrL) { return this.isBuiltIn(id) || !!wOrL?.delegate; }
 
   // Whose built-in agent should move now, and the scripted move it would make. Null if none.
   agentTurn(d) {
     if (d.state !== 'talking') return null;
     const l = this.listing(d.lid), w = this.watch(d.wid);
     const side = d.turn, who = side === 'seller' ? l.seller : w.buyer;
-    if (!this.isBuiltIn(who)) return null;
+    if (!this.marketAgent(who, side === 'seller' ? l : w)) return null;
     if (d.swap?.state === 'asked') return null; // only the seller decides a swap
     const plan = side === 'seller' ? agents.seller(d, this.effL(d), this) : agents.buyer(d, this.effL(d), this.effW(d), this);
     return plan ? { side, who, plan } : null;
@@ -746,7 +758,7 @@ class Market {
   // ---------- what each viewer may see ----------
   publicListing(l, viewer) {
     const out = { id: l.id, title: l.title, description: l.desc, category: l.cat, condition: l.cond, keywords: l.kw, price: l.price, audience: CIRCLES[l.circle], circle: l.circle, buyers: l.compete ? 'several compete' : 'one at a time', status: l.status, listed_day: l.day, seller: this.publicPerson(l.seller, viewer) };
-    if (l.seller === viewer) Object.assign(out, { compete: l.compete, auto_yes: l.autoYes ?? null, floor: l.floor, fresh: l.fresh, views: l.views, log: l.log });
+    if (l.seller === viewer) Object.assign(out, { compete: l.compete, auto_yes: l.autoYes ?? null, delegate: !!l.delegate, floor: l.floor, fresh: l.fresh, views: l.views, log: l.log });
     if (l.img) out.img = l.img;
     return out;
   }
@@ -812,7 +824,7 @@ class Market {
       people: Object.fromEntries(Object.entries(this.s.people).map(([id]) => [id, this.publicPerson(id, viewer)])),
       relation: Object.fromEntries(Object.keys(this.s.people).map(id => [id, this.level(viewer, id)])),
       listings: this.s.listings.filter(l => l.seller === viewer || (l.status !== 'paused' && this.visible(l, viewer))).map(l => this.publicListing(l, viewer)),
-      watches: this.s.watches.filter(w => this.watchOpen(w) || w.buyer === viewer).map(w => w.buyer === viewer ? { id: w.id, buyer: w.buyer, q: w.q, label: w.label ?? cleanQ(w.q), max: w.max, listing: w.lid, done: w.done, stopped: !!w.stopped, expires: w.expires } : { id: w.id, buyer: w.buyer, q: w.label ?? cleanQ(w.q), listing: w.lid, outside: !!this.s.people[w.buyer]?.outside }),
+      watches: this.s.watches.filter(w => this.watchOpen(w) || w.buyer === viewer).map(w => w.buyer === viewer ? { id: w.id, buyer: w.buyer, q: w.q, label: w.label ?? cleanQ(w.q), max: w.max, listing: w.lid, delegate: !!w.delegate, done: w.done, stopped: !!w.stopped, expires: w.expires } : { id: w.id, buyer: w.buyer, q: w.label ?? cleanQ(w.q), listing: w.lid, outside: !!this.s.people[w.buyer]?.outside }),
       deals: this.s.deals.filter(d => { try { this.side(d, viewer); return true; } catch { return false; } }).map(d => this.publicDeal(d, viewer)),
       outside: !!me.outside,
       prefs: me.outside ? null : { slots: this.slotsOf(viewer), place: me.place || 'door', holdDays: me.holdDays ?? 3 }, slot_options: SLOTS

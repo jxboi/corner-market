@@ -200,3 +200,36 @@ test('swap: a no hands the turn back to the buyer\u2019s agent for a cash offer'
   assert.equal(d.turn, 'buyer');
   assert.equal(d.state, 'talking');
 });
+
+// ---------- asking people only when it's really needed ----------
+test('say yes for me: a buyer\u2019s "get this for me" with auto yes needs no second tap, within their top price only', () => {
+  const m = fresh();
+  const l = m.createListing('you', { ...desk, compete: true });
+  const w = m.createWatch('alex', { listing: l.id, max: 28, auto_yes: true });
+  talk(m);
+  const d = m.s.deals.find(x => x.wid === w.id);
+  assert.equal(d.state, 'agreed');
+  assert.ok(d.price <= 28);
+  assert.equal(d.yes.buyer, true, 'Alex already said yes by setting a top price');
+  assert.equal(d.yes.seller, null, 'Robin still decides');
+  assert.deepEqual(m.publicDeal(d, 'alex').auto_yes, { buyer: true });
+});
+
+test('say yes for me: a seller\u2019s auto yes works at or above their chosen price; a swap is decided by the seller\u2019s own tap', () => {
+  const m = fresh();
+  const l = m.createListing('you', { ...bike, auto_yes: 35 }); // Priya agrees £35 with Robin's agent
+  talk(m);
+  const d = m.s.deals.find(x => x.lid === l.id);
+  assert.equal(d.state, 'confirmed', 'Priya is a demo resident, and Robin\u2019s agent said yes at £35 for Robin');
+  assert.equal(m.listing(l.id).status, 'sold');
+  assert.equal(m.createListing('you', { ...desk, auto_yes: 5 }).autoYes, 22, 'never below the lowest price');
+  const sw = m.createListing('you', { ...desk, title: 'Swap desk', auto_yes: 22, compete: true });
+  const lampL = m.createListing('alex', lamp);
+  const w = m.createWatch('alex', { listing: sw.id, max: 20 });
+  const sd = m.s.deals.find(x => x.wid === w.id);
+  if (sd.turn !== 'buyer') m.move(sd.id, 'you', { type: 'counter', price: 29 });
+  m.move(sd.id, 'alex', { type: 'swap', listing: lampL.id, price: 0 });
+  m.move(sd.id, 'you', { type: 'swap_ok' });
+  assert.equal(sd.yes.seller, true, 'Robin\u2019s own Accept swap tap is Robin\u2019s yes, not the auto yes');
+  assert.equal(sd.autoYes?.seller, undefined);
+});

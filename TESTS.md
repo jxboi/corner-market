@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 33 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 15 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 11 pickup, question, bundle, hold and swap tests are in [`test/terms.test.js`](test/terms.test.js), and the 11 phone browser tests are in [`test/ui.test.js`](test/ui.test.js) and [`test/ui-ai.test.js`](test/ui-ai.test.js). 83 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 33 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 15 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), and the 12 phone browser tests are in [`test/ui.test.js`](test/ui.test.js) and [`test/ui-ai.test.js`](test/ui-ai.test.js). 86 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -142,7 +142,8 @@ These drive the real app in Chromium at an iPhone-sized screen (390×844), again
 | seller: note, one tap to write, one tap to list, then the listing opens | No Write button until there's a note. The note form steps aside for the draft, extra fields (lowest price, buyers, category) are folded away. Quick mode's one condition question moves the price (Well used: £40 to £32) and adds the condition to the description. Listing clears the note and opens the new listing at the top of My listings, showing Priya's agent already talking. |
 | a photo with no AI on asks for a few words instead of guessing | With AI off, a photo alone doesn't make up a listing. The app asks for a few words, and the photo stays attached to the draft. |
 | the 4-second refresh keeps an opened listing open | A listing the person opened stays open across the app's refresh. |
-| buyer: get this for me, then say yes from Deals | Alex taps Get this for me on the desk, sets a top price, the Deals badge appears, pickup already reads Weekday evening at Grace's door (the time both ticked), the agents' chat is folded once a price is agreed, one tap says yes, and a pickup message sends. |
+| buyer: one tap gets it, the agent says yes within that price, and pickup is already agreed | Alex taps "Get it for £30 or less" on the desk. With Grace a demo resident and Alex's agent saying yes for Alex within £30, it's sold with no second tap. Pickup reads Weekday evening at Grace's door (the time both ticked), the agents' chat is folded, and a pickup message sends. |
+| buyer: set your own price and keep the final yes for yourself | With "Say yes for me" unticked, the drill deal waits for Alex's Yes tap. |
 | watches: add one, change its price, stop it | Add a watch, change its top price inline, stop it from the same row. |
 | questions: the seller is only asked when the listing doesn't say, and answers in one line | Alex's "get this for me" carries a question the bookcase listing doesn't answer. Robin sees it under Needs you, types one line, and Alex's deal shows the answer. |
 | pickup settings: tick the times that suit you in the menu | Ticking Sunday morning in the menu saves it to the server. |
@@ -177,5 +178,8 @@ Needs a live check on a Mac with a real key: how well the real model identifies 
 | hold: the seller's agent agrees a short hold... | A 2-day hold is agreed by Robin's agent (within Robin's 3 days) with a 10% deposit. A 6-day hold waits for Robin, who says no. No deposit under £20. |
 | swap: the buyer offers their own item plus cash... | No agent decides a swap, and cash offers wait while it's open. Robin's yes agrees the deal at the top-up, and both the desk and Alex's lamp sell. |
 | swap: a no hands the turn back... | After `swap_no`, the talks continue with the buyer's turn. |
+
+| say yes for me: a buyer's "get this for me" with auto yes... | The agent's yes counts for Alex only within Alex's top price, and Robin still decides. |
+| say yes for me: a seller's auto yes works at or above their chosen price... | Robin's "yes at £35 or more" sells the bike to Priya with no tap. It's clamped to at least the lowest price. Robin's own Accept swap tap counts as Robin's yes. |
 
 `test/ai.test.js` adds: **answering a question** from the listing only. The lowest price is never in the prompt, "don't know" goes to the seller, and an answer naming any price other than the asking price is thrown away.

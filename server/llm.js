@@ -24,11 +24,15 @@ function createLLM({
   baseUrl = process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1',
   timeoutMs = +process.env.AI_TIMEOUT_SECONDS * 1000 || 20_000,
   maxCallsPerHour = +process.env.AI_MAX_CALLS_PER_HOUR || 600,
+  // Hidden reasoning tokens count against max_tokens. Left on, they cut replies off mid-JSON on these
+  // small tasks, so the agents fall back to scripted moves. Off by default; low, medium or high turn it on.
+  reasoning = process.env.AI_REASONING || 'off',
   fetchImpl = (...a) => fetch(...a),
   log = () => {},
   now = Date.now
 } = {}) {
   key = String(key || '').trim();
+  const reasoningOpt = ['low', 'medium', 'high'].includes(reasoning) ? { effort: reasoning } : { enabled: false };
   const stats = { calls: 0, failures: 0, tokens_in: 0, tokens_out: 0, cost_usd: 0 };
   let window = { t: now(), n: 0 };
 
@@ -45,7 +49,7 @@ function createLLM({
       const r = await fetchImpl(baseUrl.replace(/\/$/, '') + '/chat/completions', {
         method: 'POST',
         headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'Corner market' },
-        body: JSON.stringify({ model, max_tokens: maxTokens, temperature, usage: { include: true }, messages: [{ role: 'system', content: system }, { role: 'user', content }] }),
+        body: JSON.stringify({ model, max_tokens: maxTokens, temperature, usage: { include: true }, reasoning: reasoningOpt, messages: [{ role: 'system', content: system }, { role: 'user', content }] }),
         signal: AbortSignal.timeout(timeoutMs)
       });
       if (!r.ok) throw new LLMError('http_' + r.status, `OpenRouter answered ${r.status}.`);
@@ -53,6 +57,7 @@ function createLLM({
       const u = body.usage || {};
       stats.tokens_in += u.prompt_tokens || 0; stats.tokens_out += u.completion_tokens || 0;
       if (typeof u.cost === 'number') stats.cost_usd += u.cost;
+      if (body.choices?.[0]?.finish_reason === 'length') throw new LLMError('truncated', 'The model ran out of tokens before finishing its reply.');
       log('info', 'ai call', { task, model, ms: now() - t0, in: u.prompt_tokens, out: u.completion_tokens, cost: typeof u.cost === 'number' ? u.cost.toFixed(5) : undefined });
       return parseJSON(body.choices?.[0]?.message?.content);
     } catch (e) {

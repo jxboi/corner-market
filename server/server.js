@@ -8,8 +8,13 @@ const { Market, MarketError, MAX_MOVES, QUIET_DAYS, DAILY_MATCHES } = require('.
 const seed = require('./seed');
 const { createScheduler } = require('./scheduler');
 const { createLogger, safePath, size } = require('./log');
+const { loadEnv } = require('./env');
 
 const ROOT = path.join(__dirname, '..');
+// Settings and the OpenRouter key can live in a git-ignored .env next to package.json.
+if (process.env.MARKET_ENV_FILE !== 'off') loadEnv(process.env.MARKET_ENV_FILE || path.join(ROOT, '.env'));
+const { createLLM } = require('./llm');
+const ai = require('./ai');
 const DATA = process.env.MARKET_DATA || path.join(ROOT, 'data', 'market.json');
 const PORT = +process.env.PORT || 8787;
 // One market day in real minutes (default a real day), and how often the timer checks.
@@ -26,7 +31,9 @@ function load() {
 }
 // Deal and listing events, with ids and states only (no prices).
 const trace = (event, fields) => log.info(event, fields);
-let market = new Market(load(), { trace });
+// Real AI for the built-in agents when OPENROUTER_API_KEY is set; scripted agents otherwise.
+const llm = createLLM({ log: (level, msg, fields) => log[level](msg, fields) });
+let market = new Market(load(), { trace, deferAgents: llm.on });
 let saveT;
 function save() {
   clearTimeout(saveT);
@@ -38,6 +45,10 @@ function save() {
     } catch (e) { log.error('save failed', { data: DATA, err: e.message }); }
   }, 50);
 }
+
+// With AI on, built-in agents move off the request path: the app sees their reply on its next refresh.
+const runner = ai.createAgentRunner({ market: () => market, llm, onChange: () => { save(); flush(); }, log: (level, msg, fields) => log[level](msg, fields) });
+const kickAgents = () => { if (llm.on) runner.kick().catch(e => log.error('agent runner failed', { err: e.message })); };
 
 // Best-effort webhooks to outside agents that gave a callback_url.
 function flush() {
@@ -140,7 +151,7 @@ async function route(req, res) {
     if (m === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, fs.readFileSync(path.join(ROOT, 'index.html')), 'text/html');
     if (m === 'GET' && (p === '/.well-known/agent-card.json' || p === '/.well-known/agent.json')) return card(base);
     if (m === 'GET' && p === '/docs/api') return send(res, 200, fs.readFileSync(path.join(ROOT, 'docs', 'api.md')), 'text/markdown');
-    if (m === 'GET' && p === '/api/health') return { market: 'corner-market', version: '0.2.0', day: market.s.day, timer: TIMER_ON ? { day_minutes: DAY_MINUTES, check_seconds: CHECK_SECONDS, next_day_at: new Date(scheduler.nextDayAt()).toISOString() } : 'off' };
+    if (m === 'GET' && p === '/api/health') return { market: 'corner-market', version: '0.2.0', day: market.s.day, ai: llm.on ? { model: llm.model, calls: llm.stats.calls, failures: llm.stats.failures, cost_usd: +llm.stats.cost_usd.toFixed(4) } : 'off', timer: TIMER_ON ? { day_minutes: DAY_MINUTES, check_seconds: CHECK_SECONDS, next_day_at: new Date(scheduler.nextDayAt()).toISOString() } : 'off' };
 
     // ----- confirm links for people behind outside agents -----
     const cf = p.match(/^\/confirm\/([\w-]+)$/);
@@ -160,7 +171,21 @@ async function route(req, res) {
     if (m === 'GET' && p === '/api/people') return Object.entries(market.s.people).filter(([, v]) => !v.outside).map(([id, v]) => ({ id, name: v.name, demo: !!v.demo }));
     if (m === 'GET' && p === '/api/view') return market.view(actor(req));
     if (m === 'POST' && p === '/api/tick') { actor(req); mut = true; const day = market.tick(); scheduler.manualDay(); return { day }; }
-    if (m === 'POST' && p === '/api/reset') { actor(req); market = new Market(seed(), { trace }); log.warn('market reset to the demo neighbourhood', { who: req.who });scheduler.manualDay(); mut = true; return { ok: true }; }
+    if (m === 'POST' && p === '/api/reset') { actor(req); market = new Market(seed(), { trace, deferAgents: llm.on }); log.warn('market reset to the demo neighbourhood', { who: req.who });scheduler.manualDay(); mut = true; return { ok: true }; }
+
+    // ----- the resident's own agent writing for them (AI only; the app falls back to rules on 503) -----
+    if (m === 'POST' && (p === '/api/agent/describe' || p === '/api/agent/want')) {
+      const who = actor(req);
+      if (market.s.people[who].outside) throw new MarketError(403, 'person_only', 'This is the resident app\u2019s own agent.');
+      if (!llm.on) throw new MarketError(503, 'ai_off', 'AI is off on this server. Using quick mode.');
+      if (limited('ai:' + who)) throw new MarketError(429, 'slow_down', 'Too many requests. Try again in a minute.');
+      const b = await readBody(req);
+      const out = p.endsWith('describe')
+        ? await ai.describe(llm, { note: b.note, floor: b.floor, img: typeof b.img === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(b.img) ? b.img : null, categories: b.categories })
+        : await ai.parseWant(llm, { text: b.text, categories: b.categories });
+      if (!out) throw new MarketError(503, 'ai_failed', 'Your agent couldn\u2019t reach the AI just now. Using quick mode.');
+      return out;
+    }
 
     // ----- open API (built-in app and outside agents share it) -----
     if (m === 'POST' && p === '/agents') { mut = true; return market.registerAgent(await readBody(req)); }
@@ -207,7 +232,7 @@ async function route(req, res) {
 
     throw new MarketError(404, 'not_found', `No route for ${m} ${p}.`);
   })();
-  if (mut) { save(); flush(); }
+  if (mut) { save(); flush(); kickAgents(); }
   if (out !== undefined && !res.headersSent) send(res, 200, out);
 }
 
@@ -232,16 +257,18 @@ server.on('clientError', (e, socket) => { log.warn('bad request from client', { 
 
 const scheduler = createScheduler({
   market: () => market,
-  onChange: () => { save(); flush(); },
+  onChange: () => { save(); flush(); kickAgents(); },
   dayMs: DAY_MINUTES * 60_000,
   checkMs: CHECK_SECONDS * 1000,
-  log: msg => log.info(msg)
+  log: msg => log.info(msg),
+  replyAll: m => { if (!llm.on) return m.replyAll(); kickAgents(); return 0; }
 });
 
 if (require.main === module) server.listen(PORT, () => {
   log.info(`Corner market on http://localhost:${PORT}`, { data: DATA, log: log.file || 'terminal only', day: market.s.day });
+  log.info(llm.on ? `AI on: agents use ${llm.model} through OpenRouter` : 'AI off (no OPENROUTER_API_KEY): agents use their scripted logic');
   if (TIMER_ON) { scheduler.start(); log.info(`timer on: a market day every ${DAY_MINUTES} min, checking every ${CHECK_SECONDS} s`); }
   else log.info('timer off: days only move with "Skip ahead a day"');
 });
-module.exports = { server, scheduler, log, get market() { return market; } };
+module.exports = { server, scheduler, log, llm, runner, get market() { return market; } };
 if (require.main === module) process.on('uncaughtException', e => { log.error('uncaught exception, stopping', { err: e.message, stack: (e.stack || '').split('\n').slice(1, 4).map(x => x.trim()).join(' | ') }); process.exit(1); });

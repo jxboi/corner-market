@@ -36,8 +36,9 @@ const token = () => crypto.randomBytes(18).toString('base64url');
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 
 class Market {
-  constructor(state, { trace = () => {} } = {}) {
+  constructor(state, { trace = () => {}, deferAgents = false } = {}) {
     this.s = state;
+    this.deferAgents = deferAgents; // true when AI agents move from an async runner instead of inline
     this.trace = trace; // (event, fields) for server logs: ids and states only, never prices
     this.events = []; // outbound notifications for outside agents, drained by the server
   }
@@ -444,16 +445,28 @@ class Market {
   // ---------- built-in agents ----------
   isBuiltIn(id) { return !this.person(id).outside; }
 
-  // Let a built-in agent make its move if it is its turn. Returns true if it moved.
-  agentStep(d) {
-    if (d.state !== 'talking') return false;
+  // Whose built-in agent should move now, and the scripted move it would make. Null if none.
+  agentTurn(d) {
+    if (d.state !== 'talking') return null;
     const l = this.listing(d.lid), w = this.watch(d.wid);
-    const who = d.turn === 'seller' ? l.seller : w.buyer;
-    if (!this.isBuiltIn(who)) return false;
-    const plan = d.turn === 'seller' ? agents.seller(d, l, this) : agents.buyer(d, l, w, this);
-    if (!plan) return false;
+    const side = d.turn, who = side === 'seller' ? l.seller : w.buyer;
+    if (!this.isBuiltIn(who)) return null;
+    const plan = side === 'seller' ? agents.seller(d, l, this) : agents.buyer(d, l, w, this);
+    return plan ? { side, who, plan } : null;
+  }
+
+  // Send a built-in agent's move; if the market refuses it, the agent bows out.
+  applyAgentPlan(d, who, plan) {
     try { this.move(d.id, who, plan); return true; }
     catch (e) { if (e instanceof MarketError) { this.move(d.id, who, { type: 'decline' }); return true; } throw e; }
+  }
+
+  // Let a built-in agent make its move if it is its turn. Returns true if it moved.
+  // With AI on, the server sets deferAgents and an async runner (server/ai.js) makes these moves instead.
+  agentStep(d) {
+    if (this.deferAgents) return false;
+    const t = this.agentTurn(d);
+    return t ? this.applyAgentPlan(d, t.who, t.plan) : false;
   }
 
   // Built-in agents answer any deal where it's their turn. The scheduler calls this between days,

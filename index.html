@@ -71,6 +71,14 @@ section>*+*{margin-top:16px}
 .err{color:var(--acc);font-weight:600;font-size:14px;margin:8px 0 0}
 .empty{padding:24px 16px;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:var(--r);font-size:15px}
 /* compose */
+.drop{display:grid;justify-items:center;gap:4px;margin:14px 0 0;padding:22px 16px;border:2px dashed var(--line);border-radius:var(--r);background:var(--bg);cursor:pointer;text-align:center;font-size:16px}
+.drop svg{width:40px;height:40px;color:var(--plum)}
+.drop:hover,.drop:focus-within{border-color:var(--acc)}
+.or{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px;margin:14px 0 4px}
+.or::before,.or::after{content:'';flex:1;border-top:1px solid var(--line)}
+.chips button[aria-pressed=true]{background:var(--plum);color:var(--bg);border-color:var(--plum)}
+.q{font-weight:600;margin:14px 0 0;font-size:15px}
+.range{font-size:14px;color:var(--mute)}
 .compose textarea{border:0;background:transparent;padding:6px 0;font-size:17px;border-bottom:2px solid var(--line);border-radius:0}
 .compose textarea:focus-visible{outline:0;border-bottom-color:var(--acc)}
 .tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
@@ -113,8 +121,8 @@ details.more[open]>summary::after,details.fold[open]>summary::after{transform:ro
 .deal .top{display:flex;gap:12px;align-items:center}
 .deal .top .thumb{width:48px;height:48px;font-size:20px;border-radius:10px}
 .deal .who2{font-size:14px;color:var(--mute)}
-.deal .sum{display:flex;align-items:baseline;gap:8px;margin-top:12px;font-size:15px}
-.deal .sum b{font:800 26px Outfit,sans-serif;color:var(--plum)}
+.sum{display:flex;align-items:baseline;gap:8px;margin-top:12px;font-size:15px}
+.sum b{font:800 26px Outfit,sans-serif;color:var(--plum)}
 .chat{display:grid;gap:6px;margin-top:8px}
 .msg{padding:7px 12px;border-radius:14px;max-width:85%;font-size:14px}
 .msg.s{background:var(--band);color:var(--bandink);justify-self:end}
@@ -163,24 +171,15 @@ dialog h2{font-size:20px;margin-bottom:4px}
  <!-- SELL -->
  <section id="tab-sell">
   <div class="card compose">
-   <h2><label for="note" style="all:inherit">What are you selling?</label></h2>
-   <textarea id="note" rows="3" placeholder="Write it like a text to a friend: kids bike, blue, bit of rust on the chain"></textarea>
+   <h2>What are you selling?</h2>
+   <label class="drop" id="photoPick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    <b id="photoLabel">Snap or choose a photo</b><span class="hint" style="margin:0">Your agent works out what it is and what it's worth</span>
+    <input id="photo" class="vh" type="file" accept="image/*"></label>
+   <div class="or"><span>or describe it</span></div>
+   <label for="note" class="vh">Describe what you're selling</label>
+   <textarea id="note" rows="2" placeholder="kids bike, blue, bit of rust on the chain"></textarea>
    <div class="chips" id="examples" aria-label="Examples"></div>
-   <div class="tools">
-    <label class="pick" id="photoPick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span id="photoLabel">Add photo</span><input id="photo" class="vh" type="file" accept="image/*"></label>
-    <label class="pick"><span class="vh">Who can see it</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 7M21 20a6 6 0 0 0-4-5.6"/></svg><select id="circle">
-      <option value="1">Family only</option>
-      <option value="2">Friends and family</option>
-      <option value="3">My street</option>
-      <option value="4" selected>Whole neighbourhood</option>
-     </select></label>
-   </div>
-   <details class="more"><summary>Lowest price (optional)</summary>
-    <label for="floor" class="vh">Lowest price you'd take, £</label>
-    <input id="floor" type="number" min="0" inputmode="decimal" placeholder="£, kept secret from buyers">
-    <p class="hint">Your agent never goes below this. Leave blank and it suggests one.</p>
-   </details>
-   <button id="describe" class="wide" style="margin-top:14px">Write my listing</button>
+   <button id="describe" class="wide" style="margin-top:14px" hidden>Write my listing</button>
    <p class="muted" id="aiState" style="margin:8px 0 0" aria-live="polite"></p>
   </div>
   <div id="draft"></div>
@@ -338,35 +337,47 @@ async function serverAI(path,body){
  try{const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json','x-person':me},body:JSON.stringify(body)});return r.ok?await r.json():null;}catch(e){return null;}
 }
 
-async function agentDescribe(note,floor,imgBlob){
+// The quick-mode question when no AI is on: condition changes the price the most.
+const COND_Q={q:'What condition is it in?',options:['Like new','Good, light wear','Well used','Has a fault']};
+const COND_K={'Like new':[1.2,'Like new'],'Good, light wear':[1,'Good, light wear'],'Well used':[.8,'Well used'],'Has a fault':[.6,'Has a fault']};
+const CATS=()=>[...new Set(CATALOG.map(c=>c.cat))];
+// Photo first: a photo, a note, or both. Returns a draft with a price range and up to 3 one-tap questions,
+// or null if there's nothing to go on (a photo alone with no AI on this view).
+async function agentDescribe(note,floor,imgBlob,answers=[]){
  const g=guess(note);
- const sv=await serverAI('/api/agent/describe',{note,floor:floor||undefined,img:imgBlob?imgURL:undefined,categories:[...new Set(CATALOG.map(c=>c.cat))]});
- if(sv&&sv.title)return{title:sv.title,desc:sv.description,cat:sv.category||g.cat,cond:sv.condition||g.cond,price:sv.price,floor:sv.floor,reason:sv.priceReason||'',kw:sv.keywords||[],by:'AI'};
+ const sv=await serverAI('/api/agent/describe',{note,floor:floor||undefined,img:imgBlob?imgURL:undefined,categories:CATS(),answers:answers.length?answers:undefined});
+ if(sv&&sv.title)return{title:sv.title,desc:sv.description,cat:sv.category||g.cat,cond:sv.condition||g.cond,price:sv.price,low:sv.priceLow,high:sv.priceHigh,floor:sv.floor,reason:sv.priceReason||'',kw:sv.keywords||[],qs:sv.questions||[],by:'AI'};
  if(sample){
   try{
    const opts={modelTier:'default'};
    if(imgBlob){try{const lim=await sample.limits();if(lim.images)opts.images=[imgBlob];}catch(e){}}
+   if(note||opts.images){
    const v=await sample.json(
-`You are a friendly personal selling agent for a neighbourhood second-hand marketplace in the UK. Turn the seller's rough note${opts.images?' and photo':''} into a listing.
-Be honest: mention any faults they mention, invent no facts. Keep the description to 2-3 short sentences, warm and plain.
-Suggest a fair second-hand price in GBP for selling locally to neighbours, and a lowest acceptable price around 70-80% of it.
-Pick a category from: ${[...new Set(CATALOG.map(c=>c.cat))].join(', ')}, Other.
-Also write 3-6 lowercase search keywords.
-Seller's note: """${note}"""
-Reply with JSON only: {"title":string,"description":string,"category":string,"condition":string,"price":number,"floor":number,"priceReason":string,"keywords":[string]}`,opts);
-   if(v&&v.title)return{title:v.title,desc:v.description,cat:v.category||g.cat,cond:v.condition||g.cond,price:+v.price||g.price,floor:floor||+v.floor||Math.round((+v.price||g.price)*.75),reason:v.priceReason||'',kw:v.keywords||[],by:'Claude'};
+`You are a friendly personal selling agent for a neighbourhood second-hand marketplace in the UK. Work out what the item is from the seller's ${opts.images?'photo and ':''}note and write the listing.
+Be honest: mention any faults they mention or that are visible, invent no facts. Keep the description to 2-3 short sentences, warm and plain.
+Suggest a fair second-hand price in GBP for selling locally, a realistic range, and a lowest acceptable price around 70-80% of it.
+Pick a category from: ${CATS().join(', ')}, Other. Write 3-6 lowercase search keywords.
+${answers.length?'The seller answered: '+answers.map(a=>a.q+' '+a.a).join('; ')+'. Ask no more questions.':'If the answers would really change the listing or price, ask at most 3 quick questions with 2-4 short tap-able answers each.'}
+Seller's note: """${note||'(photo only)'}"""
+Reply with JSON only: {"title":string,"description":string,"category":string,"condition":string,"price":number,"priceLow":number,"priceHigh":number,"floor":number,"priceReason":string,"keywords":[string],"questions":[{"q":string,"options":[string]}]}`,opts);
+   if(v&&v.title){const price=+v.price||g.price;return{title:v.title,desc:v.description,cat:v.category||g.cat,cond:v.condition||g.cond,price,low:+v.priceLow||Math.round(price*.85),high:+v.priceHigh||Math.round(price*1.15),floor:floor||+v.floor||Math.round(price*.75),reason:v.priceReason||'',kw:v.keywords||[],
+    qs:answers.length?[]:(Array.isArray(v.questions)?v.questions:[]).filter(q=>q&&q.q&&Array.isArray(q.options)&&q.options.length>1).slice(0,3).map(q=>({q:String(q.q).slice(0,90),options:q.options.slice(0,4).map(o=>String(o).slice(0,32))})),by:'Claude'};}
+   }
   }catch(e){if(e&&e.code==='rate_limited')toast('Your agent is busy, using its quick mode.');}
  }
+ if(!note)return null;
  // fallback: simple rules
  const parts=note.split(/[,.\n]/).map(x=>x.trim()).filter(Boolean);
  // A very short first clause ("camping tent") makes a thin title, so add the next one.
  const head=parts.length>1&&parts[0].split(/\s+/).length<3?parts.slice(0,2):parts.slice(0,1);
  const t=head.join(', ');const title=t.charAt(0).toUpperCase()+t.slice(1);
  const rest=parts.slice(head.length).join(', ');
- const desc=`${title}${rest?', '+rest:''}. Ready to collect locally, message me with any questions.`;
  const STOP=new Set(['the','and','with','from','that','this','some','very','bit','for','has','have','inch','inches','person','used','twice','once','good','condition','outgrew','grew','only','been','still','works','just','about','size','my'].filter(w=>!g.k?.includes(w)));
  const kw=[...new Set(words(note).filter(w=>w.length>2&&!STOP.has(w)))].slice(0,5);
- return{title,desc,cat:g.cat,cond:g.cond,price:g.price,floor:floor||Math.round(g.price*.75),reason:`Similar ${g.cat.toLowerCase()} go for about ${gbp(g.price)} round here.`,kw,by:'quick mode'};
+ const c=answers.find(a=>a.q===COND_Q.q),[k,cond]=c?COND_K[c.a]||[1,g.cond]:[1,g.cond];
+ const price=Math.max(1,Math.round(g.price*k));
+ const desc=`${title}${rest?', '+rest:''}.${c?' Condition: '+cond.toLowerCase()+'.':''} Ready to collect locally, message me with any questions.`;
+ return{title,desc,cat:g.cat,cond,price,low:Math.round(price*.8),high:Math.round(price*1.2),floor:floor||Math.round(price*.75),reason:`Similar ${g.cat.toLowerCase()} go for about ${gbp(price)} round here.`,kw,qs:answers.length?[]:[COND_Q],by:'quick mode'};
 }
 
 async function agentParseWant(text){
@@ -655,53 +666,98 @@ async function shrinkPhoto(file){
 let imgReady=Promise.resolve();
 $('photo').onchange=()=>{
  const f=$('photo').files[0];imgURL=null;imgBlob=null;if(!f)return;
- $('aiState').textContent='Preparing your photo\u2026';
- imgReady=shrinkPhoto(f).then(p=>{imgURL=p.url;imgBlob=p.blob;$('aiState').textContent='';$('photoLabel').textContent='Photo added';})
-  .catch(()=>{$('photo').value='';$('aiState').textContent='';$('photoLabel').textContent='Add photo';toast('Couldn\u2019t use that photo. Try another one, or a screenshot of it.');});
+ $('photoLabel').textContent='Preparing your photo\u2026';
+ imgReady=shrinkPhoto(f).then(p=>{imgURL=p.url;imgBlob=p.blob;$('photoLabel').textContent='Photo added';})
+  .catch(()=>{$('photo').value='';$('photoLabel').textContent='Snap or choose a photo';toast('Couldn\u2019t use that photo. Try another one, or a screenshot of it.');});
+ // A photo is enough to start: the agent works out the rest.
+ imgReady.then(()=>{if(imgURL)write();});
 };
-$('describe').onclick=async()=>{
+const noteBtn=()=>{$('describe').hidden=!$('note').value.trim();};
+$('note').addEventListener('input',noteBtn);
+$('examples').addEventListener('click',noteBtn);
+$('describe').onclick=()=>write();
+let writing=false;
+async function write(){
+ if(writing)return;
  const note=$('note').value.trim();
- if(!note){toast('Write a quick note about the item first.');$('note').focus();return;}
  await imgReady;
- const b=$('describe');b.disabled=true;$('aiState').textContent='Your agent is writing\u2026';
- try{draft=await agentDescribe(note,+$('floor').value||0,imgBlob);}finally{b.disabled=false;}
- $('aiState').textContent=(draft.by==='Claude'||draft.by==='AI')?'':'Written in quick mode (no AI here).';
- draft.circle=+$('circle').value;draft.img=imgURL;
+ if(!note&&!imgURL){$('note').focus();return;}
+ writing=true;const b=$('describe');b.disabled=true;$('aiState').textContent=imgURL&&!note?'Your agent is looking at your photo\u2026':'Your agent is writing\u2026';
+ let d;try{d=await agentDescribe(note,0,imgBlob);}finally{b.disabled=false;writing=false;}
+ if(!d){$('aiState').textContent='Add a few words about it, like "kids bike, blue", and your agent writes the rest.';$('note').focus();return;}
+ $('aiState').textContent='';
+ draft={...d,circle:4,img:imgURL,note,answers:{},touched:false};
  renderDraft();
-};
+}
 function renderDraft(){
  document.querySelector('.compose').hidden=true;
+ const qs=draft.qs||[];
  $('draft').innerHTML=`<div class="card">
- <div class="row" style="margin:0;justify-content:space-between"><h2 style="font-size:20px">Your listing</h2><span class="muted">Tap to change</span></div>
- ${draft.img?`<img class="big" src="${draft.img}" alt="" style="margin-top:12px">`:''}
+ ${draft.img?`<img class="big" src="${draft.img}" alt="">`:''}
+ <div class="sum" style="margin:0"><b id="pvPrice" style="font:800 30px Outfit,sans-serif;color:var(--plum)">${gbp(draft.price)}</b><span class="range" id="pvRange">${draft.low&&draft.high?`fair price ${gbp(draft.low)}\u2013${gbp(draft.high)}`:''}</span></div>
+ <h2 id="pvTitle" style="font-size:21px;margin-top:6px">${esc(draft.title)}</h2>
+ <p id="pvDesc" style="margin:6px 0 0">${esc(draft.desc)}</p>
+ <p class="hint" id="pvWhy">${esc(draft.reason||'')}</p>
+ ${qs.map((q,i)=>`<p class="q" id="q${i}">${esc(q.q)}</p><div class="chips" role="group" aria-labelledby="q${i}" style="margin-top:6px">${q.options.map(o=>`<button type="button" data-qi="${i}" data-qa="${esc(o)}" aria-pressed="${draft.answers[q.q]===o}">${esc(o)}</button>`).join('')}</div>`).join('')}
+ <p class="muted" id="dState" aria-live="polite" style="margin:8px 0 0"></p>
+ <p class="err" id="dErr" hidden></p>
+ <div class="row" style="margin-top:16px"><label class="pick"><span class="vh">Who can see it</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 7M21 20a6 6 0 0 0-4-5.6"/></svg><select id="dCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===draft.circle?' selected':''}>${v}</option>`).join('')}</select></label></div>
+ <button id="publish" class="wide" style="margin-top:10px">List my item</button>
+ <details class="more"><summary>Edit details</summary>
  <label for="dTitle">Title</label><input id="dTitle" value="${esc(draft.title)}">
  <label for="dDesc">Description</label><textarea id="dDesc" rows="3">${esc(draft.desc)}</textarea>
- <label for="dPrice">Price, £</label><input id="dPrice" type="number" inputmode="decimal" value="${Math.round(draft.price)}">
- ${draft.reason?`<p class="hint">${esc(draft.reason)}</p>`:''}
- <details class="more"><summary>More: lowest price, buyers, category</summary>
- <label for="dFloor">Lowest price, £ (secret)</label><input id="dFloor" type="number" inputmode="decimal" value="${Math.round(draft.floor)}">
+ <div class="two"><div><label for="dPrice">Price, £</label><input id="dPrice" type="number" inputmode="decimal" value="${Math.round(draft.price)}"></div>
+ <div><label for="dFloor">Lowest, £ (secret)</label><input id="dFloor" type="number" inputmode="decimal" value="${Math.round(draft.floor)}"></div></div>
  <label for="dCompete">Buyers</label>
  <select id="dCompete"><option value="0">One at a time</option><option value="1">Let several compete</option></select>
  <div class="two"><div><label for="dCat">Category</label><input id="dCat" value="${esc(draft.cat)}"></div>
  <div><label for="dCond">Condition</label><input id="dCond" value="${esc(draft.cond)}"></div></div>
  </details>
- <p class="err" id="dErr" hidden></p>
- <button id="publish" class="wide" style="margin-top:14px">List it for ${esc(CIRCLES[draft.circle].toLowerCase())}</button>
  <button class="link wide" id="discard">Start again</button></div>`;
  $('publish').onclick=publish;$('discard').onclick=closeDraft;
+ $('dCircle').onchange=()=>{draft.circle=+$('dCircle').value;};
+ $('draft').querySelector('details').addEventListener('input',e=>{
+  draft.touched=true;
+  if(e.target.id==='dTitle')$('pvTitle').textContent=e.target.value;
+  if(e.target.id==='dDesc')$('pvDesc').textContent=e.target.value;
+  if(e.target.id==='dPrice')$('pvPrice').textContent=gbp(+e.target.value||0);
+ });
+ $('draft').onclick=e=>{const b=e.target.closest('[data-qi]');if(b)answer(+b.dataset.qi,b.dataset.qa,b);};
  $('draft').scrollIntoView({block:'start'});
 }
-function closeDraft(){draft=null;$('draft').innerHTML='';document.querySelector('.compose').hidden=false;render();}
+// One tap per question. The agent rewrites the listing with the answers (or quick mode adjusts the price).
+let answerT=null,answerN=0;
+function answer(i,a,btn){
+ const q=draft.qs[i];draft.answers[q.q]=a;
+ btn.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===btn));
+ clearTimeout(answerT);
+ answerT=setTimeout(async()=>{
+  const n=++answerN,dr=draft;
+  $('dState').textContent='Updating your listing\u2026';
+  const ans=Object.entries(dr.answers).map(([q,a])=>({q,a}));
+  const v=await agentDescribe(dr.note,0,dr.img?imgBlob:null,ans);
+  if(n!==answerN||draft!==dr)return;
+  $('dState').textContent='';
+  if(!v)return;
+  if(!dr.touched){
+   Object.assign(dr,{title:v.title,desc:v.desc,cat:v.cat,cond:v.cond,price:v.price,low:v.low,high:v.high,floor:v.floor,reason:v.reason,kw:v.kw?.length?v.kw:dr.kw});
+   $('pvTitle').textContent=dr.title;$('pvDesc').textContent=dr.desc;$('pvPrice').textContent=gbp(dr.price);
+   $('pvRange').textContent=dr.low&&dr.high?`fair price ${gbp(dr.low)}\u2013${gbp(dr.high)}`:'';$('pvWhy').textContent=dr.reason||'';
+   $('dTitle').value=dr.title;$('dDesc').value=dr.desc;$('dPrice').value=Math.round(dr.price);$('dFloor').value=Math.round(dr.floor);$('dCat').value=dr.cat;$('dCond').value=dr.cond;
+  }
+ },draft.by==='quick mode'?0:500);
+}
+function closeDraft(){draft=null;answerN++;$('draft').innerHTML='';document.querySelector('.compose').hidden=false;render();}
 // After publishing: back to an empty note, and the new listing opened at the top of My listings.
 function listed(l,hits){
- $('note').value='';$('floor').value='';$('photo').value='';$('photoLabel').textContent='Add photo';imgURL=null;imgBlob=null;
+ $('note').value='';$('photo').value='';$('photoLabel').textContent='Snap or choose a photo';imgURL=null;imgBlob=null;imgReady=Promise.resolve();noteBtn();
  closeDraft();$('aiState').textContent='';
  const el=document.querySelector(`#mine details[data-k="m${l.id}"]`);if(el){el.open=true;el.scrollIntoView({block:'center'});}
  toast(hits?'Listed. A buyer\u2019s agent is already interested.':'Listed. Your agent is watching for buyers.');
 }
 function publish(){
  const pe=priceError(+$('dPrice').value,+$('dFloor').value);
- if(pe){$('dErr').textContent=pe;$('dErr').hidden=false;$('dFloor').focus();return;}
+ if(pe){$('dErr').textContent=pe;$('dErr').hidden=false;$('dFloor').closest('details').open=true;$('dFloor').focus();return;}
  if(SERVER)return serverPublish();
  const price=+$('dPrice').value||draft.price,floor=+$('dFloor').value||draft.floor;
  const l={id:++seq,seller:'you',title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,day:S.day,views:0,fresh:true,status:'live',kw:draft.kw,img:draft.img,log:[]};

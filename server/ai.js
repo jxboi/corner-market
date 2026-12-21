@@ -13,26 +13,47 @@ const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const FREE_TEXT = ['ask', 'answer'];
 
 // ---------- listing writer ----------
+// Photo first: from a photo alone (or a note, or both) the agent works out what the item is, writes the
+// listing, suggests a fair price range, and asks at most 3 one-tap questions whose answers change the
+// listing or the price. Sent again with `answers`, it returns the finished listing and no more questions.
 const DESCRIBE_SYSTEM = `You are a friendly personal selling agent on a neighbourhood second-hand marketplace in the UK.
-Turn the seller's rough note (and photo, if any) into a listing. Be honest: mention any faults they mention and invent no facts.
-Keep the description to 2-3 short sentences, warm and plain. Suggest a fair second-hand price in GBP for selling locally to neighbours,
-and a lowest acceptable price around 70-80% of it. Write 3-6 lowercase search keywords.
-Reply with JSON only: {"title":string,"description":string,"category":string,"condition":string,"price":number,"floor":number,"priceReason":string,"keywords":[string]}`;
+Work out what the item is from the seller's photo and/or rough note, then write the listing for them. Be honest: mention any faults
+they mention or that are clearly visible, and invent no facts you can't see or weren't told (no brand or size you can't read).
+Keep the description to 2-3 short sentences, warm and plain. Suggest a fair second-hand price in GBP for selling locally to
+neighbours, a realistic range around it, and a lowest acceptable price around 70-80% of the price. Write 3-6 lowercase search keywords.
+If the answers to a few quick questions would really change the listing or the price (condition, what's included, size, does it work),
+ask at most 3 of them, each with 2-4 short tap-able answers. Ask none if you already know enough, and none once answers are given.
+Reply with JSON only: {"title":string,"description":string,"category":string,"condition":string,"price":number,"priceLow":number,"priceHigh":number,"floor":number,"priceReason":string,"keywords":[string],"questions":[{"q":string,"options":[string]}]}`;
 
-async function describe(llm, { note, floor, img, categories }) {
+function cleanQuestions(qs) {
+  return (Array.isArray(qs) ? qs : []).map(x => ({
+    q: clip(x?.q, 90),
+    options: (Array.isArray(x?.options) ? x.options : []).map(o => clip(o, 32)).filter(Boolean).slice(0, 4)
+  })).filter(x => x.q && x.options.length >= 2).slice(0, 3);
+}
+
+async function describe(llm, { note, floor, img, categories, answers }) {
   if (!llm?.on) return null;
   const cats = (Array.isArray(categories) ? categories : []).map(c => clip(c, 30)).filter(Boolean).slice(0, 20);
-  const text = `Categories to pick from: ${cats.length ? cats.join(', ') + ', Other' : 'any short category'}.\nSeller's note: """${clip(note, 1000)}"""`;
+  const ans = (Array.isArray(answers) ? answers : []).map(a => ({ q: clip(a?.q, 90), a: clip(a?.a, 60) })).filter(a => a.q && a.a).slice(0, 5);
+  const n = clip(note, 1000);
+  const text = `Categories to pick from: ${cats.length ? cats.join(', ') + ', Other' : 'any short category'}.\n`
+    + (n ? `Seller's note: """${n}"""` : 'The seller only sent a photo.')
+    + (ans.length ? `\nThe seller answered:\n${ans.map(a => `- ${a.q} ${a.a}`).join('\n')}\nUse these answers. Ask no more questions.` : '');
   try {
-    const v = await llm.json(DESCRIBE_SYSTEM, img ? { text, images: [img] } : text, { maxTokens: 900, task: 'describe' });
+    const v = await llm.json(DESCRIBE_SYSTEM, img ? { text, images: [img] } : text, { maxTokens: 1200, task: ans.length ? 'describe answers' : 'describe' });
     const price = Math.round(+v.price);
     if (!v.title || !(price > 0) || price > 100_000) return null;
     let low = Math.round(+floor) || Math.round(+v.floor) || Math.round(price * 0.75);
     if (!(low > 0) || low > price) low = Math.round(price * 0.75);
+    let pLow = Math.round(+v.priceLow), pHigh = Math.round(+v.priceHigh);
+    if (!(pLow > 0 && pLow <= price)) pLow = Math.max(1, Math.round(price * 0.85));
+    if (!(pHigh >= price && pHigh <= price * 3)) pHigh = Math.round(price * 1.15);
     return {
       title: clip(v.title, 80), description: clip(v.description, 600), category: clip(v.category, 30) || 'Other',
-      condition: clip(v.condition, 30) || 'Used', price, floor: low, priceReason: clip(v.priceReason, 200),
+      condition: clip(v.condition, 30) || 'Used', price, priceLow: pLow, priceHigh: pHigh, floor: low, priceReason: clip(v.priceReason, 200),
       keywords: (Array.isArray(v.keywords) ? v.keywords : []).map(k => clip(k, 24).toLowerCase()).filter(Boolean).slice(0, 8),
+      questions: ans.length ? [] : cleanQuestions(v.questions),
       model: llm.model
     };
   } catch { return null; }

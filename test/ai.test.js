@@ -189,3 +189,36 @@ test('with AI deferred, the sync market leaves built-in moves to the runner', ()
   m2.createWatch('alex', { q: 'pine desk', max: 28 });
   assert.equal(dealOn(m2, 1).moves.length, 1, 'scripted mode opens at once, as before');
 });
+
+test('photo first: a photo alone gets a listing, a price range and at most 3 tidy one-tap questions', async () => {
+  const seen = [];
+  const llm = { on: true, model: 'fake/model', json: async (system, user) => {
+    seen.push(user);
+    return { title: 'Blue kids bike, 20 inch', description: 'Blue kids bike.', category: 'Bikes', condition: 'Used', price: 45, priceLow: 99, priceHigh: 2,
+      floor: 34, keywords: ['bike'], questions: [
+        { q: 'Does it ride well?', options: ['Yes', 'Needs a tune-up', 'No'] },
+        { q: 'Only one option', options: ['Yes'] },
+        { q: 'Comes with a helmet?', options: ['Yes', 'No', 'x'.repeat(80)] },
+        { q: 'Gears?', options: ['Yes', 'No'] },
+        { q: 'Too many', options: ['a', 'b'] }] };
+  } };
+  const img = 'data:image/jpeg;base64,AAAA';
+  const v = await ai.describe(llm, { img, categories: ['Bikes'] });
+  assert.equal(seen[0].images[0], img, 'the photo is sent to the model');
+  assert.match(seen[0].text, /only sent a photo/);
+  assert.equal(v.title, 'Blue kids bike, 20 inch');
+  assert.ok(v.priceLow <= v.price && v.price <= v.priceHigh, 'a nonsense range is replaced by one around the price');
+  assert.equal(v.questions.length, 3);
+  assert.deepEqual(v.questions.map(q => q.q), ['Does it ride well?', 'Comes with a helmet?', 'Gears?'], 'a question with one answer is dropped');
+  assert.ok(v.questions[1].options[2].length <= 32, 'long answers are clipped');
+});
+
+test('photo first: answers go back to the model, and the finished listing asks nothing more', async () => {
+  let sent;
+  const llm = { on: true, model: 'fake/model', json: async (system, user) => { sent = user; return { title: 'Bike', price: 38, questions: [{ q: 'More?', options: ['a', 'b'] }] }; } };
+  const v = await ai.describe(llm, { note: 'kids bike', answers: [{ q: 'Does it ride well?', a: 'Needs a tune-up' }] });
+  assert.match(sent, /Does it ride well\? Needs a tune-up/);
+  assert.match(sent, /Ask no more questions/);
+  assert.deepEqual(v.questions, []);
+  assert.equal(v.price, 38);
+});

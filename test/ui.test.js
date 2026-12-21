@@ -1,0 +1,150 @@
+'use strict';
+// Phone-sized browser journey through the app, against the real server.
+// Needs Playwright with a Chromium. Skipped when Playwright isn't installed, so `npm test` still runs anywhere.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
+
+let chromium = null;
+try { ({ chromium } = require('playwright')); } catch (e) { /* not installed */ }
+const skip = chromium ? false : 'Playwright is not installed (npm i -D playwright to run the browser test)';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-ui-'));
+process.env.MARKET_DATA = path.join(dir, 'market.json');
+process.env.MARKET_TIMER = 'off';
+process.env.MARKET_LOG = 'off';
+process.env.MARKET_LOG_FILE = 'off';
+process.env.MARKET_ENV_FILE = 'off';
+delete process.env.OPENROUTER_API_KEY;
+
+let server, base, browser;
+const SHOTS = process.env.UI_SHOTS; // folder to save screenshots in, if set
+
+async function phone(who) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(w => localStorage.setItem('cm-as', w), who);
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push(e.message));
+  await page.goto(base + '/');
+  await page.waitForSelector('#asWrap:not([hidden])', { state: 'attached' });
+  return page;
+}
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); };
+const tab = (page, t) => page.click(`nav [data-tab=${t}]`);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+test.before(async () => {
+  if (skip) return;
+  ({ server } = require('../server/server'));
+  await new Promise(ok => server.listen(0, ok));
+  base = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch();
+});
+test.after(async () => {
+  if (browser) await browser.close();
+  if (server) await new Promise(ok => server.close(ok));
+});
+
+test('on a phone: tabs sit at the bottom, and nothing scrolls sideways', { skip }, async () => {
+  const p = await phone('you');
+  const nav = await p.locator('nav.tabs').boundingBox();
+  assert.ok(nav.y + nav.height >= 840, 'tab bar is at the bottom of the screen');
+  for (const t of ['sell', 'buy', 'deals', 'open']) {
+    await tab(p, t);
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+    assert.equal(wide, false, `${t} fits the screen width`);
+  }
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('seller: note, one tap to write, one tap to list, then the listing opens', { skip }, async () => {
+  const p = await phone('you');
+  await shot(p, '01-sell');
+  await p.fill('#note', 'kids bike, blue, 20 inch wheels, bit of rust on the chain');
+  await p.click('#describe');
+  await p.waitForSelector('#publish');
+  assert.equal(await p.isVisible('.compose'), false, 'the note form steps aside for the draft');
+  assert.equal(await p.isVisible('#dFloor'), false, 'extra fields are tucked away');
+  await shot(p, '02-draft');
+  await p.click('#publish');
+  await p.waitForSelector('#mine details[open]');
+  assert.equal(await p.isVisible('.compose'), true);
+  assert.equal(await p.inputValue('#note'), '');
+  const row = await p.textContent('#mine details[open] summary');
+  assert.match(row, /Kids bike/);
+  await shot(p, '03-listed');
+  // Priya watches for a kids bike, so her agent is straight on it.
+  const sub = await p.textContent('#mine details[open] .sub');
+  assert.match(sub, /talking to 1 buyer|agreed/);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('the 4-second refresh keeps an opened listing open', { skip }, async () => {
+  const p = await phone('you');
+  await p.click('#mine details summary');
+  await wait(4600);
+  assert.equal(await p.locator('#mine details').first().evaluate(d => d.open), true);
+  await p.context().close();
+});
+
+test('buyer: get this for me, then say yes from Deals', { skip }, async () => {
+  const p = await phone('alex');
+  await tab(p, 'buy');
+  await shot(p, '04-find');
+  const desk = p.locator('#feed details', { hasText: 'Pine desk' });
+  await desk.locator('summary').click();
+  await desk.locator('[data-get]').click();
+  await p.fill('#gMax', '30');
+  await p.click('form.get button[type=submit]');
+  // Grace's agent answers on the server's next step.
+  await fetch(base + '/api/tick', { method: 'POST', headers: { 'x-person': 'alex' } });
+  await fetch(base + '/api/tick', { method: 'POST', headers: { 'x-person': 'alex' } });
+  await p.waitForSelector('#dealN:not([hidden])', { timeout: 10000 });
+  await tab(p, 'deals');
+  await p.waitForSelector('#deals [data-yes]');
+  await shot(p, '05-deal-needs-yes');
+  const chatHidden = await p.locator('#deals .deal details.fold').first().evaluate(d => !d.open);
+  assert.ok(chatHidden, 'the agents\u2019 chat is folded away once a price is agreed');
+  await p.click('#deals [data-yes]');
+  await p.waitForSelector('#deals form.say');
+  await p.fill('#deals form.say input', 'Could I collect Saturday morning?');
+  await p.click('#deals form.say button');
+  await p.waitForSelector('#deals .chat .msg >> text=Saturday morning');
+  await shot(p, '06-to-collect');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('watches: add one, change its price, stop it', { skip }, async () => {
+  const p = await phone('alex');
+  await tab(p, 'buy');
+  await p.fill('#want', 'sofa, under £60');
+  await p.click('#addWant');
+  await p.waitForSelector('#myWants [data-wedit]');
+  await p.locator('#myWants .watch', { hasText: 'sofa' }).locator('[data-wedit]').click();
+  await p.fill('#wMax', '75');
+  await p.click('#myWants form button[type=submit]');
+  await p.waitForSelector('#myWants .watch >> text=up to £75');
+  await p.locator('#myWants .watch', { hasText: 'sofa' }).locator('[data-wedit]').click();
+  await p.click('#myWants [data-wstop]');
+  await p.waitForFunction(() => !document.querySelector('#myWants').textContent.includes('sofa'));
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('the person menu switches who you are', { skip }, async () => {
+  const p = await phone('you');
+  await p.click('#who');
+  assert.equal(await p.isVisible('#sheet'), true);
+  await shot(p, '07-menu');
+  await p.selectOption('#as', 'alex');
+  await p.click('#sheet form button');
+  assert.equal(await p.textContent('#whoAv'), 'A');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});

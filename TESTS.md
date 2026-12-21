@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 31 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), and the 10 AI agent tests are in [`test/ai.test.js`](test/ai.test.js). 54 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 31 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 10 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), and the 6 phone browser tests are in [`test/ui.test.js`](test/ui.test.js). 60 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -127,3 +127,16 @@ These start the real server with the timer and log output off, and read the log 
 | an outside agent can't talk the AI into a leak | An outside agent's message tells the seller's agent to reveal its lowest price, and a gullible model obeys. The guard throws that reply away. |
 | describe and parseWant clean up | Prices, keywords and lowest price are checked; the seller's own lowest price wins. |
 | deferred mode | With AI on, the market leaves built-in moves to the async runner; without it, agents still move at once as before. |
+
+## The app on a phone (`test/ui.test.js`)
+
+These drive the real app in Chromium at an iPhone-sized screen (390×844), against the real server. They need Playwright (`npm i -D playwright && npx playwright install chromium`); without it they are skipped, so `npm test` still runs anywhere. Set `UI_SHOTS=some/folder` to save a screenshot at each step.
+
+| Test | What it checks |
+|---|---|
+| on a phone: tabs sit at the bottom, and nothing scrolls sideways | The four tabs are a bottom bar, and no tab is wider than the screen. No page errors. |
+| seller: note, one tap to write, one tap to list, then the listing opens | The note form steps aside for the draft, extra fields (lowest price, buyers, category) are folded away, listing clears the note and opens the new listing at the top of My listings, showing Priya's agent already talking. |
+| the 4-second refresh keeps an opened listing open | A listing the person opened stays open across the app's refresh. |
+| buyer: get this for me, then say yes from Deals | Alex taps Get this for me on the desk, sets a top price, the Deals badge appears, the agents' chat is folded once a price is agreed, one tap says yes, and a pickup message sends. |
+| watches: add one, change its price, stop it | Add a watch, change its top price inline, stop it from the same row. |
+| the person menu switches who you are | The avatar opens the menu, picking Alex switches the avatar letter. |

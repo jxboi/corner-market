@@ -271,3 +271,30 @@ test('Agents tab: a ready-to-paste Claude setup and HTTP snippet for this server
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
+
+test('polish: competing offers sit together, best price first, and a long chat shows only the latest messages', { skip }, async () => {
+  const { market } = require('../server/server');
+  const H = { 'content-type': 'application/json' };
+  const post = (who, p, body) => fetch(base + p, { method: 'POST', headers: { ...H, 'x-person': who }, body: JSON.stringify(body) }).then(r => r.json());
+  const l = await post('you', '/listings', { title: 'Oak bookshelf', desc: 'Five shelves, solid oak.', price: 50, floor: 30, cat: 'Furniture', circle: 4, compete: true });
+  await post('alex', '/watches', { listing: l.id, max: 34 });
+  await post('tom', '/watches', { listing: l.id, max: 45 });
+  for (let i = 0; i < 30 && market.replyAll(); i++);
+  const p = await phone('you');
+  await tab(p, 'deals');
+  const prices = (await p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: /^Oak bookshelf$/ }) }).locator('button[data-yes]').allTextContents()).map(t => +t.match(/£(\d+)/)[1]);
+  assert.equal(prices.length, 2, 'both offers need Robin');
+  assert.ok(prices[0] > prices[1], `best price first: ${prices}`);
+  // A talking deal with a few questions: only the last three messages show, the rest fold away.
+  const l2 = await post('you', '/listings', { title: 'Brass doorstop', desc: 'Heavy brass doorstop.', price: 20, floor: 15, cat: 'Home', circle: 4 });
+  const w = await post('alex', '/watches', { listing: l2.id, max: 18 });
+  const d = w.deals[0];
+  for (const t of ['Is it heavy?', 'Is it brass all through?', 'Any dents?']) await post('alex', `/deals/${d.id}/moves`, { type: 'ask', text: t });
+  const a = await phone('alex');
+  await tab(a, 'deals');
+  const card = a.locator('#deals .deal').filter({ has: a.locator('h3', { hasText: /^Brass doorstop$/ }) });
+  await card.locator('summary', { hasText: /Earlier messages/ }).waitFor();
+  assert.equal(await card.locator('.chat > .msg:not(.typing):visible').count(), 3, 'three latest messages show');
+  assert.deepEqual([...p.errors, ...a.errors], []);
+  await p.context().close(); await a.context().close();
+});

@@ -48,6 +48,7 @@ button,.btn{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 18px;bor
 button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
 button.link{background:none;border:0;color:var(--mute);padding:10px 8px;text-decoration:underline;text-underline-offset:3px}
 button.wide{width:100%}
+input[type=checkbox],input[type=radio]{accent-color:var(--ink)}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,label.pick:focus-within{outline:3px solid var(--acc);outline-offset:2px}
 button:disabled{opacity:.5;cursor:wait}
 input,textarea,select{font:16px Inter,sans-serif;width:100%;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
@@ -258,7 +259,7 @@ dialog h2{font-size:20px;margin-bottom:4px}
 </main>
 
 <dialog id="sheet" aria-labelledby="sheetT">
- <h2 id="sheetT">You and your agent</h2>
+ <h2 id="sheetT" tabindex="-1" autofocus style="outline:0">You and your agent</h2>
  <p class="muted" id="foot" style="margin:0">Every person, item and agent here is demo data. Nothing is really bought or sold.</p>
  <div id="asWrap" hidden><label for="as">I am</label><select id="as"></select>
   <details class="more"><summary>Join as a new person</summary>
@@ -556,7 +557,7 @@ function questionHTML(d,you,other){
  if(!SERVER||!you)return'';
  if(d.question&&you==='s')return`<div class="note"><b>${esc(other)} asks:</b> ${esc(d.question.text)}<p class="hint" style="margin:2px 0 0">Your agent couldn\u2019t tell from the listing.</p>
  <form class="reply" data-reply="${d.id}"><div class="inline" style="margin-top:8px"><input name="t" maxlength="300" placeholder="Your answer" aria-label="Your answer to ${esc(other)}"><button type="submit">Send</button></div></form></div>`;
- if(you==='b'&&(d.stage==='talking'||d.stage==='agreed'))return`<details class="fold" data-k="ask${d.id}"><summary>Ask ${esc(other)} something</summary><form class="reply" data-ask="${d.id}"><div class="inline"><input name="t" maxlength="200" placeholder="e.g. Does it come with the charger?" aria-label="Your question"><button type="submit">Ask</button></div></form><p class="hint">Your agent asks. The seller\u2019s agent answers from the listing, or checks with them.</p></details>`;
+ if(you==='b'&&(d.stage==='talking'||d.stage==='agreed'))return`<details class="fold" data-k="ask${d.id}"><summary>Ask a question</summary><form class="reply" data-ask="${d.id}"><div class="inline"><input name="t" maxlength="200" placeholder="e.g. Does it come with the charger?" aria-label="Your question"><button type="submit">Ask</button></div></form><p class="hint">Your agent asks. The seller\u2019s agent answers from the listing, or checks with them.</p></details>`;
  return'';
 }
 
@@ -665,6 +666,8 @@ function render(){
  const going=live.filter(d=>!needs.includes(d));
  const collect=ds.filter(d=>SERVER&&d.stage==='done'&&!d.collected&&!pickupNeedsYou(d));
  for(const d of ds)if(SERVER&&d.stage==='done'&&!d.collected&&pickupNeedsYou(d))needs.push(d);
+ // Competing offers on one item sit together, best price first.
+ {const first=new Map();needs.forEach((d,i)=>{if(!first.has(d.lid))first.set(d.lid,i);});needs.sort((a,b)=>first.get(a.lid)-first.get(b.lid)||(b.price||0)-(a.price||0));}
  const ended=ds.filter(d=>!live.includes(d)&&!collect.includes(d)&&!needs.includes(d));
  // Deals that just ended stay in view for a day, so a lost deal isn't hidden away.
  const recent=ended.filter(d=>d.stage!=='done'&&d.endedDay!=null&&S.day-d.endedDay<=1),past=ended.filter(d=>!recent.includes(d));
@@ -716,12 +719,14 @@ function dealCard(d){
   }else if(!SERVER&&you)main+=`<p class="muted" style="margin:2px 0 0">Arrange pickup with ${esc(other)}.</p>`;
  }
  if(d.stage==='no deal'&&d.endText)main=`<p style="margin:10px 0 0">${esc(d.endText)}</p>`;
- const chat=d.msgs.map(m=>`<div class="msg ${m.from}"><small>${esc(agentOf(m.from==='s'?l.seller:w.who))}</small>${esc(m.text)}</div>`).join('');
+ const bubbles=d.msgs.map(m=>`<div class="msg ${m.from}"><small>${esc(agentOf(m.from==='s'?l.seller:w.who))}</small>${esc(m.text)}</div>`),chat=bubbles.join('');
+ // While the agents talk, show the latest few messages; earlier ones fold away.
+ const early=bubbles.length>3?bubbles.slice(0,-3):[];
  const extra=questionHTML(d,you,other)+moreHTML(d,you,other);
  return `<article class="card deal">
  <div class="top">${thumb(l)}<div style="flex:1"><h3>${esc(d.bundle?d.bundle.items.map(i=>i.title).join(' + '):l.title)}</h3><div class="who2">${whoLine}</div></div>${tag}</div>
  ${main}${extra}${note}
- ${d.stage==='talking'?`<div class="chat">${chat}${typing(d,l,w)}</div>`:`<details class="fold" data-k="c${d.id}"><summary>How the agents haggled (${d.msgs.length})</summary><div class="chat">${chat}</div></details>`}
+ ${d.stage==='talking'?`${early.length?`<details class="fold" data-k="e${d.id}"><summary>Earlier messages (${early.length})</summary><div class="chat">${early.join('')}</div></details>`:''}<div class="chat">${bubbles.slice(early.length).join('')}${typing(d,l,w)}</div>`:`<details class="fold" data-k="c${d.id}"><summary>How the agents haggled (${d.msgs.length})</summary><div class="chat">${chat}</div></details>`}
  </article>`;
 }
 
@@ -1153,13 +1158,14 @@ async function boot(){
  $('newWin').onclick=()=>open(location.pathname+'?pick=1','_blank');
  if(qs.get('pick')==='1'){$('sheet').showModal?.();qs.delete('pick');history.replaceState(null,'',location.pathname+location.hash);}
  // Real-life situations to play with several windows open.
+ let live1='';
  const scs=await fetch('/api/scenarios').then(r=>r.json()).catch(()=>null);
  if(scs?.scenarios?.length){$('scWrap').hidden=false;$('scPick').innerHTML=scs.scenarios.map(x=>`<option value="${esc(x.id)}">${esc(x.title)}</option>`).join('');
   const sh=()=>{const x=scs.scenarios.find(y=>y.id===$('scPick').value);$('scWhat').textContent=x?`${x.what} Open windows as: ${x.windows}.`:'';};sh();$('scPick').onchange=sh;
   $('scGo').onclick=async()=>{const r=await api('POST','/api/scenario',{id:$('scPick').value});try{sessionStorage.setItem('cm-sc',JSON.stringify(r));}catch(e){}
    await people();showScenario();$('sheet').close?.();toast('Situation loaded. Open more windows from the menu to play every part.');for(const k of ['mine','feed','deals','myWants'])$(k)._h=null;load();};
-  if(scs.pace_seconds)$('foot').textContent=`Live mode: agents make one move every ${scs.pace_seconds} seconds, so you can watch them haggle. `;}
- $('foot').textContent+='Everyone on this server shares one market. Demo neighbours say yes on their own. Nothing is really bought or sold.';
+  if(scs.pace_seconds)live1=`Live mode: agents make one move every ${scs.pace_seconds} seconds. `;}
+ $('foot').textContent=live1+'Everyone on this server shares one demo market, and demo neighbours say yes on their own. Nothing is really bought or sold.';
  showScenario();
  // Live: the server nudges every window on each change.
  let live=false;

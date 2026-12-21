@@ -472,7 +472,7 @@ function tick(){
  const mine=S.deals.filter(d=>d.stage==='agreed'&&needsYou(d)).length;
  if(!mine)toast(`Day ${S.day}: agents checked every listing and want.`);
 }
-const needsYou=d=>{const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);return(d.stage==='agreed'&&((l.seller==='you'&&!d.ok?.s)||(w.who==='you'&&!d.ok?.b)))||pickupNeedsYou(d)||questionNeedsYou(d);};
+const needsYou=d=>{const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);return(d.stage==='agreed'&&((l.seller==='you'&&!d.ok?.s)||(w.who==='you'&&!d.ok?.b)))||pickupNeedsYou(d)||questionNeedsYou(d)||moreNeedsYou(d);};
 // Pickup and questions: what to show, and whether the viewer has to do anything.
 function pickupHTML(d,you,other){
  const pk=d.pickup;if(!pk||!you||!SERVER)return'';
@@ -490,6 +490,33 @@ function pickupHTML(d,you,other){
 }
 const pickupNeedsYou=d=>{const pk=d.pickup,l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);if(!pk)return false;const you=l.seller==='you'?'seller':w.who==='you'?'buyer':null;if(!you)return false;
  return(pk.state==='needs_buyer'&&you==='buyer')||(pk.state==='proposed'&&pk.by!==you);};
+const moreNeedsYou=d=>S.listings.find(x=>x.id===d.lid)?.seller==='you'&&(d.swap?.state==='asked'||d.hold?.state==='asked');
+// Bundles, holds and swaps: what the buyer can offer, and what the seller must decide.
+function moreHTML(d,you,other){
+ if(!SERVER||!you)return'';
+ const l=S.listings.find(x=>x.id===d.lid);
+ if(you==='s'){
+  let h='';
+  if(d.swap?.state==='asked')h+=`<div class="note"><b>${esc(other)} offers a swap:</b> their ${esc(d.swap.listing.title)} (listed at ${gbp(d.swap.listing.price)})${d.swap.top_up?` plus ${gbp(d.swap.top_up)}`:''}, instead of cash.<div class="acts"><button data-swapok="${d.id}">Accept swap</button><button class="link" data-swapno="${d.id}" style="flex:none">No, cash only</button></div></div>`;
+  if(d.hold?.state==='asked')h+=`<div class="note"><b>${esc(other)} asks you to hold it</b> until day ${d.hold.until}${d.hold.deposit?`, with a ${gbp(d.hold.deposit)} deposit`:''}. That\u2019s longer than you let your agent agree.<div class="acts"><button data-holdok="${d.id}">OK, hold it</button><button class="link" data-holdno="${d.id}" style="flex:none">No</button></div></div>`;
+  return h;
+ }
+ let h='';
+ if(d.swap?.state==='asked')h+=`<p class="note">You offered your ${esc(d.swap.listing.title)}${d.swap.top_up?` plus ${gbp(d.swap.top_up)}`:''}. Waiting for ${esc(other)} to decide.</p>`;
+ if(d.hold?.state==='asked')h+=`<p class="note">You asked ${esc(other)} to hold it until day ${d.hold.until}. Waiting for them.</p>`;
+ const opts=[];
+ if(d.stage==='talking'&&!d.swap){
+  const more=S.listings.filter(x=>x.seller===l.seller&&x.status==='live'&&x.id!==l.id&&!(d.bundle?.items||[]).some(i=>i.id===x.id));
+  if(more.length)opts.push(`<p class="q">Add another of ${esc(other)}\u2019s items</p><div class="chips">${more.map(x=>`<button type="button" data-bundle="${x.id}" data-deal="${d.id}">+ ${esc(x.title)} · ${gbp(x.price)}</button>`).join('')}</div>`);
+  const mine=S.listings.filter(x=>x.seller==='you'&&x.status==='live');
+  if(mine.length)opts.push(`<p class="q">Offer a swap instead of cash</p><div class="chips">${mine.map(x=>`<button type="button" data-swap="${x.id}" data-deal="${d.id}">⇄ ${esc(x.title)}</button>`).join('')}</div>`);
+ }
+ if((d.stage==='agreed'||d.stage==='done')&&!d.hold&&!d.collected)opts.push(`<p class="q">Need ${esc(other)} to hold it?</p><div class="chips">${[1,2,3,5].map(n=>`<button type="button" data-hold="${n}" data-deal="${d.id}">${n} day${n>1?'s':''}</button>`).join('')}</div>`);
+ if(opts.length)h+=`<details class="fold" data-k="more${d.id}"><summary>More options</summary>${opts.join('')}</details>`;
+ return h;
+}
+const holdLine=d=>d.hold?.state==='agreed'?`<p class="pk"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:2px"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Held until day ${d.hold.until}${d.hold.deposit?` · ${gbp(d.hold.deposit)} deposit, off the price at pickup`:''}</span></p>`:'';
+const swapLine=d=>d.swap?.state==='agreed'?`<p class="pk">⇄ <span>Swap for ${esc(d.swap.listing.title)}${d.swap.top_up?` plus ${gbp(d.swap.top_up)}`:''}</span></p>`:'';
 const questionNeedsYou=d=>!!(d.question&&S.listings.find(x=>x.id===d.lid)?.seller==='you');
 function questionHTML(d,you,other){
  if(!SERVER||!you)return'';
@@ -629,19 +656,20 @@ function dealCard(d){
  if(live&&you==='b'&&d.compete)note=`<p class="note">${d.others?`${d.others} other buyer${d.others>1?'s are':' is'} after this too. `:'Other buyers can go for this too. '}First deal you both say yes to wins.</p>`;
  if(live&&you==='s'&&d.rivals?.length)note=`<p class="note">Also interested: ${d.rivals.map(r=>`${esc(r.buyer)}${r.price?' '+gbp(r.price):''}${r.state==='agreed'&&r.buyer_said_yes?' (said yes)':r.state==='agreed'?' (agreed)':''}`).join(', ')}. First two-yes deal wins.</p>`;
  let main='';
- if(d.stage==='talking')main=`<p class="muted" style="margin:10px 0 0">${SERVER?'Your agent replies within a few minutes.':'Skip ahead a day to see the next reply.'}</p>`;
+ if(d.stage==='talking'&&d.swap?.state!=='asked')main=`<p class="muted" style="margin:10px 0 0">${SERVER?'Your agent replies within a few minutes.':'Skip ahead a day to see the next reply.'}</p>`;
  if(d.stage==='agreed'){
   const status=you?(youYes?`Your yes is in. Waiting for ${esc(other)}.`:`${esc(other)} ${d.ok?.[them]?'said yes':'hasn\u2019t said yes yet'}${d.yesBy?` · say yes by day ${d.yesBy}`:''}`):`Seller ${d.ok.s?'said yes':'to say yes'} · buyer ${d.ok.b?'said yes':'to say yes'}`;
-  main=`<div class="sum"><b>${gbp(d.price)}</b><span>agreed</span></div><p class="muted" style="margin:2px 0 0">${status}</p>${pickupHTML(d,you,other)}`;
+  const sw=d.swap?.state==='agreed';
+  main=`<div class="sum"><b>${sw?'Swap':gbp(d.price)}</b><span>${sw?(d.price?`plus ${gbp(d.price)} `:'')+'agreed':'agreed'}</span></div><p class="muted" style="margin:2px 0 0">${status}</p>${pickupHTML(d,you,other)}${holdLine(d)}${swapLine(d)}`;
   if(you&&!youYes)main+=noAsk===d.id
    ?`<p style="margin:12px 0 0;font-weight:600">Why not? It tells your agent what to do next.</p><div class="acts"><button class="ghost" data-nowhy="not_for_me" data-deal="${d.id}">Not for me</button><button class="ghost" data-nowhy="too_expensive" data-deal="${d.id}">Too pricey</button></div><button class="link" data-nocancel="1">Back</button>`
-   :`<div class="acts"><button data-yes="${d.id}">Yes, ${you==='s'?'sell':'buy'} for ${gbp(d.price)}</button><button class="link" data-no="${d.id}" style="flex:none">No thanks</button></div>`;
+   :`<div class="acts"><button data-yes="${d.id}">${sw?`Yes, swap${d.price?' + '+gbp(d.price):''}`:`Yes, ${you==='s'?'sell':'buy'} for ${gbp(d.price)}`}</button><button class="link" data-no="${d.id}" style="flex:none">No thanks</button></div>`;
  }
  if(d.stage==='done'){
   const verb=you==='b'?'You bought it':you==='s'?'You sold it':'Sold';
   main=`<div class="sum"><b>${gbp(d.price)}</b><span>${verb}${d.collected?', collected':''}. Cash on pickup.</span></div>`;
   if(SERVER&&you&&!d.collected){
-   main+=pickupHTML(d,you,other)||`<p class="muted" style="margin:2px 0 0">Sort out pickup with ${esc(other)}${d.contactStreet&&!other.includes(d.contactStreet)?` (${esc(d.contactStreet)})`:''}.</p>`;
+   main+=swapLine(d)+holdLine(d)+(pickupHTML(d,you,other)||`<p class="muted" style="margin:2px 0 0">Sort out pickup with ${esc(other)}${d.contactStreet&&!other.includes(d.contactStreet)?` (${esc(d.contactStreet)})`:''}.</p>`);
    main+=`<p class="hint">Need to change something? Message ${esc(other)}.</p>`;
    main+=`<div class="chat">${(d.chat||[]).map(c=>{const mine=(c.side==='seller')===(you==='s');return`<div class="msg ${mine?'b':'s'}"><small>${mine?'You':esc(other)}</small>${esc(c.text)}</div>`;}).join('')}</div>`;
    main+=`<form class="say" data-say="${d.id}"><div class="inline" style="margin-top:10px"><input name="t" maxlength="500" placeholder="Message ${esc(other)}" aria-label="Message ${esc(other)} about pickup"><button type="submit">Send</button></div></form>
@@ -650,9 +678,9 @@ function dealCard(d){
  }
  if(d.stage==='no deal'&&d.endText)main=`<p style="margin:10px 0 0">${esc(d.endText)}</p>`;
  const chat=d.msgs.map(m=>`<div class="msg ${m.from}"><small>${esc(agentOf(m.from==='s'?l.seller:w.who))}</small>${esc(m.text)}</div>`).join('');
- const extra=questionHTML(d,you,other);
+ const extra=questionHTML(d,you,other)+moreHTML(d,you,other);
  return `<article class="card deal">
- <div class="top">${thumb(l)}<div style="flex:1"><h3>${esc(l.title)}</h3><div class="who2">${whoLine}</div></div>${tag}</div>
+ <div class="top">${thumb(l)}<div style="flex:1"><h3>${esc(d.bundle?d.bundle.items.map(i=>i.title).join(' + '):l.title)}</h3><div class="who2">${whoLine}</div></div>${tag}</div>
  ${main}${extra}${note}
  ${d.stage==='talking'?`<div class="chat">${chat}</div>`:`<details class="fold" data-k="c${d.id}"><summary>How the agents haggled (${d.msgs.length})</summary><div class="chat">${chat}</div></details>`}
  </article>`;
@@ -851,6 +879,12 @@ $('mine').onclick=e=>{const id=e.target.dataset.pause;if(id&&SERVER){const l=S.l
 $('deals').onclick=e=>{
  const t=e.target.closest('button');if(!t)return;
  if(t.dataset.slot)return api('POST',`/deals/${t.dataset.deal}/moves`,{type:'pickup',slot:t.dataset.slot}).then(()=>{toast('Pickup time sent.');return load();});
+ const go=(path,body,msg)=>api('POST',path,body).then(()=>{toast(msg);$('deals')._h=null;return load();});
+ if(t.dataset.bundle)return go(`/deals/${t.dataset.deal}/bundle`,{listing:+t.dataset.bundle},'Your agent is asking about both together.');
+ if(t.dataset.swap)return go(`/deals/${t.dataset.deal}/moves`,{type:'swap',listing:+t.dataset.swap,price:0},'Swap offered. The seller decides.');
+ if(t.dataset.hold)return go(`/deals/${t.dataset.deal}/moves`,{type:'hold',days:+t.dataset.hold},'Hold requested.');
+ if(t.dataset.swapok||t.dataset.swapno)return go(`/deals/${t.dataset.swapok||t.dataset.swapno}/moves`,{type:t.dataset.swapok?'swap_ok':'swap_no'},t.dataset.swapok?'Swap accepted. Say yes to finish.':'Done. Their agent can still offer cash.');
+ if(t.dataset.holdok||t.dataset.holdno)return go(`/deals/${t.dataset.holdok||t.dataset.holdno}/moves`,{type:t.dataset.holdok?'hold_ok':'hold_no'},t.dataset.holdok?'Held.':'Done.');
  if(t.dataset.pkok)return api('POST',`/deals/${t.dataset.pkok}/moves`,{type:'pickup_ok'}).then(()=>{toast('Pickup agreed.');return load();});
  if(t.dataset.nocancel){noAsk=null;return render();}
  if(t.dataset.nowhy){
@@ -1007,7 +1041,7 @@ async function load(){
   if(!S.listings.some(l=>l.id===d.listing.id))S.listings.push(L(d.listing));
   const wid='d'+d.id;S.wants.push({id:wid,who:id(d.buyer.id),q:d.watch.q,max:d.watch.max,done:true,hidden:true});
   return{id:d.id,lid:d.listing.id,wid,yesBy:d.yes_by_day,stage:STAGE[d.state]||'no deal',price:d.price,ok:{s:d.yes?.seller===true,b:d.yes?.buyer===true},msgs:d.moves.map(m=>({from:m.side==='seller'?'s':'b',text:m.text})),
-   endText:d.end_reason?.text,pickup:d.pickup,question:d.question,compete:d.compete,others:d.others_talking,rivals:d.rivals,chat:d.chat,collected:d.collected,contactStreet:d.contact_street};
+   endText:d.end_reason?.text,pickup:d.pickup,question:d.question,bundle:d.bundle,hold:d.hold,swap:d.swap,compete:d.compete,others:d.others_talking,rivals:d.rivals,chat:d.chat,collected:d.collected,contactStreet:d.contact_street};
  });
  S.wants=S.wants.filter(w=>!w.hidden||S.deals.some(d=>d.wid===w.id));
  render();

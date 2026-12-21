@@ -98,3 +98,105 @@ test('questions: an agent never talks about the lowest price, and a buyer\u2019s
   assert.match(d.moves[1].text, /Five shelves/);
   assert.equal(d.moves[2].type, 'offer', 'then the agent gets on with the offer');
 });
+
+// ---------- bundles, holds and swaps ----------
+const lamp = { title: 'Brass reading lamp', desc: 'Warm light, works fine.', price: 15, floor: 10, cat: 'Home', cond: 'Used, good', circle: 4 };
+const desk = { title: 'Small white desk', desc: 'Compact desk, one drawer.', price: 30, floor: 22, cat: 'Furniture', cond: 'Used, good', circle: 4 };
+
+test('bundle: "both for £X" opens one deal for both items, haggled on the totals, and both sell together', () => {
+  const m = fresh();
+  const dk = m.createListing('you', desk), lp = m.createListing('you', lamp);
+  m.createWatch('alex', { listing: dk.id, max: 28 });
+  const first = m.s.deals.find(d => d.lid === dk.id && m.watch(d.wid).buyer === 'alex');
+  const b = m.bundle(first.id, 'alex', { listing: lp.id, max: 12 });
+  assert.equal(first.state, 'withdrawn');
+  assert.equal(first.why, 'bundled');
+  assert.deepEqual(b.extra, [lp.id]);
+  assert.equal(m.askOf(b), 45);
+  assert.equal(m.floorOf(b), 32);
+  assert.equal(m.maxOf(b), 40);
+  assert.equal(m.s.deals.filter(x => ['talking', 'agreed'].includes(x.state) && m.watch(x.wid).buyer === 'alex').length, 1, 'the old talks don\u2019t reopen next to the bundle');
+  const opening = b.moves[0];
+  assert.ok(opening.price < 45 && opening.price <= 40, 'Alex\u2019s agent opens on the total, within the combined budget');
+  // The walls work on the totals: Robin's agent can't go under £32, Alex's can't go over £40.
+  assert.throws(() => m.move(b.id, 'alex', { type: 'offer', price: 41 }), { code: /not_your_turn|above_max/ });
+  talk(m);
+  assert.equal(b.state, 'agreed');
+  assert.ok(b.price >= 32 && b.price <= 40);
+  m.confirm(b.id, 'you', true); m.confirm(b.id, 'alex', true);
+  assert.equal(m.listing(dk.id).status, 'sold');
+  assert.equal(m.listing(lp.id).status, 'sold');
+  const pub = m.publicDeal(b, 'alex');
+  assert.equal(pub.bundle.items.length, 2);
+  assert.equal(pub.watch.max, 40);
+});
+
+test('bundle: only the buyer, only the same seller, and not an item someone else is haggling over', () => {
+  const m = fresh();
+  const dk = m.createListing('you', desk);
+  m.createWatch('alex', { listing: dk.id, max: 28 });
+  const d = m.s.deals.find(x => x.lid === dk.id);
+  assert.throws(() => m.bundle(d.id, 'you', { listing: 1 }), { code: 'buyer_only' });
+  assert.throws(() => m.bundle(d.id, 'alex', { listing: 1 }), { code: 'other_seller' }); // Grace's desk
+  const lp = m.createListing('you', lamp);
+  m.createWatch('grace', { listing: lp.id, max: 14 });
+  assert.throws(() => m.bundle(d.id, 'alex', { listing: lp.id }), { code: 'busy' });
+});
+
+test('hold: the seller\u2019s agent agrees a short hold with a small deposit, and a long one goes to the seller', () => {
+  const m = fresh();
+  const l = m.createListing('you', bike);
+  talk(m);
+  const d = m.s.deals.find(x => x.lid === l.id);
+  m.move(d.id, 'priya', { type: 'hold', days: 2 });
+  assert.equal(d.hold.state, 'agreed', 'within Robin\u2019s 3-day hold limit: no need to ask Robin');
+  assert.equal(d.hold.deposit, Math.min(10, Math.max(2, Math.round(d.price * 0.1))));
+  assert.match(d.moves.at(-1).text, /deposit/);
+  m.move(d.id, 'priya', { type: 'hold', days: 6 });
+  assert.equal(d.hold.state, 'asked', 'longer than Robin allows: Robin decides');
+  assert.throws(() => m.move(d.id, 'priya', { type: 'hold_ok' }), { code: 'seller_only' });
+  m.move(d.id, 'you', { type: 'hold_no' });
+  assert.equal(d.hold, null);
+  assert.throws(() => m.move(d.id, 'priya', { type: 'hold', days: 9 }), { code: 'bad_days' });
+  const cheap = m.createListing('you', { ...lamp, price: 8, floor: 6, title: 'Brass doorbell' });
+  const cw = m.createWatch('alex', { listing: cheap.id, max: 8 });
+  talk(m);
+  const c = m.s.deals.find(x => x.wid === cw.id);
+  m.move(c.id, 'alex', { type: 'hold', days: 1 });
+  assert.equal(c.hold.deposit, 0, 'no deposit on small items');
+});
+
+test('swap: the buyer offers their own item plus cash; only the seller decides, and both items sell', () => {
+  const m = fresh();
+  const dk = m.createListing('you', desk);
+  const alexLamp = m.createListing('alex', lamp);
+  const w = m.createWatch('alex', { listing: dk.id, max: 28 });
+  const live = m.s.deals.find(x => x.wid === w.id);
+  assert.throws(() => m.move(live.id, 'alex', { type: 'swap', listing: dk.id }), { code: 'not_yours' });
+  if (live.turn !== 'buyer') m.move(live.id, 'you', { type: 'counter', price: 29 });
+  m.move(live.id, 'alex', { type: 'swap', listing: alexLamp.id, price: 15 });
+  assert.equal(live.swap.state, 'asked');
+  assert.equal(m.agentTurn(live), null, 'no agent decides a swap');
+  assert.throws(() => m.move(live.id, 'alex', { type: 'offer', price: 20 }), { code: 'swap_pending' });
+  m.move(live.id, 'you', { type: 'swap_ok' });
+  assert.equal(live.state, 'agreed');
+  assert.equal(live.price, 15);
+  m.confirm(live.id, 'you', true); m.confirm(live.id, 'alex', true);
+  assert.equal(m.listing(dk.id).status, 'sold');
+  assert.equal(m.listing(alexLamp.id).status, 'sold');
+  assert.equal(m.publicDeal(live, 'you').swap.listing.title, 'Brass reading lamp');
+});
+
+test('swap: a no hands the turn back to the buyer\u2019s agent for a cash offer', () => {
+  const m = fresh();
+  const dk = m.createListing('you', { ...desk, compete: true });
+  const mine = m.createListing('priya', { ...lamp, circle: 4 });
+  const w = m.createWatch('priya', { listing: dk.id, max: 26 });
+  const d = m.s.deals.find(x => x.wid === w.id);
+  if (d.turn !== 'buyer') m.move(d.id, 'you', { type: 'counter', price: 29 });
+  m.move(d.id, 'priya', { type: 'swap', listing: mine.id });
+  m.move(d.id, 'you', { type: 'swap_no' });
+  assert.equal(d.swap, null);
+  assert.equal(d.turn, 'buyer');
+  assert.equal(d.state, 'talking');
+});

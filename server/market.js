@@ -210,7 +210,7 @@ class Market {
   listing(id) { return this.s.listings.find(l => l.id === +id) || fail(404, 'no_listing', 'No listing with that id.'); }
   watch(id) { return this.s.watches.find(w => w.id === +id) || fail(404, 'no_watch', 'No watch with that id.'); }
   deal(id) { return this.s.deals.find(d => d.id === +id) || fail(404, 'no_deal', 'No deal with that id.'); }
-  dealsFor(lid) { return this.s.deals.filter(d => d.lid === lid); }
+  dealsFor(lid) { return this.s.deals.filter(d => d.lid === lid || d.extra?.includes(lid)); }
 
   search(viewer, { q, max } = {}) {
     const qs = words(q);
@@ -249,7 +249,7 @@ class Market {
   candidate(l, w) {
     if (!this.watchOpen(w) || l.seller === w.buyer || !this.visible(l, w.buyer)) return 0;
     // One deal per buyer per listing, whichever of their watches found it.
-    const past = this.s.deals.filter(d => d.lid === l.id && this.watch(d.wid).buyer === w.buyer);
+    const past = this.dealsFor(l.id).filter(d => this.watch(d.wid).buyer === w.buyer);
     if (past.some(d => ACTIVE.includes(d.state) || d.state === 'confirmed')) return 0;
     // "No thanks, not for me" sticks for good.
     if (past.some(d => d.noReason === 'not_for_me')) return 0;
@@ -303,7 +303,7 @@ class Market {
 
   standing(d, side) { // last price the given side put on the table
     for (let i = d.moves.length - 1; i >= 0; i--) { const m = d.moves[i]; if (m.side === side && m.price != null) return m.price; }
-    return side === 'seller' ? this.listing(d.lid).price : null;
+    return side === 'seller' ? this.askOf(d) : null;
   }
 
   // Every move from every agent, built-in or outside, goes through here.
@@ -314,6 +314,12 @@ class Market {
     const type = String(b.type || '');
     const text = String(b.text || '').trim().slice(0, 500);
     if (type === 'pickup' || type === 'pickup_ok') return this.pickup(d.id, actor, { slot: b.slot, place: b.place, ok: type === 'pickup_ok', text });
+    if (type === 'hold') return this.hold(d, side, { days: b.days, text });
+    if (type === 'swap') return this.swap(d, side, { listing: b.listing, price: b.price, text });
+    if (['hold_ok', 'hold_no', 'swap_ok', 'swap_no'].includes(type)) {
+      if (side !== 'seller') fail(403, 'seller_only', 'Only the seller answers that.');
+      return type.startsWith('hold') ? this.holdReply(d, type === 'hold_ok') : this.swapReply(d, type === 'swap_ok');
+    }
     if ((type === 'ask' || type === 'answer') && ACTIVE.includes(d.state)) { // free text, while talking or agreed, does not pass the turn
       if (!text) fail(422, 'bad_move', 'Say something.');
       this.record(d, side, type, null, text, false);
@@ -322,7 +328,8 @@ class Market {
       return d;
     }
     if (d.state !== 'talking') fail(409, 'not_talking', `This deal is ${d.state.replace('_', ' ')}.`);
-    if (!['offer', 'counter', 'accept', 'decline', 'ask', 'answer'].includes(type)) fail(422, 'bad_move', 'type must be offer, counter, accept, decline, ask, answer, pickup or pickup_ok.');
+    if (!['offer', 'counter', 'accept', 'decline', 'ask', 'answer'].includes(type)) fail(422, 'bad_move', 'type must be offer, counter, accept, decline, ask, answer, pickup, pickup_ok, hold, hold_ok, hold_no, swap, swap_ok or swap_no.');
+    if (d.swap?.state === 'asked') fail(409, 'swap_pending', 'Waiting for the seller to answer the swap.');
     if (d.turn !== side) fail(409, 'not_your_turn', 'Wait for the other agent to reply.');
     const other = side === 'seller' ? 'buyer' : 'seller';
     if (type === 'offer' || type === 'counter') {
@@ -331,15 +338,15 @@ class Market {
       const price = Math.round(+b.price);
       if (!(price > 0)) fail(422, 'bad_price', 'price must be more than £0.');
       // The two walls. The error only goes to the agent's own side, so it can name its own limit.
-      if (side === 'seller' && price < l.floor) fail(422, 'below_floor', 'That is below your lowest price. The market will not send it.');
-      if (side === 'buyer' && price > w.max) fail(422, 'above_max', 'That is above your top price. The market will not send it.');
+      if (side === 'seller' && price < this.floorOf(d)) fail(422, 'below_floor', 'That is below your lowest price. The market will not send it.');
+      if (side === 'buyer' && price > this.maxOf(d)) fail(422, 'above_max', 'That is above your top price. The market will not send it.');
       return this.record(d, side, type, price, text || (side === 'buyer' ? `We can do ${gbp(price)}.` : `Could you do ${gbp(price)}?`), true, !!b.final);
     }
     if (type === 'accept') {
       const p = this.standing(d, other);
       if (p == null) fail(409, 'nothing_to_accept', 'There is no price on the table yet.');
-      if (side === 'seller' && p < l.floor) fail(422, 'below_floor', 'That offer is below your lowest price.');
-      if (side === 'buyer' && p > w.max) fail(422, 'above_max', 'That price is above your top price.');
+      if (side === 'seller' && p < this.floorOf(d)) fail(422, 'below_floor', 'That offer is below your lowest price.');
+      if (side === 'buyer' && p > this.maxOf(d)) fail(422, 'above_max', 'That price is above your top price.');
       this.record(d, side, 'accept', p, text || `${gbp(p)} works. Deal.`, false);
       return this.agree(d, p);
     }
@@ -393,12 +400,14 @@ class Market {
   maybeConfirm(d) {
     if (!(d.yes.seller === true && d.yes.buyer === true)) return d;
     const l = this.listing(d.lid), w = this.watch(d.wid);
-    d.state = 'confirmed'; l.status = 'sold'; w.done = true;
+    d.state = 'confirmed'; w.done = true;
+    for (const x of this.items(d)) x.status = 'sold';
+    if (d.swap?.state === 'agreed') { const sw = this.listing(d.swap.lid); sw.status = 'sold'; this.log(sw, `Swapped for ${l.title}.`); for (const o of this.dealsFor(sw.id)) if (ACTIVE.includes(o.state)) this.end(o, 'no_deal', 'sold_to_other'); }
     this.trace('deal confirmed', { deal: d.id, listing: l.id });
     this.log(l, `Sold to ${this.name(w.buyer)} for ${gbp(d.price)}. Cash on pickup.`);
     this.notify(d, 'confirmed', `Both people said yes at ${gbp(d.price)}. Arrange pickup, cash on collection.`);
     // First to two yeses wins: close any competing deals.
-    for (const o of this.dealsFor(l.id)) if (o !== d && ACTIVE.includes(o.state)) this.end(o, 'no_deal', 'sold_to_other');
+    for (const x of this.items(d)) for (const o of this.dealsFor(x.id)) if (o !== d && ACTIVE.includes(o.state)) this.end(o, 'no_deal', 'sold_to_other');
     return d;
   }
 
@@ -420,6 +429,108 @@ class Market {
     return d;
   }
 
+  // ---------- bundles, holds and swaps ----------
+  // A bundle deal covers its main listing plus `extra` listings from the same seller. Its asking price,
+  // lowest price and the buyer's top price are the sums, so every wall and every agent works on the totals.
+  items(d) { return [this.listing(d.lid), ...(d.extra || []).map(id => this.listing(id))]; }
+  askOf(d) { return this.items(d).reduce((a, l) => a + l.price, 0); }
+  floorOf(d) { return this.items(d).reduce((a, l) => a + l.floor, 0); }
+  maxOf(d) { return this.watch(d.wid).max + (d.maxAdd || 0); }
+  // What the agents see: one "listing" and one "watch" with the totals.
+  effL(d) {
+    if (!d.extra?.length) return this.listing(d.lid);
+    const ls = this.items(d);
+    return { ...ls[0], title: ls.map(l => l.title).join(' + '), desc: ls.map(l => `${l.title}: ${l.desc}`).join(' '), price: this.askOf(d), floor: this.floorOf(d) };
+  }
+  effW(d) { const w = this.watch(d.wid); return d.maxAdd ? { ...w, max: this.maxOf(d) } : w; }
+
+  // "Both for £30": the buyer adds another listing from the same seller. The current talks close and a
+  // bundle deal opens with both items, so the haggle starts fresh on the total.
+  bundle(dealId, actor, b = {}) {
+    const d = this.deal(dealId), side = this.side(d, actor);
+    if (side !== 'buyer') fail(403, 'buyer_only', 'Only the buyer can add items to a deal.');
+    if (!ACTIVE.includes(d.state)) fail(409, 'not_talking', `This deal is ${d.state.replace('_', ' ')}.`);
+    const main = this.listing(d.lid), add = this.listing(b.listing);
+    if (add.seller !== main.seller) fail(422, 'other_seller', 'A bundle can only have items from the same seller.');
+    if (add.status !== 'live' || !this.visible(add, actor)) fail(404, 'no_listing', 'That listing isn\u2019t available.');
+    if ([d.lid, ...(d.extra || [])].includes(add.id)) fail(409, 'already_in', 'That item is already in this deal.');
+    if (!this.listingFree(add) && !this.dealsFor(add.id).every(o => this.watch(o.wid).buyer === actor)) fail(409, 'busy', 'Another buyer is talking about that item. Try again later.');
+    const plus = b.max != null ? Math.round(+b.max) : add.price;
+    if (!(plus > 0)) fail(422, 'bad_max', 'max must be more than £0: the most you\u2019d pay for the extra item.');
+    const w = this.watch(d.wid);
+    const nd = { id: ++this.s.seq, lid: d.lid, extra: [...(d.extra || []), add.id], maxAdd: (d.maxAdd || 0) + plus, wid: d.wid, state: 'talking', turn: 'buyer', moves: [], day: this.s.day, lastDay: this.s.day, price: null, yes: null, tokens: null, from: d.id };
+    // Open the bundle first, so ending the old talks doesn't hand the same items straight back to this buyer.
+    this.s.deals.push(nd);
+    for (const o of this.dealsFor(add.id)) if (o !== nd && ACTIVE.includes(o.state) && this.watch(o.wid).buyer === actor) this.end(o, 'withdrawn', 'bundled');
+    this.end(d, 'withdrawn', 'bundled');
+    this.trace('bundle opened', { deal: nd.id, listings: [nd.lid, ...nd.extra].join(',') });
+    this.log(main, `${this.name(w.buyer)}'s agent asked about ${add.title} too, as a bundle.`);
+    this.notify(nd, 'match', 'Bundle deal opened. The buyer\u2019s agent moves first.');
+    if (!this.person(w.buyer).outside) this.agentStep(nd);
+    return nd;
+  }
+
+  // "Can you hold it till Saturday?" After the price is agreed, the buyer asks the seller to keep it for
+  // up to 7 days. The seller's agent says yes up to its person's hold limit (3 days unless they changed
+  // it), asking a small deposit on items of £20 or more; longer holds go to the seller to decide.
+  hold(d, side, b) {
+    if (side !== 'buyer') fail(403, 'buyer_only', 'Only the buyer asks for a hold.');
+    if (!['agreed', 'confirmed'].includes(d.state)) fail(409, 'not_agreed', 'Ask for a hold once the price is agreed.');
+    const days = Math.round(+b.days);
+    if (!(days >= 1 && days <= 7)) fail(422, 'bad_days', 'A hold is 1 to 7 days.');
+    const l = this.listing(d.lid), sp = this.person(l.seller), price = d.price || this.askOf(d);
+    const deposit = price >= 20 ? Math.min(10, Math.max(2, Math.round(price * 0.1))) : 0;
+    d.hold = { until: this.s.day + days, deposit, state: 'asked' };
+    this.record(d, 'buyer', 'hold', null, String(b.text || '').trim().slice(0, 300) || `Could you hold it for ${days} day${days > 1 ? 's' : ''}, until day ${d.hold.until}?`, false);
+    if (!sp.outside && days <= (sp.holdDays ?? 3)) this.holdReply(d, true);
+    else this.notify(d, 'hold', `The buyer asks you to hold it until day ${d.hold.until}${deposit ? `, with a ${gbp(deposit)} deposit` : ''}. Reply with hold_ok or hold_no.`, 'seller');
+    return d;
+  }
+  holdReply(d, yes) {
+    if (d.hold?.state !== 'asked') fail(409, 'nothing_to_answer', 'There is no hold request to answer.');
+    if (yes) {
+      d.hold.state = 'agreed';
+      this.record(d, 'seller', 'hold_ok', null, `Yes, held until day ${d.hold.until}.${d.hold.deposit ? ` A ${gbp(d.hold.deposit)} deposit keeps it, taken off the price at pickup.` : ''}`, false);
+    } else {
+      d.hold = null;
+      this.record(d, 'seller', 'hold_no', null, 'Sorry, my person can\u2019t hold it that long. Pickup at the agreed time works.', false);
+    }
+    this.notify(d, 'hold', yes ? 'Hold agreed.' : 'Hold declined.', 'buyer');
+    return d;
+  }
+
+  // A swap: the buyer offers one of their own live listings, plus any cash top-up, instead of a price.
+  // Only the seller can judge a swap, so their agent never decides it: the seller taps yes or no.
+  swap(d, side, b) {
+    if (side !== 'buyer') fail(403, 'buyer_only', 'Only the buyer offers a swap.');
+    if (d.state !== 'talking') fail(409, 'not_talking', `This deal is ${d.state.replace('_', ' ')}.`);
+    const w = this.watch(d.wid), mine = this.listing(b.listing);
+    if (mine.seller !== w.buyer || mine.status !== 'live') fail(422, 'not_yours', 'Swap one of your own live listings.');
+    const top = Math.round(+(b.price ?? 0));
+    if (!(top >= 0)) fail(422, 'bad_price', 'The top-up can\u2019t be negative.');
+    if (top > this.maxOf(d)) fail(422, 'above_max', 'That is above your top price. The market will not send it.');
+    d.swap = { lid: mine.id, topUp: top, state: 'asked' };
+    this.record(d, 'buyer', 'swap', null, String(b.text || '').trim().slice(0, 300) || `Would you swap for my ${mine.title}${top ? ` plus ${gbp(top)}` : ''}?`, false);
+    this.notify(d, 'swap', `The buyer offers a swap: ${mine.title}${top ? ` plus ${gbp(top)}` : ''}. Your person decides.`, 'seller');
+    const l = this.listing(d.lid);
+    this.log(l, `${this.name(w.buyer)} offered a swap: their ${mine.title}${top ? ` plus ${gbp(top)}` : ''}. Only you can decide that one.`);
+    return d;
+  }
+  swapReply(d, yes) {
+    if (d.swap?.state !== 'asked') fail(409, 'nothing_to_answer', 'There is no swap to answer.');
+    if (!yes) {
+      const mine = this.listing(d.swap.lid);
+      d.swap = null;
+      this.record(d, 'seller', 'swap_no', null, `Thanks, but my person would rather not swap for the ${mine.title}.`, false);
+      d.turn = 'buyer';
+      this.notify(d, 'swap', 'Swap declined. You can make a cash offer.', 'buyer');
+      return d;
+    }
+    d.swap.state = 'agreed';
+    this.record(d, 'seller', 'swap_ok', null, 'My person is happy to swap. Deal.', false);
+    return this.agree(d, d.swap.topUp);
+  }
+
   // ---------- pickup: agents agree a time and place, people only step in when their times don't meet ----------
   slotsOf(id) { const p = this.s.people[id]; const s = (p?.slots || []).filter(x => SLOTS.includes(x)); return s.length ? s : SLOTS; }
   placeFor(l, buyer) {
@@ -437,7 +548,8 @@ class Market {
       p.slots = SLOTS.filter(x => s.includes(x));
     }
     if ('place' in b) p.place = b.place === 'meet' ? 'meet' : 'door';
-    return { slots: this.slotsOf(id), place: p.place || 'door' };
+    if ('holdDays' in b) { const h = Math.round(+b.holdDays); if (!(h >= 0 && h <= 7)) fail(422, 'bad_hold', 'holdDays is 0 to 7.'); p.holdDays = h; }
+    return { slots: this.slotsOf(id), place: p.place || 'door', holdDays: p.holdDays ?? 3 };
   }
 
   settlePickup(d) {
@@ -505,7 +617,7 @@ class Market {
 
   // Why a deal ended, in the words of the side reading it. Never names the other side's secret price.
   reasonText(d, side) {
-    const l = this.listing(d.lid), w = this.watch(d.wid);
+    const l = this.effL(d), w = this.effW(d);
     const them = side === 'buyer' ? this.publicPerson(l.seller, w.buyer).name : this.publicPerson(w.buyer, l.seller).name;
     const buyer = side === 'buyer';
     const lastBuyer = [...d.moves].reverse().find(m => m.side === 'buyer' && m.price != null)?.price;
@@ -522,6 +634,7 @@ class Market {
       }
       case 'paused': return buyer ? `${them} paused the listing. Your agent will try again if it comes back.` : 'You paused the listing.';
       case 'circle': return buyer ? `${them} changed who can see it.` : 'You changed who can see it.';
+      case 'bundled': return buyer ? 'Your agent moved this into a bundle deal.' : `${them} asked for a bundle, so the talks moved to a new deal.`;
       case 'watch_stopped': return buyer ? 'You stopped watching for this.' : `${them} stopped looking.`;
       default: return d.why || '';
     }
@@ -547,7 +660,8 @@ class Market {
     const l = this.listing(d.lid), w = this.watch(d.wid);
     const side = d.turn, who = side === 'seller' ? l.seller : w.buyer;
     if (!this.isBuiltIn(who)) return null;
-    const plan = side === 'seller' ? agents.seller(d, l, this) : agents.buyer(d, l, w, this);
+    if (d.swap?.state === 'asked') return null; // only the seller decides a swap
+    const plan = side === 'seller' ? agents.seller(d, this.effL(d), this) : agents.buyer(d, this.effL(d), this.effW(d), this);
     return plan ? { side, who, plan } : null;
   }
 
@@ -629,7 +743,7 @@ class Market {
     const l = this.listing(d.lid), w = this.watch(d.wid);
     const out = {
       id: d.id, state: d.state, your_side: side, turn: d.turn, listing: this.publicListing(l, viewer),
-      watch: side === 'buyer' ? { id: w.id, q: w.q, max: w.max } : { q: w.q },
+      watch: side === 'buyer' ? { id: w.id, q: w.q, max: this.maxOf(d) } : { q: w.q },
       buyer: this.publicPerson(w.buyer, viewer), seller: this.publicPerson(l.seller, viewer),
       moves: d.moves.map(m => ({ side: m.side, type: m.type, price: m.price, text: m.text, day: m.day })),
       slots: SLOTS,
@@ -646,6 +760,9 @@ class Market {
     }
     if (d.why) out.end_reason = { code: d.why, text: this.reasonText(d, side) };
     if (d.pickup) out.pickup = { ...d.pickup, by: d.pickup.by };
+    if (d.extra?.length) out.bundle = { items: this.items(d).map(x => ({ id: x.id, title: x.title, price: x.price, img: x.img || undefined, category: x.cat })), asking: this.askOf(d) };
+    if (d.hold) out.hold = { ...d.hold };
+    if (d.swap) { const sw = this.listing(d.swap.lid); out.swap = { state: d.swap.state, top_up: d.swap.topUp, listing: { id: sw.id, title: sw.title, price: sw.price, img: sw.img || undefined, category: sw.cat } }; }
     if (d.question && ACTIVE.includes(d.state)) out.question = { text: d.question.text, waiting_for: 'seller' };
     if (side === 'buyer') {
       out.watch.q = w.q;
@@ -674,7 +791,7 @@ class Market {
       watches: this.s.watches.filter(w => this.watchOpen(w) || w.buyer === viewer).map(w => w.buyer === viewer ? { id: w.id, buyer: w.buyer, q: w.q, label: w.label ?? cleanQ(w.q), max: w.max, listing: w.lid, done: w.done, stopped: !!w.stopped, expires: w.expires } : { id: w.id, buyer: w.buyer, q: w.label ?? cleanQ(w.q), listing: w.lid, outside: !!this.s.people[w.buyer]?.outside }),
       deals: this.s.deals.filter(d => { try { this.side(d, viewer); return true; } catch { return false; } }).map(d => this.publicDeal(d, viewer)),
       outside: !!me.outside,
-      prefs: me.outside ? null : { slots: this.slotsOf(viewer), place: me.place || 'door' }, slot_options: SLOTS
+      prefs: me.outside ? null : { slots: this.slotsOf(viewer), place: me.place || 'door', holdDays: me.holdDays ?? 3 }, slot_options: SLOTS
     };
   }
 }

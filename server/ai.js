@@ -197,7 +197,7 @@ function createAgentRunner({ market, llm, onChange = () => {}, log = () => {}, m
   async function turn(m, d) {
     const t = m.agentTurn(d);
     if (!t) return false;
-    const l = m.listing(d.lid), w = m.watch(d.wid);
+    const l = m.effL(d), w = m.effW(d);
     const n = d.moves.length;
     const others = m.dealsFor(l.id).some(o => o !== d && ['talking', 'agreed'].includes(o.state));
     const ctx = { side: t.side, d, l, w, name: m.name(t.who), scripted: t.plan, others };

@@ -231,6 +231,7 @@ async function route(req, res) {
       return { watch: { id: w.id, q: w.q, max: w.max, listing: w.lid, done: w.done, expires_day: w.expires }, deals: market.s.deals.filter(d => d.wid === w.id && ['talking', 'agreed'].includes(d.state)).map(d => market.publicDeal(d, who)) };
     }
     if (m === 'DELETE' && (mm = p.match(/^\/watches\/(\d+)$/))) { mut = true; const w = market.updateWatch(actor(req), mm[1], { stop: true }); return { watch: { id: w.id, done: w.done } }; }
+    if (m === 'POST' && (mm = p.match(/^\/deals\/(\d+)\/bundle$/))) { mut = true; const who = actor(req); return market.publicDeal(market.bundle(mm[1], who, await readBody(req)), who); }
     if (m === 'POST' && (mm = p.match(/^\/deals\/(\d+)\/messages$/))) { mut = true; const who = actor(req); return market.publicDeal(market.say(mm[1], who, (await readBody(req)).text), who); }
     if (m === 'POST' && (mm = p.match(/^\/deals\/(\d+)\/collected$/))) { mut = true; const who = actor(req); return market.publicDeal(market.collected(mm[1], who), who); }
     if (m === 'GET' && p === '/deals') { const who = actor(req); return { deals: market.view(who).deals }; }

@@ -65,7 +65,13 @@ section[hidden]{display:none}
 .empty{padding:30px;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:18px}
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:24px;align-items:start}
 @media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:520px){.two{grid-template-columns:minmax(0,1fr)}nav button{padding:10px 12px;font-size:15px}}
+@media(max-width:520px){.two{grid-template-columns:minmax(0,1fr)}nav button{padding:10px 12px;font-size:15px}
+ .top{padding:14px 0 8px;gap:10px}.top p{display:none}h1{font-size:30px}}
+.note{background:var(--card);border-left:4px solid var(--band);border-radius:8px;padding:8px 12px;margin:10px 0 0;font-size:14px}
+.inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.inline input{flex:1 1 160px;width:auto}
+.wlist li{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.wlist button{min-height:36px;padding:4px 12px;font-size:14px}
+.near{margin-top:6px}
 .err{color:var(--acc);font-weight:600;font-size:14px;margin:8px 0 0}
 details.past{margin-top:24px}details.past summary{cursor:pointer;font:600 18px Outfit,sans-serif;min-height:44px;display:flex;align-items:center}
 .edit{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:8px}
@@ -166,7 +172,7 @@ footer{border-top:1px solid var(--line);padding:18px 0;color:var(--mute);font-si
     <div class="chips" id="wantEx"></div>
     <div class="row"><button id="addWant">Start watching</button><span class="muted" id="wantState"></span></div>
     <h3 style="margin-top:20px">My agent is watching for</h3>
-    <ul class="log" id="myWants"></ul>
+    <ul class="log wlist" id="myWants"></ul>
    </div>
    <div class="card">
     <h3>Neighbours' agents are watching for</h3>
@@ -176,6 +182,7 @@ footer{border-top:1px solid var(--line);padding:18px 0;color:var(--mute);font-si
   </div>
   <h2 style="margin-top:34px">Around you now</h2>
   <p class="muted" style="margin-top:0">Only listings you are allowed to see, based on how you know the seller.</p>
+  <input id="feedQ" type="search" placeholder="Search what's around you" aria-label="Search listings around you" style="max-width:420px;margin-bottom:14px">
   <div id="feed" class="grid"></div>
  </section>
 
@@ -354,9 +361,9 @@ function findMatches(){
    if(S.deals.some(d=>d.lid===l.id&&['agreed','done','talking'].includes(d.stage)))continue;
    if(score(l,w)>0){
     const d={id:++seq,lid:l.id,wid:w.id,stage:'talking',msgs:[],offer:null,day:S.day};
-    const offer=Math.min(l.price,w.max);
+    const offer=l.price<=w.max?Math.round(l.price*.85):Math.min(Math.round(w.max*.85),w.max-1);
     d.offer=offer;
-    d.msgs.push({from:'b',text:`Hi, I'm ${w.who==='you'?'buying for a neighbour who\u2019s':agentOf(w.who)+'. They\u2019re'} after ${w.q}. Is "${l.title}" still available? We can do ${gbp(offer)}.`});
+    d.msgs.push({from:'b',text:`Hi, I'm ${w.who==='you'?'your agent':agentOf(w.who)}. Is "${l.title}" still available? We could do ${gbp(offer)}.`});
     S.deals.push(d);
     logL(l,'agent',`${PEOPLE[w.who].name}'s agent got in touch and offered ${gbp(offer)}.`);
    }
@@ -368,13 +375,14 @@ function stepDeal(d){
  if(!l||!w||d.stage!=='talking')return;
  const last=d.msgs[d.msgs.length-1];
  if(last.from==='b'){
-  if(d.offer>=l.price){d.msgs.push({from:'s',text:`Yes, ${gbp(d.offer)} works. I'll check with ${l.seller==='you'?'you':PEOPLE[l.seller].name} and suggest a pickup time.`});agree(d,l,w);}
+  if(d.offer>=l.price){d.msgs.push({from:'s',text:`Yes, ${gbp(d.offer)} works. I'll check with ${l.seller==='you'?'you':PEOPLE[l.seller].name}.`});agree(d,l,w);}
   else if(d.final){if(d.offer>=l.floor){d.msgs.push({from:'s',text:`Fair enough, ${gbp(d.offer)} it is.`});agree(d,l,w);}else{d.stage='no deal';d.msgs.push({from:'s',text:`Sorry, we can't go that low. Good luck with the search!`});logL(l,'agent',`No deal with ${agentOf(w.who)} (too low).`);}}
-  else if(d.offer>=l.floor){const c=Math.round((d.offer+l.price)/2);d.counter=c;d.msgs.push({from:'s',text:`It's had good interest. Could you meet in the middle at ${gbp(c)}?`});}
-  else{const c=Math.max(l.floor,Math.round(l.price*.9));d.counter=c;d.msgs.push({from:'s',text:`That's a bit low for us, sorry. The best I can do is ${gbp(c)}.`});}
+  else if(d.offer>=l.floor){let c=Math.round((d.offer+l.price)/2);if(c<=l.floor)c=Math.min(l.price,l.floor+1);d.counter=c;d.msgs.push({from:'s',text:`Could you meet in the middle at ${gbp(c)}?`});}
+  else{const c=Math.min(l.price,Math.max(l.floor+1,Math.round(l.price*.9)));d.counter=c;d.msgs.push({from:'s',text:`That's a bit low for us, sorry. Could you do ${gbp(c)}?`});}
  }else{
-  if(d.counter<=w.max){d.offer=d.counter;d.msgs.push({from:'b',text:`${gbp(d.counter)} is within budget. Deal.`});agree(d,l,w);}
-  else{d.offer=w.max;d.final=true;d.msgs.push({from:'b',text:`Our budget is ${gbp(w.max)}. Would you take that as a final offer?`});}
+  if(d.counter<=w.max){d.offer=d.counter;d.msgs.push({from:'b',text:`${gbp(d.counter)} works for us. Deal.`});agree(d,l,w);}
+  else if(!d.final&&w.max-1>d.offer){d.offer=w.max-1;d.final=true;d.msgs.push({from:'b',text:`We can stretch to ${gbp(d.offer)}, and that's our best. Would that work?`});}
+  else{d.stage='no deal';d.msgs.push({from:'b',text:'That\u2019s more than we can do, sorry. Good luck with the sale!'});}
  }
 }
 function agree(d,l,w){
@@ -417,6 +425,17 @@ function tick(){
 const needsYou=d=>{const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);return(l.seller==='you'&&!d.ok.s)||(w.who==='you'&&!d.ok.b);};
 
 // ---------- render ----------
+// What the viewer's own agent is doing about a listing in the feed.
+function buyerNote(l){
+ if(!SERVER)return'';
+ const mine=S.deals.filter(d=>d.lid===l.id&&S.wants.find(w=>w.id===d.wid)?.who==='you');
+ const d=mine.find(x=>x.stage==='talking'||x.stage==='agreed');
+ if(d)return`<p class="note">${d.stage==='talking'?'Your agent is talking to the seller about this.':`Your agent agreed ${gbp(d.price)}. Say yes in Agent deals.`}</p>`;
+ if(S.wants.some(w=>w.who==='you'&&!w.done&&w.listing===l.id))return`<p class="note">Your agent is waiting for a turn on this. Another buyer is talking to the seller first.</p>`;
+ if(getting===l.id)return`<form class="get" data-getform="${l.id}"><label for="gMax">Your top price, £ (your agent keeps this secret)</label>
+ <div class="inline"><input id="gMax" type="number" min="1" value="${l.price}"><button type="submit">Ask my agent</button><button type="button" class="ghost" data-getcancel="1">Cancel</button></div></form>`;
+ return`<div class="row"><button class="ghost" data-get="${l.id}">Get this for me</button></div>`;
+}
 function listingCard(l,opts={}){
  const ini=l.cat.split(/\s/)[0][0];
  return `<article class="card listing">
@@ -435,9 +454,10 @@ function listingCard(l,opts={}){
  </div>
  ${editing===l.id?editForm(l):''}
  <ul class="log">${l.log.length?l.log.map(e=>`<li><b>Day ${e.day}.</b> ${esc(e.text)}</li>`).join(''):`<li class="muted">${SERVER?'Your agent will report here as it works.':'Your agent will report here. Try "Skip ahead a day".'}</li>`}</ul>`:''}
+ ${opts.buy?buyerNote(l):''}
  </article>`;
 }
-let editing=null,forceMine=false;
+let editing=null,forceMine=false,getting=null,forceFeed=false,noAsk=null,wEditing=null;
 function editForm(l){
  return `<form class="edit" data-form="${l.id}">
  <label for="eTitle">Title</label><input id="eTitle" value="${esc(l.title)}">
@@ -461,31 +481,67 @@ function render(){
  const mine=S.listings.filter(l=>l.seller==='you');
  // Don't redraw a listing form the seller is typing in.
  if(!editing||forceMine)$('mine').innerHTML=mine.length?mine.map(l=>listingCard(l,{mine:true})).join(''):'<div class="empty">Nothing listed yet. Try one of the examples above.</div>';
- const feed=S.listings.filter(l=>l.seller!=='you'&&l.status==='live'&&visible(l,'you'));
- $('feed').innerHTML=feed.map(l=>listingCard(l)).join('');
- $('myWants').innerHTML=S.wants.filter(w=>w.who==='you'&&!w.done).map(w=>`<li>${esc(w.q)} <span class="muted">· up to ${gbp(w.max)}</span></li>`).join('')||'<li class="muted">Nothing yet.</li>';
+ const fq=words($('feedQ').value);
+ const feed=S.listings.filter(l=>l.seller!=='you'&&l.status==='live'&&visible(l,'you')&&(!fq.length||fq.every(x=>words(`${l.title} ${l.desc} ${l.cat} ${(l.kw||[]).join(' ')}`).some(y=>y.startsWith(x)))));
+ // Don't redraw the feed while the buyer is typing a top price.
+ if(getting==null||forceFeed)$('feed').innerHTML=feed.map(l=>listingCard(l,{buy:true})).join('')||`<div class="empty">${fq.length?'Nothing around you matches that. Tell your agent to watch for it above.':'Nothing listed around you yet.'}</div>`;
+ forceFeed=false;
+ if(SERVER)renderWants();
+ else $('myWants').innerHTML=S.wants.filter(w=>w.who==='you'&&!w.done).map(w=>`<li>${esc(w.q)} <span class="muted">· up to ${gbp(w.max)}</span></li>`).join('')||'<li class="muted">Nothing yet.</li>';
  $('theirWants').innerHTML=S.wants.filter(w=>w.who!=='you').map(w=>`<li><b>${esc(PEOPLE[w.who].name)}</b>${w.outside||PEOPLE[w.who].outside?' <span class="tag">outside agent</span>':''}: ${esc(w.q)} ${w.max?`<span class="muted">· up to ${gbp(w.max)}</span>`:''}</li>`).join('')||'<li class="muted">Nobody yet.</li>';
  forceMine=false;
- const ds=[...S.deals].reverse(),open=ds.filter(d=>d.stage!=='no deal'&&d.stage!=='done'),past=ds.filter(d=>d.stage==='no deal'||d.stage==='done');
+ const ds=[...S.deals].reverse();
+ const open=ds.filter(d=>d.stage==='talking'||d.stage==='agreed').sort((a,b)=>(needsYou(b)&&b.stage==='agreed')-(needsYou(a)&&a.stage==='agreed'));
+ const collect=ds.filter(d=>SERVER&&d.stage==='done'&&!d.collected);
+ const past=ds.filter(d=>!open.includes(d)&&!collect.includes(d));
  const wasOpen=document.querySelector('details.past')?.open;
- $('deals').innerHTML=(open.length?open.map(dealCard).join(''):`<div class="empty">No live deals. ${SERVER?'List something, or tell your agent what you want. Agents get to work straight away.':'List something, or tell your agent what you want, then skip ahead a day.'}</div>`)
+ // Keep anything typed in a pickup message box across the 4-second refresh.
+ const typed={};let focus=null;
+ document.querySelectorAll('#deals form.say input').forEach(i=>{typed[i.form.dataset.say]=i.value;if(i===document.activeElement)focus=i.form.dataset.say;});
+ $('deals').innerHTML=(open.length||collect.length?open.map(dealCard).join(''):`<div class="empty">No live deals. ${SERVER?'List something, or tell your agent what you want. Agents get to work straight away.':'List something, or tell your agent what you want, then skip ahead a day.'}</div>`)
+  +(collect.length?`<h3 style="grid-column:1/-1;margin:10px 0 0">To collect</h3>${collect.map(dealCard).join('')}`:'')
   +(past.length?`<details class="past"${wasOpen?' open':''} style="grid-column:1/-1"><summary>Past deals (${past.length})</summary><div class="grid">${past.map(dealCard).join('')}</div></details>`:'');
+ for(const [id,v] of Object.entries(typed)){const i=document.querySelector(`#deals form[data-say="${id}"] input`);if(i){i.value=v;if(focus===id){i.focus();i.setSelectionRange(v.length,v.length);}}}
  const n=S.deals.filter(d=>d.stage==='agreed'&&needsYou(d)).length;
  $('dealN').hidden=!n;$('dealN').textContent=n;
 }
 function dealCard(d){
  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);
  const sN=PEOPLE[l.seller].name,bN=PEOPLE[w.who].name;
- const you=l.seller==='you'?'s':w.who==='you'?'b':null;
- const tag={talking:'<span class="tag hot">Agents talking</span>',agreed:'<span class="tag hot">Agreed, needs a yes</span>',done:'<span class="tag ok">Done</span>','no deal':'<span class="tag">No deal</span>'}[d.stage];
+ const you=l.seller==='you'?'s':w.who==='you'?'b':null,them=you==='s'?'b':'s',other=you==='s'?bN:sN;
+ const youYes=!!(you&&d.ok[you]);
+ const tag=d.stage==='talking'?'<span class="tag hot">Agents talking</span>'
+  :d.stage==='agreed'?(you&&!youYes?'<span class="tag hot">Needs your yes</span>':`<span class="tag">Waiting for ${esc(you?other:'a yes')}</span>`)
+  :d.stage==='done'?(SERVER&&!d.collected?'<span class="tag hot">To collect</span>':'<span class="tag ok">Done</span>')
+  :'<span class="tag">No deal</span>';
+ const live=d.stage==='talking'||d.stage==='agreed';
+ let note='';
+ if(live&&you==='b'&&d.compete)note=`<p class="note">Several buyers can go for this${d.others?` (${d.others} other${d.others>1?'s':''} talking now)`:''}. The first deal that both people say yes to gets it${d.stage==='agreed'&&!youYes?', so say yes soon if you want it':''}.</p>`;
+ if(live&&you==='s'&&d.rivals?.length)note=`<p class="note">Other buyers for this: ${d.rivals.map(r=>`${esc(r.buyer)}${r.price?' '+gbp(r.price):''} (${r.state==='agreed'?(r.buyer_said_yes?'agreed, said yes':'agreed'):'still talking'})`).join(' · ')}. The first deal you both say yes to wins, and the others end.</p>`;
+ let agreed='';
+ if(d.stage==='agreed'){
+  agreed=`<p style="margin:12px 0 0"><b>${gbp(d.price)}</b> agreed. ${you?(youYes?`Your yes is in. Waiting for ${esc(other)} to say yes.`:`${esc(other)} ${d.ok[them]?'has said yes':'hasn\u2019t said yes yet'}.`):`Seller ${d.ok.s?'said yes':'still to say yes'} · buyer ${d.ok.b?'said yes':'still to say yes'}.`}</p>
+  ${d.yesBy?`<p class="muted" style="margin:4px 0 0">Both of you need to say yes by day ${d.yesBy}, or the deal lapses and the item goes back on sale.</p>`:''}`;
+  if(you&&!youYes)agreed+=noAsk===d.id
+   ?`<p style="margin:12px 0 0"><b>Why not?</b> It tells your agent what to do next.</p><div class="row"><button class="ghost" data-nowhy="not_for_me" data-deal="${d.id}">Not for me</button><button class="ghost" data-nowhy="too_expensive" data-deal="${d.id}">Too expensive</button><button class="ghost" data-nocancel="1">Back</button></div>`
+   :`<div class="row"><button data-yes="${d.id}">Yes, ${you==='s'?'sell':'buy'} for ${gbp(d.price)}</button><button class="ghost" data-no="${d.id}">No thanks</button></div>`;
+ }
+ let done='';
+ if(d.stage==='done'){
+  if(!SERVER)done=`<p style="margin:12px 0 0">Sold for <b>${gbp(d.price)}</b>. ${you?`Arrange pickup with ${esc(other)}.`:'Pickup is arranged between the two of them.'} Pay cash on collection.</p>`;
+  else{
+   done=`<p style="margin:12px 0 0">${you==='b'?`You bought it for <b>${gbp(d.price)}</b>.`:you==='s'?`You sold it for <b>${gbp(d.price)}</b>.`:`Sold for <b>${gbp(d.price)}</b>.`} ${you?`Arrange pickup with ${esc(other)}${d.contactStreet&&!other.includes(d.contactStreet)?` (${esc(d.contactStreet)})`:''}.`:''} Pay cash on collection.${d.collected?' Collected.':''}</p>`;
+   if(you&&(d.chat?.length||!d.collected))done+=`<div class="chat">${(d.chat||[]).map(c=>{const mine=(c.side==='seller')===(you==='s');return`<div class="msg ${mine?'b':'s'}"><small>${mine?'You':esc(other)}</small>${esc(c.text)}</div>`;}).join('')}</div>`;
+   if(you&&!d.collected)done+=`<form class="say" data-say="${d.id}"><div class="inline" style="margin-top:10px"><input name="t" maxlength="500" placeholder="Message ${esc(other)} about pickup" aria-label="Message ${esc(other)} about pickup"><button type="submit">Send</button></div></form>
+   <div class="row"><button class="ghost" data-collected="${d.id}">Mark as collected</button></div>`;
+  }
+ }
  return `<article class="card">
  <div class="row" style="margin:0;justify-content:space-between"><h3>${esc(l.title)}</h3>${tag}</div>
  <div class="muted">Seller: ${esc(sN)} · Buyer: ${esc(bN)}${PEOPLE[w.who].outside?' (outside agent)':''}</div>
  <div class="chat">${d.msgs.map(m=>`<div class="msg ${m.from}"><small>${esc(agentOf(m.from==='s'?l.seller:w.who))}</small>${esc(m.text)}</div>`).join('')}</div>
- ${d.stage==='agreed'?`<p style="margin:12px 0 0"><b>${gbp(d.price)}</b>. Seller ${d.ok.s?'said yes':'still to say yes'} · buyer ${d.ok.b?'said yes':'still to say yes'}.</p>
- ${d.yesBy?`<p class="muted" style="margin:4px 0 0">Both people need to say yes by day ${d.yesBy}, or the deal lapses and the item goes back on sale.</p>`:''}
- ${you&&!d.ok[you]?`<div class="row"><button data-yes="${d.id}">Yes, ${you==='s'?'sell':'buy'} for ${gbp(d.price)}</button><button class="ghost" data-no="${d.id}">No thanks</button></div>`:''}`:''}
- ${d.stage==='done'?`<p style="margin:12px 0 0">Sold for <b>${gbp(d.price)}</b>. ${you?`Arrange pickup with ${esc(you==='s'?bN:sN)}.`:'Pickup is arranged between the two of them.'} Pay cash on collection.</p>`:''}
+ ${note}${agreed}${done}
+ ${d.stage==='no deal'&&d.endText?`<p style="margin:12px 0 0">${esc(d.endText)}</p>`:''}
  ${d.stage==='talking'?`<p class="muted" style="margin:10px 0 0">${SERVER?'Your agent replies within a few minutes.':'Skip ahead a day to see the next reply.'}</p>`:''}
  </article>`;
 }
@@ -501,6 +557,7 @@ $('wantEx').onclick=e=>{const b=e.target.closest('[data-w]');if(b)$('want').valu
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;show(b.dataset.tab);};
 function show(t){
  document.querySelectorAll('nav [data-tab]').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===t));
+ const nb=document.querySelector(`nav [data-tab=${t}]`),nv=nb.parentElement;nv.scrollLeft=nb.offsetLeft-(nv.clientWidth-nb.offsetWidth)/2;
  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='tab-'+t);
  if(location.hash!=='#'+t)history.replaceState(null,'','#'+t);
 }
@@ -594,10 +651,43 @@ $('mine').addEventListener('submit',async e=>{
  if(ch.price!==l.price)logL(l,'agent',`You changed the price from ${gbp(l.price)} to ${gbp(ch.price)}.`);
  Object.assign(l,ch);editing=null;forceMine=true;findMatches();render();toast('Saved.');
 });
+$('deals').onsubmit=e=>{
+ const f=e.target.closest('form.say');if(!f)return;e.preventDefault();
+ const i=f.querySelector('input'),text=i.value.trim();if(!text)return i.focus();
+ api('POST',`/deals/${f.dataset.say}/messages`,{text}).then(()=>{i.value='';return load();});
+};
+$('feedQ').oninput=()=>{forceFeed=true;render();};
+$('feed').onclick=e=>{
+ const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.get){getting=+t.dataset.get;forceFeed=true;render();$('gMax').focus();$('gMax').select();}
+ if(t.dataset.getcancel){getting=null;forceFeed=true;render();}
+};
+$('feed').onsubmit=async e=>{
+ const f=e.target.closest('form.get');if(!f)return;e.preventDefault();
+ const max=+$('gMax').value;if(!(max>0)){toast('Set a top price above £0.');return;}
+ const l=S.listings.find(x=>x.id==f.dataset.getform);
+ const r=await api('POST','/watches',{listing:l.id,max}).catch(()=>null);if(!r)return;
+ getting=null;forceFeed=true;
+ toast(r.deals?.length?'Your agent is on it. See Agent deals.':'Your agent will start as soon as the seller is free.');
+ await load();
+};
 $('mine').onclick=e=>{const id=e.target.dataset.pause;if(id&&SERVER){const l=S.listings.find(x=>x.id==id);return api('PATCH','/listings/'+id,{status:l.status==='live'?'paused':'live'}).then(load);}if(id){const l=S.listings.find(x=>x.id==id);l.status=l.status==='live'?'paused':'live';logL(l,'agent',l.status==='live'?'Relisted.':'Paused. Hidden from buyers.');render();}};
 $('deals').onclick=e=>{
- const y=e.target.dataset.yes,n=e.target.dataset.no;const d=S.deals.find(x=>x.id==(y||n));if(!d)return;
- if(SERVER)return api('POST',`/deals/${d.id}/confirm`,{yes:!!y}).then(r=>{if(r.state==='confirmed')toast('Done! Both people said yes. Cash on pickup.');return load();});
+ const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.nocancel){noAsk=null;return render();}
+ if(t.dataset.nowhy){
+  const why=t.dataset.nowhy;noAsk=null;
+  return api('POST',`/deals/${t.dataset.deal}/confirm`,{yes:false,reason:why}).then(()=>{toast(why==='not_for_me'?'Done. Your agent won\u2019t bring this one up again.':'Done. Your agent will try again if the price drops.');return load();});
+ }
+ if(t.dataset.collected)return api('POST',`/deals/${t.dataset.collected}/collected`).then(()=>{toast('Marked as collected. Enjoy!');return load();});
+ const y=t.dataset.yes,n=t.dataset.no;const d=S.deals.find(x=>x.id==(y||n));if(!d)return;
+ if(SERVER){
+  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid),buyer=w.who==='you',other=buyer?PEOPLE[l.seller].name:PEOPLE[w.who].name;
+  if(n&&buyer){noAsk=d.id;return render();}
+  return api('POST',`/deals/${d.id}/confirm`,{yes:!!y}).then(r=>{
+   toast(!y?`Done. You said no to ${other}.`:r.state==='confirmed'?'Done! You both said yes. Arrange pickup under To collect. Cash on collection.':`Your yes is in. Waiting for ${other} to say yes.`);
+   return load();});
+ }
  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);const side=l.seller==='you'?'s':'b';
  if(y){d.ok[side]=true;if(d.ok.s&&d.ok.b){d.stage='done';l.status='sold';logL(l,'agent',`Sold to ${PEOPLE[w.who].name} for ${gbp(d.price)}.`);
    if(w.who==='you')w.done=true;toast('Done! Pickup is arranged.');}}
@@ -609,15 +699,56 @@ $('addWant').onclick=async()=>{
  $('addWant').disabled=true;$('wantState').textContent='Setting up\u2026';
  let w;try{w=await agentParseWant(t);}finally{$('addWant').disabled=false;}
  if(SERVER){
-  const r=await api('POST','/watches',{q:w.q,words:w.words,category:w.cat,max:w.max});$('want').value='';
-  $('wantState').textContent=r.deals?.length?`Found ${r.deals.length} already, see Agent deals.`:'Watching. Nothing yet.';
-  return load();
+  const stop=new Set(['for','the','and','with','some','any','used','old','new','good']);
+  const sim=S.wants.find(x=>x.who==='you'&&!x.done&&!x.listing&&words(x.label).some(y=>y.length>2&&!stop.has(y)&&w.words.includes(y)));
+  if(sim){
+   pendingWant=w;
+   $('wantState').innerHTML=`You're already watching for “${esc(sim.label)}” (up to ${gbp(sim.max)}). <span class="inline" style="margin-top:6px"><button type="button" data-merge="${sim.id}">Update that one to ${gbp(w.max)}</button><button type="button" class="ghost" data-addnew="1">Add as a new watch</button></span>`;
+   return;
+  }
+  return addServerWant(w);
  }
  S.wants.push({id:++seq,who:'you',...w});$('want').value='';
  findMatches();
  const hits=S.deals.filter(d=>S.wants.find(x=>x.id===d.wid)?.who==='you'&&d.stage==='talking').length;
  $('wantState').textContent=hits?`Found ${hits} already, see Agent deals.`:'Watching. Nothing yet.';
  render();
+};
+
+let pendingWant=null;
+async function addServerWant(w){
+ const r=await api('POST','/watches',{q:w.q,words:w.words,category:w.cat,max:w.max});$('want').value='';
+ if(r.deals?.length)$('wantState').textContent=`Found ${r.deals.length} already, see Agent deals.`;
+ else if(r.near?.length)$('wantState').innerHTML=`Watching. Nothing in your budget yet. Close: ${r.near.map(l=>`${esc(l.title)} at ${gbp(l.price)}`).join(', ')}, over your ${gbp(w.max)}. Raise your top price below if you'd pay that.`;
+ else $('wantState').textContent='Watching. Nothing yet.';
+ return load();
+}
+$('wantState').onclick=async e=>{
+ const t=e.target.closest('button');if(!t||!pendingWant)return;
+ const w=pendingWant;pendingWant=null;
+ if(t.dataset.addnew)return addServerWant(w);
+ await api('PATCH','/watches/'+t.dataset.merge,{max:w.max});$('want').value='';
+ $('wantState').textContent=`Updated. Your agent now goes up to ${gbp(w.max)}.`;load();
+};
+function renderWants(){
+ if(wEditing!=null)return; // don't wipe the box while the buyer types
+ $('myWants').innerHTML=S.wants.filter(w=>w.who==='you'&&!w.hidden&&!w.done).map(w=>`<li><span>${w.listing?'Getting ':''}${esc(w.label||w.q)} <span class="muted">· up to ${gbp(w.max)}</span></span>
+  <span class="inline"><button type="button" class="ghost" data-wedit="${w.id}">Change price</button><button type="button" class="ghost" data-wstop="${w.id}">Stop</button></span></li>`).join('')||'<li class="muted">Nothing yet.</li>';
+}
+$('myWants').onclick=async e=>{
+ const t=e.target.closest('button');if(!t||!SERVER)return;
+ if(t.dataset.wstop){await api('DELETE','/watches/'+t.dataset.wstop);toast('Stopped. Your agent has stopped watching for that.');return load();}
+ if(t.dataset.wedit){
+  const w=S.wants.find(x=>x.id==t.dataset.wedit);wEditing=w.id;
+  t.closest('li').innerHTML=`<form class="inline" data-wform="${w.id}" style="width:100%"><span>${esc(w.label||w.q)}, up to £</span><input id="wMax" type="number" min="1" value="${w.max}" style="max-width:110px" aria-label="Top price"><button type="submit">Save</button><button type="button" class="ghost" data-wcancel="1">Cancel</button></form>`;
+  $('wMax').focus();$('wMax').select();
+ }
+ if(t.dataset.wcancel){wEditing=null;renderWants();}
+};
+$('myWants').onsubmit=async e=>{
+ const f=e.target.closest('form');if(!f)return;e.preventDefault();
+ const max=+$('wMax').value;if(!(max>0)){toast('Set a top price above £0.');return;}
+ await api('PATCH','/watches/'+f.dataset.wform,{max});wEditing=null;toast(`Saved. Your agent now goes up to ${gbp(max)}.`);load();
 };
 
 // ---------- outside agent interface (simulated) ----------
@@ -682,16 +813,17 @@ async function load(){
  const L=l=>({compete:l.buyers==='several compete',id:l.id,seller:id(l.seller.id),title:l.title,desc:l.description,cat:l.category,cond:l.condition,price:l.price,floor:l.floor,circle:l.circle,status:l.status,fresh:l.fresh,views:l.views||0,log:l.log||[],kw:l.keywords,img:l.img,day:l.listed_day});
  S.day=v.day;
  S.listings=v.listings.map(L);
- S.wants=v.watches.map(w=>({id:w.id,who:id(w.buyer),q:w.q,max:w.max,done:w.done,outside:w.outside}));
+ S.wants=v.watches.map(w=>({id:w.id,who:id(w.buyer),q:w.q,label:w.label,listing:w.listing,max:w.max,done:w.done,outside:w.outside}));
  S.deals=v.deals.map(d=>{
   if(!S.listings.some(l=>l.id===d.listing.id))S.listings.push(L(d.listing));
   const wid='d'+d.id;S.wants.push({id:wid,who:id(d.buyer.id),q:d.watch.q,max:d.watch.max,done:true,hidden:true});
-  return{id:d.id,lid:d.listing.id,wid,yesBy:d.yes_by_day,stage:STAGE[d.state]||'no deal',price:d.price,ok:{s:d.yes?.seller===true,b:d.yes?.buyer===true},msgs:d.moves.map(m=>({from:m.side==='seller'?'s':'b',text:m.text}))};
+  return{id:d.id,lid:d.listing.id,wid,yesBy:d.yes_by_day,stage:STAGE[d.state]||'no deal',price:d.price,ok:{s:d.yes?.seller===true,b:d.yes?.buyer===true},msgs:d.moves.map(m=>({from:m.side==='seller'?'s':'b',text:m.text})),
+   endText:d.end_reason?.text,compete:d.compete,others:d.others_talking,rivals:d.rivals,chat:d.chat,collected:d.collected,contactStreet:d.contact_street};
  });
  S.wants=S.wants.filter(w=>!w.hidden||S.deals.some(d=>d.wid===w.id));
  render();
  $('theirWants').innerHTML=S.wants.filter(w=>w.who!=='you'&&!w.hidden).map(w=>`<li><b>${esc(PEOPLE[w.who]?.name||'Someone')}</b>${w.outside?' <span class="tag">outside agent</span>':''}: ${esc(w.q)}</li>`).join('')||'<li class="muted">Nobody yet.</li>';
- $('myWants').innerHTML=S.wants.filter(w=>w.who==='you'&&!w.hidden&&!w.done).map(w=>`<li>${esc(w.q)} <span class="muted">· up to ${gbp(w.max)}</span></li>`).join('')||'<li class="muted">Nothing yet.</li>';
+ renderWants();
 }
 async function serverPublish(){
  const price=+$('dPrice').value,floor=+$('dFloor').value,btn=$('publish'),label=btn.textContent;

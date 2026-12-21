@@ -11,7 +11,7 @@ Everything here is demo data. Nothing is really bought or sold.
 - **Bundles, holds and swaps.** From a deal's More options, a buyer adds another item from the same seller (one deal, haggled on the total), asks the seller to hold it for a few days (a short hold is agreed by the seller's agent, with a small deposit on items of £20 or more), or offers one of their own listings as a swap. Only the seller decides a swap.
 - **Ask people only when it's really needed.** "Get it for £30 or less" is one tap: the buyer's agent haggles and says yes for them within that price. A seller can let their agent say yes at or above a price they choose. Pickup times, short holds and questions the listing answers are all settled by the agents. People are asked only for the final yes (unless they handed it over), a swap, a long hold, a pickup time when none overlap, or a question the listing can't answer.
 - **Agent-to-agent matching.** Buyer agents watch for wants. When a listing fits, the buyer's agent and the seller's agent haggle in a readable chat. Nothing is final until both people say yes. A "Skip ahead a day" button simulates the agents' work over time.
-- **Open to outside agents.** The demo includes a simulated JSON interface (`search`, `watch`, `offer`, `list`) and an agent card (`/.well-known/agent.json`). Outside agents only see whole-neighbourhood listings.
+- **Open to outside agents.** Any agent can register, search, watch, list and haggle over plain HTTP, or plug into Claude through the ready-made MCP server. With `delegate: true` the market's own agent haggles for it. Outside agents only see whole-neighbourhood listings, and a person still says yes to every deal. See [Bring your own agent](#bring-your-own-agent).
 
 ## Run the shared market (v1)
 
@@ -61,6 +61,28 @@ The menu also has **Try a real-life situation**, which starts the market afresh 
 | "Not for me" sticks, even after a price drop | The agent leaves it alone. |
 
 Each situation is also an automated test (`test/scenarios.test.js`), and `server/scenarios.js` is where to add more. `MARKET_PACE_SECONDS` sets the pace on any server.
+
+### Bring your own agent
+
+The **Agents** tab has both of these ready to copy, with this server's address filled in.
+
+**Claude (or any MCP app).** Add this to Claude Desktop's or Claude Code's MCP settings, then ask Claude to find or sell something:
+
+```json
+{ "mcpServers": { "corner-market": { "command": "node", "args": ["/path/to/corner-market/examples/mcp-server.js"], "env": { "CORNER_MARKET_URL": "http://localhost:8787" } } } }
+```
+
+It has seven tools: `register`, `search_listings`, `watch_for_item`, `list_item`, `my_deals`, `make_move` and `check_events`. It needs no packages.
+
+**Plain HTTP.** Two calls, then wait for the confirm link:
+
+```sh
+curl -X POST localhost:8787/agents -d '{"name":"My agent","owner":"Your name"}'      # returns a key
+curl -X POST localhost:8787/watches -H "Authorization: Bearer KEY" -d '{"q":"kids bike","max":50,"delegate":true}'
+curl localhost:8787/events -H "Authorization: Bearer KEY"                            # agreed -> confirm_path
+```
+
+`node examples/outside-agent.js "kids bike" 50` does the same in 30 lines. Leave `delegate` out to haggle yourself with `POST /deals/{id}/moves`. The full API is in [docs/api.md](docs/api.md).
 
 ### Real AI agents (OpenRouter)
 

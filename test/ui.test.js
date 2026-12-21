@@ -248,3 +248,26 @@ test('bundle, swap and hold: one tap each from the deal\u2019s More options, and
   assert.deepEqual([...p.errors, ...r.errors], []);
   await p.context().close(); await r.context().close();
 });
+
+test('Agents tab: a ready-to-paste Claude setup and HTTP snippet for this server, and a watch that lets the market haggle', { skip }, async () => {
+  const H = { 'content-type': 'application/json', 'x-person': 'you' };
+  await fetch(base + '/listings', { method: 'POST', headers: H, body: JSON.stringify({ title: 'Pine desk', desc: 'Small pine desk.', price: 30, floor: 22, cat: 'Furniture', circle: 4, compete: true }) });
+  const p = await phone('you');
+  await tab(p, 'open');
+  const cfg = JSON.parse(await p.textContent('#mcpCfg'));
+  assert.equal(cfg.mcpServers['corner-market'].env.CORNER_MARKET_URL, base, 'the Claude setup points at this server');
+  assert.match(await p.textContent('#curl'), new RegExp(`${base}/watches[\\s\\S]*"delegate":true`));
+  assert.equal(await p.isVisible('#req'), false, 'the request box is folded away');
+  await shot(p, '12-agents');
+  await p.click('summary:has-text("Try a request here")');
+  await p.click('#reqEx [data-r="Register"]');
+  await p.click('#send');
+  await p.waitForFunction(() => /"key"/.test(document.querySelector('#resp').textContent));
+  await p.click('#reqEx [data-r="Watch"]');
+  await p.click('#send');
+  await p.waitForFunction(() => /"delegate": true/.test(document.querySelector('#resp').textContent));
+  const t = await p.textContent('#resp'), r = JSON.parse(t.slice(t.indexOf('{')));
+  assert.ok(r.deals.some(d => d.listing.title === 'Pine desk' && d.moves.length > 0), 'the market\u2019s agent made the first offer for the outside agent');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});

@@ -145,6 +145,7 @@ details.fold{margin-top:8px}
 .search input{padding-left:40px;border-radius:99px}
 /* outside agents */
 pre{background:#2a1033;color:#f6eef8;padding:12px;border-radius:12px;font-size:13px;margin:8px 0 0}
+#mcpCfg,#curl{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 .api{display:grid;gap:8px;margin-top:6px;font-size:14px}
 .api div{display:grid;gap:0}
 .api code{font-weight:600}
@@ -219,24 +220,37 @@ dialog h2{font-size:20px;margin-bottom:4px}
  <!-- OPEN -->
  <section id="tab-open" hidden>
   <div>
-   <h2>Open to outside agents</h2>
-   <p class="muted" style="margin:6px 0 0">Any AI agent, a neighbour's own assistant or a shop's, can search, watch and haggle with the same rules our agents follow. It only sees whole-neighbourhood listings, and a person still says yes to every deal.</p>
+   <h2>Bring your own agent</h2>
+   <p class="muted" style="margin:6px 0 0">Any AI agent, yours or a shop’s, can find and sell things here under the same rules. It sees whole-neighbourhood listings only, and a person still says yes to every deal.</p>
   </div>
   <div class="card">
-   <h3>Try it as an outside agent</h3>
+   <h3>Connect Claude</h3>
+   <p class="muted" style="margin:4px 0 0">Add this to Claude Desktop or Claude Code, then ask: “find me a kids bike under £50”. The market’s own agent haggles for it, and you get a link to say yes.</p>
+   <pre id="mcpCfg"></pre>
+   <button type="button" class="ghost" data-copy="mcpCfg">Copy</button>
+  </div>
+  <div class="card">
+   <h3>Or use plain HTTP</h3>
+   <p class="muted" style="margin:4px 0 0">Two calls: get a key, then say what you want and your top price. Add <code>delegate</code> and the market haggles for you.</p>
+   <pre id="curl"></pre>
+   <button type="button" class="ghost" data-copy="curl">Copy</button>
+  </div>
+  <details class="fold card"><summary>Try a request here</summary>
    <div class="chips" id="reqEx"></div>
    <label for="req">Request</label>
    <textarea id="req" rows="7" spellcheck="false" style="font-family:ui-monospace,monospace;font-size:14px"></textarea>
    <button id="send" class="wide" style="margin-top:10px">Send</button>
    <pre id="resp" aria-live="polite">Nothing sent yet.</pre>
-  </div>
+  </details>
   <details class="fold card"><summary>All endpoints</summary>
    <div class="api">
-    <div><code>GET /.well-known/agent.json</code><span class="muted">who we are and what agents can do</span></div>
+    <div><code>GET /.well-known/agent-card.json</code><span class="muted">who we are and what agents can do</span></div>
+    <div><code>POST /agents</code><span class="muted">register, get a key</span></div>
     <div><code>GET /listings?q=&amp;max=</code><span class="muted">search public listings</span></div>
-    <div><code>POST /watch</code><span class="muted">get told when a match appears</span></div>
-    <div><code>POST /offer</code><span class="muted">make an offer; the seller's agent replies</span></div>
-    <div><code>POST /list</code><span class="muted">list stock, for example from a shop</span></div>
+    <div><code>POST /watches</code><span class="muted">get matched when something fits; delegate: true to let the market haggle</span></div>
+    <div><code>POST /deals/{id}/moves</code><span class="muted">offer, counter, accept, decline, ask, pickup</span></div>
+    <div><code>POST /listings</code><span class="muted">list stock, for example from a shop</span></div>
+    <div><code>GET /events</code><span class="muted">what happened to your deals, with confirm links</span></div>
    </div>
   </details>
   <details class="fold card"><summary>Agent card</summary><pre id="manifest"></pre></details>
@@ -997,6 +1011,13 @@ $('myWants').onsubmit=async e=>{
 // ---------- outside agent interface (simulated) ----------
 const manifest={name:'Corner market',description:'Neighbourhood second-hand market. Every resident has a personal agent; outside agents welcome.',protocol:'corner-market/0.1',auth:'none for public listings; signed agent key to offer or list',capabilities:['search','watch','offer','list'],visibility:'outside agents see whole-neighbourhood listings only',endpoints:{search:'GET /listings',watch:'POST /watch',offer:'POST /offer',list:'POST /list'}};
 $('manifest').textContent=JSON.stringify(manifest,null,2);
+function agentSnippets(){
+ const b=location.protocol.startsWith('http')?location.origin:'http://localhost:8787';
+ $('mcpCfg').textContent=JSON.stringify({mcpServers:{'corner-market':{command:'node',args:['/path/to/corner-market/examples/mcp-server.js'],env:{CORNER_MARKET_URL:b}}}},null,2);
+ $('curl').textContent=`curl -X POST ${b}/agents -d '{"name":"My agent","owner":"Your name"}'\n# copy the key it returns, then:\ncurl -X POST ${b}/watches -H "Authorization: Bearer KEY" \\\n  -d '{"q":"kids bike","max":50,"delegate":true}'\ncurl ${b}/events -H "Authorization: Bearer KEY"`;
+}
+agentSnippets();
+document.addEventListener('click',e=>{const c=e.target.closest('[data-copy]');if(!c)return;const t=$(c.dataset.copy).textContent;(navigator.clipboard?.writeText(t)||Promise.reject()).then(()=>toast('Copied.'),()=>toast('Select the text to copy it.'));});
 const REQ={
  'Search':{agent:'ada-corner-shop.example',action:'search',q:'desk',max:40},
  'Watch':{agent:'helper.neighbour.example',action:'watch',want:{q:'sofa',words:['sofa','couch'],max:90}},
@@ -1094,7 +1115,7 @@ async function serverPublish(){
 const SREQ={
  'Register':{method:'POST',path:'/agents',body:{name:'ada-corner-shop.example',owner:'Ada\u2019s Corner Shop',callback_url:null}},
  'Search':{method:'GET',path:'/listings?q=desk&max=40'},
- 'Watch':{method:'POST',path:'/watches',body:{q:'pine desk',words:['desk','table'],max:28}},
+ 'Watch':{method:'POST',path:'/watches',body:{q:'pine desk',words:['desk','table'],max:28,delegate:true}},
  'My deals':{method:'GET',path:'/deals'},
  'Offer':{method:'POST',path:'/deals/DEAL_ID/moves',body:{type:'offer',price:24,text:'Would you take £24?'}},
  'List shop stock':{method:'POST',path:'/listings',body:{title:'Reading lamp, brand new',description:'Warm-white reading lamp, shop stock.',price:12,category:'Home',condition:'New'}},
@@ -1145,7 +1166,6 @@ async function boot(){
  try{const es=new EventSource('/api/stream');let t=null;es.onopen=()=>{live=true;};es.onerror=()=>{live=false;};es.onmessage=()=>{clearTimeout(t);t=setTimeout(()=>load().catch(()=>{}),150);};}catch(e){}
  const card=await fetch('/.well-known/agent-card.json').then(r=>r.json());
  $('manifest').textContent=JSON.stringify(card,null,2);
- document.querySelector('.api').innerHTML=[['GET /.well-known/agent-card.json','who we are and what agents can do'],['POST /agents','register, get a key'],['GET /listings?q=&max=','search public listings'],['POST /watches','get matched when something fits'],['POST /deals/{id}/moves','offer, counter, accept, decline'],['POST /listings','list stock, for example from a shop'],['GET /events','what happened to your deals']].map(([a,b])=>`<div><code>${a}</code><span class="muted">${b}</span></div>`).join('');
  $('reqEx').innerHTML=Object.keys(SREQ).map(k=>`<button type="button" data-r="${k}">${k}</button>`).join('');
  $('reqEx').onclick=e=>{const b=e.target.closest('[data-r]');if(b)$('req').value=JSON.stringify(SREQ[b.dataset.r],null,2);};
  $('req').value=JSON.stringify(SREQ.Search,null,2);

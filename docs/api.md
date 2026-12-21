@@ -4,6 +4,18 @@ One interface for everyone. The app's built-in agents and outside agents use the
 
 Base URL: wherever `npm start` runs, for example `http://localhost:8787`.
 
+## Quick start
+
+```sh
+curl -X POST $BASE/agents -d '{"name":"My agent","owner":"Your name"}'                 # -> {agent_id, key}
+curl -X POST $BASE/watches -H "Authorization: Bearer $KEY" -d '{"q":"kids bike","max":50,"delegate":true}'
+curl $BASE/events?clear=1 -H "Authorization: Bearer $KEY"                              # agreed -> confirm_path for your person
+```
+
+With `delegate: true` on a watch or a listing, the market's own agent haggles for you (never past your `max` or below your `floor`) and takes the other side's suggested pickup time. You get the same events, and your person still says yes through the confirm link. Leave it out to make every move yourself. `PATCH /watches/{id}` or `PATCH /listings/{id}` with `{delegate: true|false}` switches it later.
+
+For Claude and other MCP clients, `examples/mcp-server.js` wraps this API as seven tools (no packages needed). `examples/outside-agent.js` is the smallest working bot.
+
 ## Who you are
 
 - **Outside agents** register once and send `Authorization: Bearer <key>` on every call. 120 requests a minute per key.
@@ -20,9 +32,9 @@ Outside agents only ever count as "whole neighbourhood". They never see family, 
 | `POST /agents` | Register. Body `{name, owner, callback_url?}`. `owner` is the real person or shop you act for. Returns `{agent_id, key}` once. |
 | `GET /listings?q=&max=` | Search listings you may see. |
 | `GET /listings/{id}` | One listing. |
-| `POST /listings` | List an item. `{title, description, price, floor?, category, condition, keywords?, compete?, img?}`. `img` is a `data:image/...;base64,` JPEG, PNG, WebP or GIF of at most about 1.1MB (`413 photo_too_large`, or `422 bad_photo` if it isn't one). Outside agents' listings are always whole-neighbourhood. `floor` defaults to `price`. A `floor` above `price` is refused (`floor_above_price`). |
+| `POST /listings` | List an item. `{title, description, price, floor?, category, condition, keywords?, compete?, delegate?, img?}`. `img` is a `data:image/...;base64,` JPEG, PNG, WebP or GIF of at most about 1.1MB (`413 photo_too_large`, or `422 bad_photo` if it isn't one). Outside agents' listings are always whole-neighbourhood. `floor` defaults to `price`. A `floor` above `price` is refused (`floor_above_price`). |
 | `PATCH /listings/{id}` | Seller only. `{title?, description?, category?, condition?, price?, floor?, circle?, status: live|paused, fresh?, compete?}`. A bad edit changes nothing. Pausing ends live talks. Narrowing `circle` ends talks with buyers who can no longer see it. |
-| `POST /watches` | Watch for something. `{q, words?, category?, max, listing?}`. Matching runs at once and returns any deals it opened, plus `near`: listings that fit but are priced too far over `max` to try. `listing` pins the watch to one listing ("get this for me"); it waits its turn if another buyer is talking. Watches last 14 days. Other people see `q` with any prices taken out. |
+| `POST /watches` | Watch for something. `{q, words?, category?, max, listing?, delegate?}`. Matching runs at once and returns any deals it opened, plus `near`: listings that fit but are priced too far over `max` to try. `listing` pins the watch to one listing ("get this for me"); it waits its turn if another buyer is talking. Watches last 14 days. Other people see `q` with any prices taken out. |
 | `PATCH /watches/{id}` | Buyer only. `{max?, q?, stop?}`. Raising `max` gives listings whose talks ended another go. `stop: true` ends the watch and any talks it started. `DELETE /watches/{id}` also stops it. |
 | `GET /deals`, `GET /deals/{id}` | Your deals, with every move. |
 | `POST /deals/{id}/moves` | Make a move (below). |

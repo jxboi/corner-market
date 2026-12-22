@@ -89,20 +89,27 @@ test('buyer and seller: connect, get alerted, follow the link, decide, and the l
   await badge(robin, 1);
   await shot(robin, '4-seller-last-day');
   await robin.click('[data-yes]');
+  // The price is agreed. Both still have to confirm the place and time.
+  await badge(robin, 1); await badge(alex, 1);
+  await sentTo(2, /agreed on S\$\d+ for the Oak bookcase\. Next, confirm the place and time/);
+  await alex.goto(linkIn(2, /Next, confirm the place/)); await alex.waitForSelector(`[data-card="${d.id}"].here`);
+  await robin.click('[data-pkok]'); await badge(robin, 0);
+  await alex.getByText('Robin is happy with this. Are you?').waitFor(); assert.equal(d.state, 'pickup');
+  await alex.click('[data-pkok]'); await badge(alex, 0);
   await robin.waitForSelector('.ticket');
   assert.match(await robin.textContent('.ticket .where'), /^Sat|^Sun|^Today/);
-  await badge(robin, 0);
 
-  // Alex sees the yes in the app, reads it, and it goes. A message comes next.
-  await badge(alex, 1);
-  assert.match(await alex.textContent('.news'), /Robin said yes to S\$\d+/);
-  await shot(alex, '5-buyer-said-yes');
-  await alex.click('.news'); await badge(alex, 0);
-  await robin.fill('form.say input', 'See you at 10?'); await robin.click('form.say button');
+  // Robin sees it's all agreed, reads it, and it goes. A message comes next.
+  await badge(robin, 1);
+  assert.match(await robin.textContent('.news'), /It\u2019s agreed: Oak bookcase with Alex\. Pickup .* cash/);
+  await shot(robin, '5-agreed');
+  await robin.click('.news'); await badge(robin, 0);
+  await robin.click('.ticket [data-people]'); await robin.fill('#psayT', 'See you at 10?'); await robin.click('#psay button');
   await sentTo(2, /sent you a message/);
   assert.doesNotMatch(tg.sent.at(-1).text, /See you/);
   await alex.goto(linkIn(2, /sent you a message/));
-  await alex.waitForSelector('.ticket.here'); await badge(alex, 0); // opening it counts as reading it
+  await alex.waitForSelector('#ptalk .msg >> text=See you at 10?'); await badge(alex, 0); // straight to the chat, and that counts as reading it
+  await alex.click('#pchat form[method=dialog] button'); await robin.click('#pchat form[method=dialog] button');
 
   // On the day, both are reminded, until it's collected.
   for (let i = 0; i < 8 && m.today() !== d.pickup.date; i++) m.tick();

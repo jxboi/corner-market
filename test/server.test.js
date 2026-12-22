@@ -116,9 +116,15 @@ test('buyer endpoints: near misses, change or stop a watch, say why not, pickup 
   assert.equal(g.body.watch.listing, 5);
   for (let i = 0; i < 10; i++) market.replyAll();
   const tent = g.body.deals[0].id;
-  assert.equal((await call('POST', `/deals/${tent}/confirm`, { yes: true }, alex)).body.state, 'confirmed');
+  assert.equal((await call('POST', `/deals/${tent}/confirm`, { yes: true }, alex)).body.state, 'pickup');
+  const early = await call('POST', `/deals/${tent}/collected`, undefined, alex);
+  assert.equal(early.body.error, 'not_confirmed');
+  const { pickup } = (await call('GET', `/deals/${tent}`, undefined, alex)).body;
+  assert.equal(pickup.state, 'needs_buyer', 'Alex and Priya share no usual time');
+  assert.equal((await call('POST', `/deals/${tent}/moves`, { type: 'pickup', slot: pickup.options[0] }, alex)).body.state, 'confirmed');
+  assert.equal((await call('POST', `/deals/${tent}/read`, undefined, alex)).body.unread, 0);
   const msg = await call('POST', `/deals/${tent}/messages`, { text: 'Saturday at 10?' }, alex);
-  assert.equal(msg.body.chat[0].text, 'Saturday at 10?');
+  assert.equal(msg.body.chat.at(-1).text, 'Saturday at 10?');
   assert.equal(msg.body.contact_street, 'Oak Street');
   assert.equal((await call('POST', `/deals/${tent}/collected`, undefined, alex)).body.collected, true);
   assert.ok(!allLogs().includes('Saturday at 10'), 'messages are not logged');

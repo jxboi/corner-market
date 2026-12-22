@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Market, clipPhrase } = require('../server/market');
 const seed = require('../server/seed');
+const { meet } = require('../server/scenarios');
 const agents = require('../server/agents');
 const ai = require('../server/ai');
 
@@ -22,7 +23,7 @@ test('1. a swap with no cash is agreed by two yeses, and nobody reads "S$0"', ()
   m.move(d.id, 'alex', { type: 'swap', listing: mine.id, price: 0 });
   m.move(d.id, 'you', { type: 'swap_ok' });
   assert.equal(d.state, 'ready');
-  m.confirm(d.id, 'alex', true);
+  m.confirm(d.id, 'alex', true); meet(m, d);
   assert.equal(d.state, 'confirmed');
   assert.deepEqual([l.status, mine.status], ['sold', 'sold']);
   assert.doesNotMatch(JSON.stringify([l.log, mine.log]), /S\$0\b/);
@@ -99,7 +100,7 @@ test('3. a cut once ready moves the likely price down, keeps the buyer\u2019s ye
   assert.equal(d.price, 30);
   assert.deepEqual(d.yes, { seller: null, buyer: true });
   m.confirm(d.id, 'you', true);
-  assert.equal(d.state, 'confirmed');
+  assert.equal(d.state, 'pickup');
 });
 
 test('3. a cut on one item of a bundle lowers the bundle\u2019s price too', () => {

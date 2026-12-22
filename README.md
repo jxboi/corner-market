@@ -7,14 +7,18 @@ Everything here is demo data. Nothing is really bought or sold.
 ## What the prototype does
 
 - **Seller helper, photo first.** Snap a photo (or write a rough note). The agent works out what it is and writes the title, description, condition, a fair price with a price range, and a secret lowest price. Two dots on one line set your min (secret) and max (the price buyers see). If a few answers would change the listing or the price, it asks up to 3 one-tap questions ("Does it ride well?" Yes / Needs a tune-up) and rewrites the listing. Then one tap lists it. Without AI, a photo alone isn't enough: quick mode asks for a few words, and asks one condition question that moves the price. You choose who sees the listing: family, friends, your street or the whole neighbourhood. The agent then keeps the listing fresh: it answers questions, bumps the listing and lowers the price, never below your lowest.
-- **Pickup and questions, agreed by agents.** Each person ticks the pickup times that suit them once, day by day, and picks their door or a public spot they name. Public is the default, and it's only at the seller's door if both chose door. When the agents have a likely price, they also suggest a real time and place that suits both, and only ask the buyer to pick a time when nothing overlaps. A buyer's question about the item is answered by the seller's agent from the listing (or by AI, from the listing only), and only reaches the seller when the listing doesn't say.
+- **Price first, then place and time, and people confirm both.** The agents say nothing about pickup until both people have said yes to a price. Then they suggest one place and time that fits both people's settings, and each person taps "Works for me" or suggests another day, time or place. The item is only sold when both have confirmed. Until then it's held for that buyer, and other offers wait. If nobody confirms for 2 days, it goes back on sale.
+- **A chat between the two people.** It opens as soon as the price is agreed and stays open after pickup. It's separate from what the agents say, and the agents never read it or write in it. Either person can change the day, time or place there, and the old plan stands until the other one agrees.
+- **Pickup settings.** Each person ticks the pickup times that suit them once, day by day, and picks their door or a public spot they name. Public is the default, and it's only at the seller's door if both chose door.
+- **Questions.** A buyer's question about the item is answered by the seller's agent from the listing (or by AI, from the listing only), and only reaches the seller when the listing doesn't say.
 - **Bundles, holds and swaps.** From a deal's More options, a buyer adds another item from the same seller (one deal, haggled on the total), asks the seller to hold it for a few days once both have said yes (a short hold is agreed by the seller's agent, with a small deposit on items of S$20 or more), or offers one of their own listings as a swap. Only the seller decides a swap.
-- **Agents show interest, people commit.** Every deal goes through four stages:
+- **Agents show interest, people commit.** Every deal goes through five stages:
   1. **Watching.** Your agent spots listings that match what you want and tells you, nothing more. The seller isn't told.
   2. **Interested.** You tap "I'm interested". Your agent asks the seller's agent about condition and your own questions, and finds a likely price inside both secret limits. Everything is "subject to my person's OK".
-  3. **Ready for you.** You see one summary: price, condition, photo and pickup. Make an offer, ask more, name a different price, or pass. Sellers get the same summary and choose for themselves.
-  4. **Agreed.** Only when both people have said yes. Either can pass at any point before that.
-- **Say yes for me, only if you ask, and only for cheap items.** Off by default. For items of S$20 or less, a buyer can let their agent make the offer within their top price, and a seller can let theirs accept at or above a price they choose. The limit is `AUTO_YES_MAX` in `server/market.js` and `AUTO_MAX` in `index.html`.
+  3. **Price.** You see one summary: price, condition and photo. Make an offer, ask more, name a different price, or pass. Sellers get the same summary and choose for themselves.
+  4. **Place and time.** Once both said yes to the price, each of you confirms where and when. The chat with the other person opens here.
+  5. **Agreed.** Only when both people have confirmed the price, and then the place and time. Either can call it off before that.
+- **Say yes for me, only if you ask, and only for cheap items.** Off by default, and only for the price: you always confirm the place and time yourself. For items of S$20 or less, a buyer can let their agent make the offer within their top price, and a seller can let theirs accept at or above a price they choose. The limit is `AUTO_YES_MAX` in `server/market.js` and `AUTO_MAX` in `index.html`.
 - **Talk to your own agent.** The speech bubble at the top opens a chat with it. Say "go up to S$40 for the desk", "find me a tent under S$45", "only weekends", "drop the bookcase to S$45" or "ask if it has a charger", or ask "what's happening with the bike?". It says exactly what it changed, with Undo, and asks when it isn't sure which item you mean. It never says yes for you: "offer S$30" fills in the price on the deal, and you tap. With AI on, a model reads the message; without it, simple rules do. A price only ever changes to an amount you typed. See `server/chat.js`.
 - **Agent-to-agent matching.** One buyer's agent chats at a time, or up to three if the seller lets buyers compete. Others who are interested wait in line and start by themselves. A "Skip ahead a day" button simulates the agents' work over time.
 - **Open to outside agents.** Any agent can register, search, watch, list and haggle over plain HTTP, or plug into Claude through the ready-made MCP server. With `delegate: true` the market's own agent finds a likely price for it. Outside agents only see whole-neighbourhood listings, and a person still says yes to every deal. See [Bring your own agent](#bring-your-own-agent).
@@ -51,16 +55,16 @@ The menu also has **Try a real-life situation**, which starts the market afresh 
 | Situation | What happens |
 |---|---|
 | Interested, not committed | Jordan's agent only tells Jordan about a bookcase. Jordan shows interest, the agents find a likely price, and both people decide for themselves. |
-| Three buyers compete for one bike | Up to three buyers' agents haggle at once. The first deal both people say yes to wins, and the others end. |
+| Three buyers compete for one bike | Up to three buyers' agents haggle at once. The first two people to agree a price hold the bike, and once they confirm the place and time the other talks end. |
 | The seller picks the better of two offers | Two buyers' agents reach different likely prices. The seller sees both and says yes to the higher one. |
 | A buyer changes their mind and the next one gets a go | The first buyer passes, and the next buyer's agent starts straight away. |
 | Too low, then the buyer raises their price | The agents part politely. The buyer raises their top price and they go again. |
 | A lowball offer that can't work | The agents try, then stop, and neither secret price is said. |
-| Pickup times don't match | The buyer picks one of the seller's times in a tap. |
+| Pickup times don't match | Once the price is agreed, the buyer picks one of the seller's times and the seller confirms it. |
 | A question only the seller can answer | The listing doesn't say, so the seller is asked. |
 | "Both for S$40?" | A bundle, haggled once on the total. |
 | A swap instead of cash | Only the seller decides. |
-| "Can you hold it for 5 days?" | Once both have said yes. Longer than the seller allows, so the seller is asked. |
+| "Can you hold it for 5 days?" | Once everything is agreed. Longer than the seller allows, so the seller is asked. |
 | A buyer never makes an offer | It lapses after 2 days and the next buyer gets a go. |
 | Nobody bites, the price drops, a watcher pounces | The agent lowers the price and a watching buyer is told. |
 | A shop's own agent buys from a resident | An outside agent haggles through the open API. |
@@ -126,10 +130,12 @@ People hear about it only when something needs them. Agents haggling never sends
 
 | Alert | When |
 |---|---|
-| A question for you | The other side asked something your agent couldn't answer: a question, a swap, a long hold, a pickup time, or a message about pickup |
-| Ready for you | A likely price is waiting for Make offer, Ask more or Pass, or your question was answered |
+| A question for you | The other side asked something your agent couldn't answer: a question, a swap or a long hold. Or they want to change an agreed pickup, or sent you a message |
+| A price to decide | A likely price is waiting for Make offer, Ask more or Pass, or your question was answered |
+| Place and time | The price is agreed and you still have to confirm the place and time |
 | Their move | The other person made an offer, said yes or backed out, or an offer you made is gone |
 | About to lapse | A day before a deal runs out, to whoever still has to decide |
+| Pickup moved | The other person agreed to your change, or kept the pickup as it was |
 | Pickup | From 8 in the morning on the day |
 
 **In the app**, they're all under **Needs you** in Deals. The Deals tab and the browser tab's title show how many. A match your agent spotted stays under "Spotted for you" and isn't counted.
@@ -149,7 +155,7 @@ Each alert has a link to the deal. It uses the address you last opened the app o
 | `ALERT_BUNDLE_SECONDS` | `120` | How long an alert waits, so ones close together go out as one message |
 | `MARKET_TZ` | `Asia/Singapore` | The time zone for pickup days |
 
-An alert never holds a secret price or anything the other person typed apart from names and titles, and one you've already dealt with is never sent. "Saturday morning" becomes a real date once both people say yes. "Skip ahead a day" moves those dates on too. The code is in `server/alerts.js` (what to say and when) and `server/telegram.js` (sending it).
+An alert never holds a secret price or anything the other person typed apart from names and titles, and one you've already dealt with is never sent. "Saturday morning" becomes a real date as soon as it's suggested. "Skip ahead a day" moves those dates on too. The code is in `server/alerts.js` (what to say and when) and `server/telegram.js` (sending it).
 
 ### Logs
 

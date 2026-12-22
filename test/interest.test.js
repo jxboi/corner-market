@@ -1,9 +1,10 @@
 'use strict';
-// Agents show interest, people commit: Watching, Interested, Ready for you, Agreed.
+// Agents show interest, people commit: Watching, Interested, Price, Place and time, Agreed.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Market } = require('../server/market');
 const seed = require('../server/seed');
+const { meet } = require('../server/scenarios');
 
 const fresh = () => new Market(seed());
 const talk = m => { for (let i = 0; i < 20 && m.replyAll(); i++); };
@@ -64,7 +65,7 @@ test('interested: the agents ask about condition, then find a likely price, alwa
   assert.match(d.moves[0].text, /interested, but nothing is decided yet.*What condition is it in\?/);
   assert.match(d.moves[1].text, /Condition: Used, good\. Five shelves, one small scratch\./);
   assert.match(d.moves.find(x => x.type === 'accept').text, /could work, subject to my person\u2019s OK/);
-  assert.match(d.moves.find(x => x.type === 'pickup').text, /If our people go ahead/);
+  assert.ok(!d.moves.some(x => x.type.startsWith('pickup')), 'no place or time before the price is agreed');
   for (const x of d.moves) assert.doesNotMatch(x.text, /\bdeal\b|it is\.|\bagreed\b|\bsold\b/i, x.text);
   assert.equal(m.listing(d.lid).status, 'live');
 });
@@ -78,6 +79,9 @@ test('ready: nobody has said yes; the buyer offers, and it\u2019s agreed only wh
   assert.equal(l.status, 'live');
   assert.equal(m.publicDeal(d, 'you').yes_by_day, m.s.day + 2, 'Robin gets the full time to answer an offer');
   m.confirm(d.id, 'you', true);
+  assert.equal(d.state, 'pickup');
+  assert.equal(l.status, 'live', 'price agreed, but not sold until both confirm the place and time');
+  meet(m, d);
   assert.equal(d.state, 'confirmed');
   assert.equal(l.status, 'sold');
 });
@@ -106,7 +110,7 @@ test('a person can name their own price, and the other person decides on it afre
   m.confirm(d.id, 'you', true, undefined, 42);
   assert.deepEqual(d.yes, { seller: true, buyer: null });
   m.confirm(d.id, 'alex', true);
-  assert.equal(d.state, 'confirmed');
+  assert.equal(d.state, 'pickup');
   assert.equal(d.price, 42);
   assert.throws(() => ready().m.confirm(ready().d.id, 'alex', true, undefined, -1), /more than S\$0|No deal/);
 });
@@ -122,7 +126,7 @@ test('a demo neighbour turns down a price under their lowest without naming it, 
   assert.deepEqual(d.yes, { buyer: null, seller: true });
   assert.doesNotMatch(d.moves.at(-1).text, /22/);
   m.confirm(d.id, 'alex', true, undefined, 24);
-  assert.equal(d.state, 'confirmed');
+  assert.equal(d.state, 'pickup');
   assert.equal(d.price, 24);
 });
 
@@ -153,7 +157,7 @@ test('waiting your turn: interest in a busy listing queues, starts by itself, an
   assert.equal(on(m, l, j).state, 'talking', 'first in line goes next');
   assert.equal(on(m, l, k).state, 'spotted');
   talk(m);
-  m.confirm(on(m, l, j).id, j, true); m.confirm(on(m, l, j).id, 'you', true);
+  m.confirm(on(m, l, j).id, j, true); m.confirm(on(m, l, j).id, 'you', true); meet(m, on(m, l, j));
   assert.equal(on(m, l, k).why, 'sold_to_other');
   assert.match(m.publicDeal(on(m, l, k), k).end_reason.text, /went with another buyer/);
 });
@@ -170,6 +174,11 @@ test('an outside agent can\u2019t commit its person: it gets a ready event, then
   assert.deepEqual(inbox.filter(e => e.confirm_path).map(e => e.kind), ['ready', 'offer']);
   assert.match(inbox.at(-1).text, /The buyer offers S\$\d+/);
   m.confirm(d.id, { token: d.tokens.seller }, true);
+  assert.equal(d.state, 'pickup');
+  assert.throws(() => m.move(d.id, agent_id, { type: 'pickup_ok' }), { code: 'person_only' }, 'nor confirm the place and time');
+  const told = m.s.people[agent_id].inbox.at(-1);
+  assert.ok(told.kind === 'pickup' && told.confirm_path);
+  meet(m, d);
   assert.equal(d.state, 'confirmed');
 });
 
@@ -184,7 +193,7 @@ test('a market saved by the older version opens safely: agreed becomes ready, an
   assert.equal(m.publicDeal(d, 'you').yes_by_day, 5);
   assert.equal(m.watch(102).autoYes, false);
   assert.equal(m.listing(101).autoYes, null);
-  m.confirm(103, 'you', true); m.confirm(103, 'alex', true);
+  m.confirm(103, 'you', true); m.confirm(103, 'alex', true); meet(m, d);
   assert.equal(d.state, 'confirmed');
   m.watch(11).autoYes = true;
   assert.equal(new Market(JSON.parse(JSON.stringify(m.s))).watch(11).autoYes, true, 'only done once');

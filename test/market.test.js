@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Market } = require('../server/market');
 const seed = require('../server/seed');
+const { meet } = require('../server/scenarios');
 
 // A real buyer who taps "I'm interested" on whatever their agent spots.
 const tap = m => { for (const d of m.s.deals.filter(x => x.state === 'spotted' && !x.waiting)) m.interested(d.id, m.watch(d.wid).buyer); };
@@ -114,7 +115,7 @@ test('full haggle: agents find a likely price, then both people must say yes', (
   assert.equal(d.yes.seller, true);   // Grace is a demo resident
   assert.equal(d.yes.buyer, null);    // Alex must tap yes
   assert.equal(m.listing(1).status, 'live');
-  m.confirm(d.id, 'alex', true);
+  m.confirm(d.id, 'alex', true); meet(m, d);
   assert.equal(d.state, 'confirmed');
   assert.equal(m.listing(1).status, 'sold');
 });
@@ -161,7 +162,7 @@ test('outside agents cannot say yes for their person, and see no names or floors
   m.tick();
   assert.equal(d.state, 'ready');
   assert.ok(m.publicDeal(d, agent_id).confirm_path.startsWith('/confirm/'));
-  m.confirm(d.id, { token: d.tokens.buyer }, true);
+  m.confirm(d.id, { token: d.tokens.buyer }, true); meet(m, d);
   assert.equal(d.state, 'confirmed');
 });
 
@@ -234,7 +235,7 @@ test('a sold deal names who to arrange pickup with', () => {
   keen(m, 'alex', { q: 'pine desk', max: 40 });
   const d = m.dealsFor(1)[0];
   talk(m);
-  m.confirm(d.id, 'alex', true);
+  m.confirm(d.id, 'alex', true); meet(m, d);
   assert.equal(d.state, 'confirmed');
   assert.equal(m.publicDeal(d, 'alex').contact, 'Grace, Ash Lane');
 });
@@ -351,14 +352,14 @@ test('the buyer\u2019s agent starts below the asking price and only mentions oth
 
 test('every ended deal says why, in each side\u2019s words', () => {
   const m = fresh();
-  // Lost to another buyer: the first deal both people say yes to wins.
+  // Lost to another buyer: the first buyer to agree everything with the seller wins.
   const l = m.createListing('you', { title: 'Lego box', price: 30, floor: 22, cat: 'Toys', circle: 4, compete: true });
   keen(m, 'alex', { q: 'lego', max: 30 });
   talk(m);
   const alexD = m.dealsFor(l.id).find(d => m.watch(d.wid).buyer === 'alex');
   const graceD = m.dealsFor(l.id).find(d => m.watch(d.wid).buyer === 'grace');
   m.confirm(alexD.id, 'alex', true);
-  m.confirm(graceD.id, 'you', true);
+  m.confirm(graceD.id, 'you', true); meet(m, graceD);
   assert.equal(alexD.state, 'no_deal');
   assert.match(m.publicDeal(alexD, 'alex').end_reason.text, /Robin, no\. 7 went with another buyer/);
   // The seller's agent couldn't come down far enough.
@@ -453,19 +454,22 @@ test('competing buyers are told so, and the seller sees every offer', () => {
   assert.equal(sellerView.rivals[0].buyer_said_yes, true);
 });
 
-test('after both yeses the two people can message about pickup and mark it collected', () => {
+test('once the price is agreed the two people can message, and mark it collected after the pickup is confirmed', () => {
   const m = fresh();
   keen(m, 'alex', { q: 'pine desk', max: 40 });
   const d = m.dealsFor(1)[0];
   talk(m);
-  assert.throws(() => m.say(d.id, 'alex', 'hi'), /once both people have said yes/);
+  assert.throws(() => m.say(d.id, 'alex', 'hi'), /once you\u2019ve both said yes to the price/);
   m.confirm(d.id, 'alex', true);
+  m.say(d.id, 'alex', 'Hello!');
+  assert.throws(() => m.collected(d.id, 'alex'), { code: 'not_confirmed' });
+  meet(m, d);
   const pub = m.publicDeal(d, 'alex');
   assert.equal(pub.contact, 'Grace, Ash Lane');
   assert.equal(pub.contact_street, 'Ash Lane');
   m.say(d.id, 'alex', 'Saturday morning OK?');
   m.say(d.id, 'grace', 'Yes, any time after 10.');
-  assert.deepEqual(m.publicDeal(d, 'grace').chat.map(c => c.side), ['buyer', 'seller']);
+  assert.deepEqual(m.publicDeal(d, 'grace').chat.filter(c => !c.event).map(c => c.side), ['buyer', 'buyer', 'seller']);
   assert.throws(() => m.say(d.id, 'tom', 'me too'), /not part of this deal/);
   m.collected(d.id, 'alex');
   assert.equal(m.publicDeal(d, 'grace').collected, true);

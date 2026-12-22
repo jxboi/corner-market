@@ -4,7 +4,7 @@
 // with simply disappears. The words never include a secret price, and the only things people typed in them
 // are titles, names and pickup spots, which go through plain().
 'use strict';
-const { partOf, sayTime, sayWhen, sayPlace } = require('./pickup');
+const { partOf, sayTime, sayPlace } = require('./pickup');
 
 const DAY = 864e5;
 const TZ = process.env.MARKET_TZ || 'Asia/Singapore';
@@ -13,9 +13,9 @@ const KEEP = 60;        // most alerts kept per person
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // Kinds with something to decide on the deal's own card. Only the most pressing one per deal is sent.
-const DECIDE = ['lapse', 'answer', 'offer', 'ready'];
+const DECIDE = ['lapse', 'place', 'answer', 'offer', 'ready'];
 // Kinds with no card asking for a tap, so the app lists them itself until they're read.
-const NEWS = ['agreed', 'out', 'message', 'pickup'];
+const NEWS = ['agreed', 'moved', 'out', 'message', 'pickup'];
 
 const parts = ms => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(ms).map(x => [x.type, x.value]));
@@ -56,7 +56,7 @@ const methods = {
   // A deal both sides were deciding on is ending. Tell the person who didn't end it, but only about a
   // "no" from the other person, or when an offer they had made is gone. A lapse had its own nudge.
   alertEnd(d, why) {
-    if (d.state !== 'ready') return;
+    if (!['ready', 'pickup'].includes(d.state)) return;
     const side = { seller_said_no: 'buyer', buyer_said_no: 'seller' }[why]
       || (['sold_to_other', 'paused', 'circle'].includes(why) && d.yes?.buyer === true ? 'buyer' : null);
     if (side) { d.out = side; this.alert(d, side, 'out'); }
@@ -68,10 +68,10 @@ const methods = {
     let n = 0;
     for (const d of this.s.deals) {
       const swap = d.state === 'talking' && d.swap?.state === 'asked' && this.s.day - d.lastDay === QUIET_DAYS;
-      const decide = d.state === 'ready' && this.s.day - (d.readyDay ?? d.lastDay) === YES_DAYS;
+      const decide = ['ready', 'pickup'].includes(d.state) && this.s.day - (d.readyDay ?? d.lastDay) === YES_DAYS;
       for (const side of swap ? ['seller'] : decide ? ['seller', 'buyer'] : []) {
         const p = this.person(this.personOn(d, side));
-        if (p.outside || p.demo || (decide && d.yes?.[side] != null)) continue;
+        if (p.outside || p.demo || (decide && !this.dueFrom(d, side))) continue;
         this.alert(d, side, 'lapse'); n++;
       }
     }
@@ -79,20 +79,18 @@ const methods = {
   },
 
   // ---------- pickup days ----------
-  // Once both people have said yes and a time is agreed, "Saturday morning" becomes a date: the next one,
-  // or with a hold, the last one inside it. Once its hours have started, it means next week's.
-  datePickup(d) {
-    const pk = d.pickup;
-    if (d.state !== 'confirmed' || pk?.state !== 'agreed') return;
-    const now = this.calendar(), t = parts(now), start = partOf(pk.slot).from, was = pk.was;
-    delete pk.was;
-    // Only the time moved: the day both people agreed still stands, unless that time has passed.
-    if (was?.slot === pk.slot && (was.date > t.date || (was.date === t.date && pk.time && t.hour < +pk.time.slice(0, 2)))) { pk.date = was.date; pk.reminded = false; return; }
-    const left = d.hold?.state === 'agreed' ? d.hold.until - this.s.day : null;
-    const days = Array.from({ length: 8 }, (_, i) => ({ i, ...parts(now + i * DAY) })).filter(x => fits(pk.slot, x.dow) && (x.i > 0 || x.hour < start));
-    const pick = (left != null && days.filter(x => x.i <= left).at(-1)) || days[0];
-    if (pk.date !== pick.date) { pk.date = pick.date; pk.reminded = false; }
-  },
+  // The next n days, today first, in the market's calendar.
+  nextDays(n) { const now = this.calendar(); return Array.from({ length: n }, (_, i) => ({ i, ...parts(now + i * DAY) })); },
+  // "Saturday morning" as a date: the next one. Once its hours have started, it means next week's.
+  nextDate(slot) { const start = partOf(slot).from; return this.nextDays(8).find(x => fits(slot, x.dow) && (x.i > 0 || x.hour < start)).date; },
+  // The last day like that in the next `days` days, if there is one.
+  lastDate(slot, days) { return this.nextDays(days + 1).filter(x => x.i > 0 && fits(slot, x.dow)).at(-1)?.date; },
+  passed(pk) { const t = parts(this.calendar()); return pk.date < t.date || (pk.date === t.date && !!pk.time && t.hour >= +pk.time.slice(0, 2)); },
+  sayDay(pk) { return `${pk.date ? sayDate(pk.date) : pk.slot}${pk.time ? `, ${sayTime(pk.time)}` : ''}`; },
+  // The pickup both people confirmed. While a change waits for an answer, that's still the one before it.
+  agreedPickup(d) { return d.pickup?.state === 'agreed' ? d.pickup : d.pickup?.was || null; },
+  // Is this deal waiting for this person: on the price, or on the place and time?
+  dueFrom(d, side) { return d.state === 'ready' ? d.yes?.[side] == null && !(side === 'seller' && this.heldBy(d)) : d.state === 'pickup' && this.pickupWaits(d).includes(side); },
 
   // Checked every minute: on the day, remind both people once.
   remindPickups({ anyHour = false } = {}) {
@@ -100,8 +98,9 @@ const methods = {
     if (!anyHour && t.hour < REMIND_HOUR) return 0;
     let n = 0;
     for (const d of this.s.deals) {
-      if (d.state !== 'confirmed' || d.collected || d.pickup?.date !== t.date || d.pickup.reminded) continue;
-      d.pickup.reminded = true; n++;
+      const pk = d.state === 'confirmed' && !d.collected && this.agreedPickup(d);
+      if (!pk || pk.date !== t.date || pk.reminded) continue;
+      pk.reminded = true; n++;
       for (const side of ['seller', 'buyer']) this.alert(d, side, 'pickup');
     }
     return n;
@@ -112,45 +111,56 @@ const methods = {
   alertStands(a) {
     const d = this.s.deals.find(x => x.id === a.deal);
     if (!d || a.seen) return false;
-    const active = ['talking', 'ready'].includes(d.state), theirs = other(a.side), pk = d.pickup;
-    const deciding = d.state === 'ready' && d.yes?.[a.side] == null;
+    const active = ['talking', 'ready', 'pickup'].includes(d.state), theirs = other(a.side), set = this.agreedPickup(d);
+    const deciding = this.dueFrom(d, a.side);
     switch (a.kind) {
       case 'question': return (active && !!(a.side === 'seller' ? d.question || d.swap?.state === 'asked' : d.buyerQuestion))
         || (a.side === 'seller' && d.hold?.state === 'asked')
-        || (['ready', 'confirmed'].includes(d.state) && pk?.state === 'proposed' && pk.by === theirs);
-      case 'ready': case 'answer': return deciding;
-      case 'offer': return deciding && d.yes?.[theirs] === true;
+        || (d.state === 'confirmed' && !d.collected && this.pickupWaits(d).includes(a.side));
+      case 'ready': return deciding && d.state === 'ready';
+      case 'answer': return deciding;
+      case 'place': return deciding && d.state === 'pickup';
+      case 'offer': return deciding && d.state === 'ready' && d.yes?.[theirs] === true;
       case 'lapse': return deciding || (d.state === 'talking' && a.side === 'seller' && d.swap?.state === 'asked');
-      case 'agreed': case 'message': return d.state === 'confirmed' && !d.collected;
+      case 'agreed': return d.state === 'confirmed' && !d.collected;
+      case 'moved': return d.state === 'confirmed' && !d.collected && d.pickup?.state === 'agreed';
+      case 'message': return ['pickup', 'confirmed'].includes(d.state);
       case 'out': return d.out === a.side;
-      case 'pickup': return d.state === 'confirmed' && !d.collected && pk?.state === 'agreed' && pk.date === this.today();
+      case 'pickup': return d.state === 'confirmed' && !d.collected && set?.date === this.today();
       default: return false;
     }
   },
 
   alertText(a) {
-    const d = this.deal(a.deal), l = this.listing(d.lid), pk = d.pickup, sell = a.side === 'seller';
+    const d = this.deal(a.deal), l = this.listing(d.lid), sell = a.side === 'seller', theirs = other(a.side);
     const who = plain(this.publicPerson(this.personOn(d, other(a.side)), a.to).name.split(/,| \(/)[0], 40);
     const item = plain(l.title) + (d.extra?.length ? ` and ${d.extra.length} more` : ''), it = `${sell ? 'your' : 'the'} ${item}`;
     const swap = d.swap?.state === 'agreed', price = `S$${Math.round(d.price)}`;
-    const place = pk?.place && plain(sell ? sayPlace(pk.place).replace('the seller\u2019s door', 'your door') : sayPlace(pk.place), 80);
-    const at = pk?.time ? sayTime(pk.time) : pk?.slot?.split(' ')[1]; // agreed before times existed: just "morning"
+    const plan = pk => {
+      const at = pk.time ? sayTime(pk.time) : pk.slot.split(' ')[1]; // agreed before times existed: just "morning"
+      return `${pk.date === this.today() ? 'today' : pk.date ? sayDate(pk.date) : pk.slot}, ${at}, ${plain(sell ? sayPlace(pk.place).replace('the seller\u2019s door', 'your door') : sayPlace(pk.place), 80)}`;
+    };
+    const pk = d.pickup, set = this.agreedPickup(d);
     const choices = sell ? 'Accept, ask more or pass.' : 'Make offer, ask more or pass.';
     const decide = swap ? `${who} is happy to swap for ${it}. ${choices}`
       : d.yes?.[other(a.side)] === true ? (sell ? `${who} offers ${price} for ${it}. ${choices}` : `${who} is happy with ${price} for ${it}. ${choices}`)
       : `Ready for you: ${item}, likely ${price} with ${who}. ${choices}`;
+    const where = !pk ? '' : pk.state === 'proposed' && pk.by === theirs ? `${who} is happy with ${plan(pk)}, for ${it}. Confirm it, or suggest another.`
+      : `You and ${who} agreed on ${swap ? 'the swap' : price} for ${it}. ${pk.date ? `Next, confirm the place and time: ${plan(pk)}.` : 'Next, pick a place and time.'}`;
     switch (a.kind) {
+      case 'place': return where;
       case 'question':
         if (sell && d.swap?.state === 'asked') return `${who} offers a swap for ${it}. Only you can decide.`;
         if (sell && d.hold?.state === 'asked') return `${who} asks you to hold ${it} for longer than your agent can agree.`;
-        if (!(sell ? d.question : d.buyerQuestion) && pk?.state === 'proposed') return `${who} suggests ${pk.was?.slot === pk.slot ? `${pk.was.date === this.today() ? 'today' : sayDate(pk.was.date)}, ${at}` : sayWhen(pk).replace(/^Weekday/, 'a weekday')}, for picking up ${it}. Does that work?`;
+        if (!(sell ? d.question : d.buyerQuestion) && pk?.date) return `${pk.by === theirs ? `${who} suggests` : 'There\u2019s a new suggestion:'} ${plan(pk)}, for picking up ${it}. Does that work?`;
         return `${who} has a question about ${it} that your agent couldn\u2019t answer.`;
-      case 'answer': return `${who} answered your question. ${decide}`;
-      case 'lapse': return d.state === 'talking' ? `Last day to answer ${who}\u2019s swap offer for ${it}.` : `Last day to decide. ${decide}`;
-      case 'agreed': return `${who} said yes to ${swap ? 'the swap' : price} for ${it}. ${pk?.date ? `Pickup ${pk.date === this.today() ? 'today' : sayDate(pk.date)}, ${at}, ${place}.` : 'Next, sort out a pickup time.'}`;
-      case 'message': return `${who} sent you a message about picking up ${it}.`;
+      case 'answer': return `${who} answered your question. ${d.state === 'pickup' ? where : decide}`;
+      case 'lapse': return d.state === 'talking' ? `Last day to answer ${who}\u2019s swap offer for ${it}.` : `Last day to ${d.state === 'pickup' ? `confirm. ${where}` : `decide. ${decide}`}`;
+      case 'agreed': return `It\u2019s agreed: ${item} with ${who}. ${set ? `Pickup ${plan(set)}. ` : ''}${swap && !d.price ? 'It\u2019s a swap, so no cash.' : `${sell ? 'Collect' : 'Bring'} ${price} cash.`}`;
+      case 'moved': return `Pickup for ${it} with ${who} is ${plan(pk)}.`;
+      case 'message': return `${who} sent you a message about ${it}.`;
       case 'out': return d.why === 'sold_to_other' ? `${item} went to another buyer.` : d.why === 'paused' || d.why === 'circle' ? `${who} took ${item} off the market.` : `${who} backed out of ${it}.`;
-      case 'pickup': return `Pickup today: ${item}, ${at}, ${place}. ${swap && !d.price ? 'It\u2019s a swap, so no cash.' : `${sell ? 'Collect' : 'Bring'} ${price} cash.`}`;
+      case 'pickup': return `Pickup today: ${item}, ${plan(set).replace(/^today, /, '')}. ${swap && !d.price ? 'It\u2019s a swap, so no cash.' : `${sell ? 'Collect' : 'Bring'} ${price} cash.`}`;
       default: return decide;
     }
   },

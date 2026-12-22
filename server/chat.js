@@ -10,8 +10,8 @@
 // The agent never commits its person: "offer S$30", "say yes" and "pass" open the deal for them to tap.
 // Amounts must be ones the person typed, so neither a model's slip nor text hidden in a listing can move a price.
 'use strict';
-const { MarketError, ACTIVE, cleanQ, words, sgd } = require('./market');
-const { SLOTS, sayWhen, sayPlace, cleanSpot } = require('./pickup');
+const { MarketError, ACTIVE, DECIDING, cleanQ, words, sgd } = require('./market');
+const { SLOTS, sayPlace, cleanSpot } = require('./pickup');
 const { sayDate } = require('./alerts');
 
 const TEXT_MAX = 500, KEEP = 60, MAX_ASKS = 4;
@@ -330,7 +330,7 @@ function act(m, who, a, ctx) {
         return { text: on ? 'OK. I\u2019ll bring the price down a little if nobody bites, never under your lowest.' : 'OK, I\u2019ll leave the price alone.', changes: [changed(`Dropping the price of ${l.title} by myself: ${on ? 'on' : 'off'}`, { kind: 'fresh', id: l.id, was: !on, now: on })], about: { listing: l.id } };
       }
       // Pausing ends a deal that's waiting for an answer, and undo can't bring that back. So ask once.
-      const ready = m.dealsFor(l.id).filter(d => d.state === 'ready');
+      const ready = m.dealsFor(l.id).filter(d => DECIDING.includes(d.state));
       if (a.type === 'pause' && ready.length && !/\banyway\b/i.test(said)) return { text: `Pausing it ends the deal with ${list(ready.map(d => `${otherName(m, who, d)} at ${sgd(d.price)}`))}. Pause it?`, yes: true, choices: [{ label: 'Pause it anyway', text: `Pause ${clip(l.title, 80)} anyway` }], links: links(ready), about: { listing: l.id } };
       const was = l.status, now = a.type === 'pause' ? 'paused' : 'live';
       m.updateListing(who, l.id, { status: now });
@@ -343,9 +343,9 @@ function act(m, who, a, ctx) {
       if (!next.length) return { text: `That would leave no pickup times at all. Which times do suit you? Right now it\u2019s ${sayTimes(now)}.` };
       if (next.join() === now.join()) return { text: `That\u2019s what I have already: ${sayTimes(now)}.` };
       m.setPrefs(who, { slots: next });
-      // A time already suggested or agreed on a deal stays put.
-      const old = my.deals.filter(d => ['ready', 'confirmed'].includes(d.state) && !d.collected && d.pickup?.slot && d.pickup.state === 'agreed' && !next.includes(d.pickup.slot));
-      return { text: `Done. I\u2019ll only offer those times from now on.${old.length ? ` ${titleOf(m, old[0])} is still set for ${sayWhen(old[0].pickup)}. ${old[0].state === 'confirmed' ? 'Tell' : 'Ask'} ${otherName(m, who, old[0])} if that no longer suits you.` : ''}`, changes: [changed(`Pickups: ${sayTimes(next)}`, { kind: 'prefs', was: { slots: now }, now: { slots: next } })], links: links(old.slice(0, 1)) };
+      // A time already on a deal stays put.
+      const old = my.deals.filter(d => ['pickup', 'confirmed'].includes(d.state) && !d.collected && d.pickup?.slot && !next.includes(d.pickup.slot));
+      return { text: `Done. I\u2019ll only offer those times from now on.${old.length ? ` ${titleOf(m, old[0])} still says ${m.sayDay(old[0].pickup)}. If that no longer suits you, suggest another time on the deal.` : ''}`, changes: [changed(`Pickups: ${sayTimes(next)}`, { kind: 'prefs', was: { slots: now }, now: { slots: next } })], links: links(old.slice(0, 1)) };
     }
     case 'place': {
       if (!['door', 'meet'].includes(a.place)) return null;
@@ -390,12 +390,13 @@ function act(m, who, a, ctx) {
       return { text: d ? 'I\u2019m asking about it now. Nothing is promised, and you decide after.' : 'You\u2019re next in line. I\u2019ll start when the seller is free.', changes: [changed(`Interested in ${l.title}, up to ${sgd(n)}`)], links: links(d ? [d] : []), about: { watch: w.id } };
     }
     case 'decide': {
-      const all = D('ready', 'talking', 'spotted'), buys = /\bbuy\b|\bget it\b/i.test(said) ? all.filter(x => sideOf(m, who, x.d) === 'buyer') : [], open = buys.length ? buys : all, r = find(open, a.deal, 'deal', { loose: true });
+      const all = D('ready', 'pickup', 'talking', 'spotted'), buys = /\bbuy\b|\bget it\b/i.test(said) ? all.filter(x => sideOf(m, who, x.d) === 'buyer') : [], open = buys.length ? buys : all, r = find(open, a.deal, 'deal', { loose: true });
       if (!open.length) return { text: 'There\u2019s nothing to decide right now. When there is, you say yes or no yourself, in Deals.' };
-      const ds = r.hit ? [r.hit.d] : open.filter(x => x.d.state === 'ready').map(x => x.d);
+      const ds = r.hit ? [r.hit.d] : open.filter(x => DECIDING.includes(x.d.state)).map(x => x.d);
       const d = ds[0], n = Math.round(+a.amount);
       if (ds.length !== 1) return { text: 'That\u2019s one only you can do. Which deal?', links: links(ds.length ? ds : open.slice(0, 3).map(x => x.d)) };
       if (d.state === 'ready' && d.yes?.[sideOf(m, who, d)] === true) return { text: `Your yes is in already. We\u2019re waiting for ${otherName(m, who, d)}.`, links: links([d]) };
+      if (d.state === 'pickup') return { text: m.dueFrom(d, sideOf(m, who, d)) ? 'The price is agreed. Only you can confirm the place and time, so it\u2019s there for you to tap.' : `You\u2019ve confirmed your side. We\u2019re waiting for ${otherName(m, who, d)}.`, links: links([d]), about: { deal: d.id } };
       return { text: d.state === 'ready' ? 'Only you can say yes or no, so I\u2019ve got it ready for you to tap.' : d.state === 'talking' ? 'We don\u2019t have a likely price yet. You decide once we do.' : 'I\u2019ve found it but haven\u2019t got in touch. Tell me you\u2019re interested, or pass, on the deal.', links: links([d], d.state === 'ready' && n > 0 && (!a.ai || stated(n, said2)) ? n : undefined), about: { deal: d.id } };
     }
     default: return null;
@@ -422,10 +423,15 @@ function dealSays(m, who, d) {
     const swap = d.swap?.state === 'agreed', p = swap ? 'a swap' : sgd(d.price), q = sell ? d.question : d.buyerQuestion;
     return `${t}: ${d.yes?.[side] === true ? `you said yes to ${p}. Waiting for ${o}.` : d.yes?.[them] === true ? `${o} ${sell ? 'offers' : 'is happy with'} ${p}. It\u2019s up to you.` : `${p} could work with ${o}. It\u2019s waiting for you to decide.`}${q ? ` ${o} also asks: \u201c${clip(q.text, 160)}\u201d` : ''}`;
   }
+  const at = pk => `${m.sayDay(pk)}, ${sayPlace(sell ? pk.place.replace('the seller\u2019s door', 'your door') : pk.place)}`;
+  if (d.state === 'pickup') {
+    const pk = d.pickup, due = m.dueFrom(d, side);
+    return `${t}: you and ${o} agreed on ${d.swap?.state === 'agreed' ? 'a swap' : sgd(d.price)}. ${pk.date ? `${pk.state === 'proposed' ? due ? `${o} is happy with` : 'You\u2019re happy with' : 'I suggest'} ${at(pk)}. ` : ''}${due ? `It\u2019s waiting for you to ${pk.date ? 'confirm the place and time' : 'pick a time'}.` : `Waiting for ${o}.`}`;
+  }
   if (d.state === 'confirmed') {
-    const pk = d.pickup;
+    const pk = m.agreedPickup(d);
     if (d.collected) return `${t} is done: ${sell ? 'sold to' : 'bought from'} ${o} and collected.`;
-    return `${t} is agreed with ${o}${d.price ? ` at ${sgd(d.price)}` : ''}. ${pk?.state === 'agreed' ? `Pickup is ${pk.date ? `${sayDate(pk.date)}, ` : ''}${sayWhen(pk)}, ${sayPlace(sell ? pk.place.replace('the seller\u2019s door', 'your door') : pk.place)}.` : 'You still need to settle a pickup time.'}`;
+    return `${t} is agreed with ${o}${d.price ? ` at ${sgd(d.price)}` : ''}. ${pk ? `Pickup is ${at(pk)}.${d.pickup.state !== 'agreed' && m.pickupWaits(d).includes(side) ? ` ${o} suggests ${at(d.pickup)} instead.` : ''}` : 'You still need to settle a pickup time.'}`;
   }
   return `${t}: no deal with ${o}. ${m.reasonText(d, side)}`;
 }
@@ -436,7 +442,7 @@ function watchSays(m, w) {
   const near = m.nearMisses(w)[0];
   return `I\u2019m still looking for ${watchName(m, w)}, up to ${sgd(w.max)}. ${near ? `The closest is ${near.title} at ${sgd(near.price)}.` : 'Nothing yet.'}`;
 }
-const RANK = { ready: 0, confirmed: 1, talking: 2, spotted: 3 };
+const RANK = { ready: 0, pickup: 0, confirmed: 1, talking: 2, spotted: 3 };
 function status(m, who, text, about) {
   const my = mine(m, who), live = d => d.state in RANK && !d.collected;
   const things = [

@@ -143,6 +143,8 @@ test('seller: add photos to a draft, then change them in Edit', { skip }, async 
 });
 
 // Safari on an iPhone 14 leaves about this much of the screen to the page.
+// The item page slides up; measure it once it has landed.
+const landed = p => p.evaluate(() => Promise.all(document.querySelector('#item').getAnimations().map(a => a.finished)));
 const small = async p => { await p.setViewportSize({ width: 390, height: 664 }); await wait(100); };
 const menuTop = p => p.evaluate(() => document.querySelector('nav.tabs').getBoundingClientRect().top);
 
@@ -256,6 +258,7 @@ test('phone space: a new listing shows its price, every condition and the button
   await p.click('#publish');
   await p.waitForSelector('#mine [data-open] .art');
   await p.locator('#mine [data-open]').first().click();
+  await landed(p);
   for (const s of ['#item [data-edit]', '#item [data-pause]']) assert.ok(await bottom(p, s) <= 664, `${s} is on screen`);
   await p.click('#item [data-edit]');
   assert.equal(await p.isVisible('#item .pics'), false, 'the form replaces the picture');
@@ -294,11 +297,11 @@ test('phone space: what you watch for is one tab, and four items still fit under
 test('phone space: a whole deal and the start of the next fit, with the choices side by side', { skip }, async () => {
   const { market } = require('../server/server');
   for (const title of ['Oak stool', 'Pine stool']) {
-    const { body: l } = await as('tom', 'POST', '/listings', { title, description: 'Solid.', price: 30, floor: 22, category: 'Furniture', condition: 'Used, good' });
-    await as('priya', 'POST', '/watches', { listing: l.id, max: 30 });
+    const { body: l } = await as('you', 'POST', '/listings', { title, description: 'Solid.', price: 30, floor: 22, category: 'Furniture', condition: 'Used, good' });
+    await as('alex', 'POST', '/watches', { listing: l.id, max: 30 });
   }
   for (let i = 0; i < 60 && market.replyAll(); i++);
-  const p = await phone('priya');
+  const p = await phone('alex');
   await small(p);
   await tab(p, 'deals');
   const cards = p.locator('#deals .deal').filter({ has: p.locator('[data-yes]') });
@@ -320,6 +323,7 @@ test('phone space: the item page puts the price beside the name', { skip }, asyn
   const p = await phone('alex');
   await small(p);
   await p.locator('#feed .tile:not(.has-photo)').first().click();
+  await landed(p);
   const n = await box(p, '#item h2'), c = await box(p, '#item .cost'), foot = await box(p, '#item .foot');
   assert.ok(c.x >= n.x + n.width && Math.abs(c.y - n.y) < 12, 'same row');
   for (const s of ['#item .dets', '#item .seller']) assert.ok(await bottom(p, s) <= foot.y, `${s} is on the first screen`);

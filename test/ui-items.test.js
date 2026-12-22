@@ -211,3 +211,119 @@ test('deals: price, facts and the offer button share the first screen; a long de
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
+
+// Every box in CSS pixels, to check what shares the first screen.
+const box = (p, s) => p.locator(s).first().boundingBox();
+const bottom = async (p, s) => { const b = await box(p, s); return b.y + b.height; };
+
+test('phone space: Sell shows the camera, the box, the whole shelf and what neighbours want at once', { skip }, async () => {
+  const p = await phone('alex');
+  await small(p);
+  await tab(p, 'sell');
+  const top = await menuTop(p);
+  for (const s of ['#photoPick', '.tellit', '#mine .slot', '#theirWants .want-row']) assert.ok(await bottom(p, s) <= top, `${s} ends above the menu`);
+  const wants = await p.locator('#theirWants .want-row').evaluateAll(r => r.map(x => x.getBoundingClientRect().top));
+  assert.ok(wants.length > 1 && new Set(wants).size === 1, 'neighbours share one line');
+  await shot(p, 'space-03-sell');
+  await p.setViewportSize({ width: 320, height: 568 });
+  // The headline is one line and stops before the round buttons.
+  const end = await p.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.compose h1')); return { right: r.getBoundingClientRect().right, lines: r.getClientRects().length, btn: document.querySelector('#talkBtn').getBoundingClientRect().left }; });
+  assert.ok(end.right <= end.btn && end.lines === 1, JSON.stringify(end));
+  assert.ok(await bottom(p, '#mine .slot') <= await menuTop(p), 'the shelf still fits a small phone');
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('phone space: a new listing shows its price, every condition and the button together, and editing keeps Save in reach', { skip }, async () => {
+  const p = await phone('alex');
+  await small(p);
+  await tab(p, 'sell');
+  await p.fill('#note', 'kids bike, blue');
+  await p.click('#describe');
+  await p.waitForSelector('#publish');
+  const go = await box(p, '#publish');
+  assert.ok(go.y + go.height <= await menuTop(p), 'the button is above the menu without scrolling');
+  for (const s of ['#pvPrice', '#dSlide', '#pvMin']) assert.ok(await bottom(p, s) <= go.y, `${s} is above the button`);
+  const ends = await p.locator('#draft [data-qa]').evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return [r.right, r.bottom]; }));
+  assert.equal(ends.length, 4);
+  assert.ok(ends.every(([x, y]) => x <= 390 && y <= go.y), `no condition is hidden: ${JSON.stringify(ends)}`);
+  await shot(p, 'space-04-draft');
+  // Scrolled to the end, nothing is stuck under the button.
+  await p.evaluate(() => scrollTo(0, 1e5));
+  assert.ok(await bottom(p, '#publish') <= (await box(p, '#discard')).y);
+  await p.locator('#draft [data-qa]').first().click();
+  await p.click('#publish');
+  await p.waitForSelector('#mine [data-open] .art');
+  await p.locator('#mine [data-open]').first().click();
+  for (const s of ['#item [data-edit]', '#item [data-pause]']) assert.ok(await bottom(p, s) <= 664, `${s} is on screen`);
+  await p.click('#item [data-edit]');
+  assert.equal(await p.isVisible('#item .pics'), false, 'the form replaces the picture');
+  for (const s of ['#eTitle', '#ePrice', '#eFloor', '#eCond', '#item form [type=submit]']) assert.ok(await bottom(p, s) <= 664, `${s} is on screen`);
+  await p.fill('#eFloor', '9999');
+  await p.click('#item form [type=submit]');
+  assert.ok(await bottom(p, '#eErr') <= 664, 'a mistake is shown beside Save');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('phone space: what you watch for is one tab, and four items still fit under the agent\u2019s message', { skip }, async () => {
+  const { market } = require('../server/server');
+  const { body: l } = await as('you', 'POST', '/listings', { title: 'Garden bench', description: 'Teak.', price: 40, floor: 30, category: 'Garden', condition: 'Used, good' });
+  await as('alex', 'POST', '/watches', { listing: l.id, max: 40 });
+  await as('alex', 'POST', '/watches', { q: 'violin', max: 90 });
+  for (let i = 0; i < 30 && market.replyAll(); i++);
+  const p = await phone('alex');
+  await small(p);
+  await p.waitForSelector('#tell .bub');
+  const top = await menuTop(p);
+  const ends = await p.locator('#feed .tile').evaluateAll(ts => ts.map(t => t.getBoundingClientRect().bottom));
+  assert.ok(ends.filter(b => b <= top).length >= 4, `whole items above the menu: ${JSON.stringify(ends)}`);
+  await shot(p, 'space-05-around');
+  assert.equal(await p.isVisible('#myWants'), false);
+  await p.click('#cats [data-watching]');
+  assert.match(await p.innerText('#myWants'), /violin up to S\$90/);
+  await wait(4600);
+  assert.equal(await p.isVisible('#myWants'), true, 'the refresh leaves it open');
+  await p.click('#cats [data-watching]');
+  assert.equal(await p.isVisible('#myWants'), false);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('phone space: a whole deal and the start of the next fit, with the choices side by side', { skip }, async () => {
+  const { market } = require('../server/server');
+  for (const title of ['Oak stool', 'Pine stool']) {
+    const { body: l } = await as('tom', 'POST', '/listings', { title, description: 'Solid.', price: 30, floor: 22, category: 'Furniture', condition: 'Used, good' });
+    await as('priya', 'POST', '/watches', { listing: l.id, max: 30 });
+  }
+  for (let i = 0; i < 60 && market.replyAll(); i++);
+  const p = await phone('priya');
+  await small(p);
+  await tab(p, 'deals');
+  const cards = p.locator('#deals .deal').filter({ has: p.locator('[data-yes]') });
+  await cards.nth(1).waitFor();
+  const top = await menuTop(p), first = await cards.first().boundingBox();
+  assert.ok(first.y + first.height <= top, `the first deal ends at ${first.y + first.height}`);
+  assert.ok((await cards.nth(1).locator('.head').boundingBox()).y < top, 'the next one shows');
+  const ys = await cards.first().locator('.decide button').evaluateAll(bs => bs.map(b => b.getBoundingClientRect().top));
+  assert.equal(ys.length, 3); assert.equal(new Set(ys).size, 1);
+  // Opening one of the small print lines gives it the whole width.
+  await cards.first().locator('.folds summary', { hasText: 'What the agents said' }).click();
+  assert.ok((await cards.first().locator('.folds details[open] .chat').boundingBox()).width > 300);
+  await shot(p, 'space-06-deals');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('phone space: the item page puts the price beside the name', { skip }, async () => {
+  const p = await phone('alex');
+  await small(p);
+  await p.locator('#feed .tile:not(.has-photo)').first().click();
+  const n = await box(p, '#item h2'), c = await box(p, '#item .cost'), foot = await box(p, '#item .foot');
+  assert.ok(c.x >= n.x + n.width && Math.abs(c.y - n.y) < 12, 'same row');
+  for (const s of ['#item .dets', '#item .seller']) assert.ok(await bottom(p, s) <= foot.y, `${s} is on the first screen`);
+  assert.match(await p.innerText('#item .seller'), /Meet up, pay cash/);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});

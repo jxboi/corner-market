@@ -88,6 +88,9 @@ test('a card says condition and seller, and the item page has every photo, the o
   assert.ok(await p.evaluate(() => { const t = document.querySelector('#item .track'); return Math.round(t.scrollLeft / t.clientWidth) === 2; }), 'the refresh kept the photo Alex was on');
   assert.equal(await item.evaluate(d => d.scrollWidth > d.clientWidth), false);
   await shot(p, 'item-01');
+  await p.click('#item [data-get1]');
+  await card.locator('.st').waitFor();
+  assert.equal(await card.locator('.was').count(), 0, 'what your agent is doing takes the old price\u2019s place on the card');
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });

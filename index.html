@@ -310,7 +310,7 @@ dialog[open]{animation:up .28s cubic-bezier(.2,.9,.3,1)}@keyframes up{from{trans
 .item-r .chips{display:grid;grid-template-columns:repeat(3,1fr);margin:0;padding:2px 16px 14px 52px}
 .item-r .chips button{padding:6px 2px;font-size:15px;box-shadow:none;border-radius:10px}
 .item-r .spot{position:relative}.item-r .spot input{background:none;border-radius:0;padding-left:52px;min-height:52px;color:var(--link)}
-@media(max-width:359px){.item-r .chips{padding-left:16px}}
+@media(max-width:359px){.item-r .chips{padding-left:16px}.tile:not(:first-child) .st{right:auto;left:12px;top:56px;max-width:calc(100% - 24px)}.tile:not(:first-child) .art{inset:18% 20% auto;width:60%}}
 .lab .ag{--z:22px}.chev{color:var(--mute);width:9px;height:9px;border:solid;border-width:2px 2px 0 0;rotate:45deg;flex:none}
 #tgWrap .grp-c{padding:14px 16px}#tgWrap .hint{margin:0}
 .demo>summary{margin:0 16px}.demo .grp-c{padding:14px 16px}
@@ -871,7 +871,7 @@ function buyerStatus(l){
  if(d)return d.stage==='spotted'?(d.waiting?'Next in line':'Found for you'):d.stage==='talking'?'Agents chatting':d.swap?.state==='agreed'?(d.ok.b?'You offered a swap':'Swap looks likely'):d.ok.b?`You offered ${sgd(d.price)}`:`${sgd(d.price)} looks likely`;
  return queued(l)?'Next in line':'';
 }
-const tile=l=>{const st=buyerStatus(l);return`<button type="button" class="tile ${tone(l)}${l.img?' has-photo':''}" data-open="${l.id}">${pic(l)}${price(l.price,l.was)}${st?`<span class="st">${esc(st)}</span>`:''}<span class="cap"><b>${esc(l.title)}</b><small>${esc(l.cond)} \u00b7 ${esc(first(l.seller))}</small></span></button>`;};
+const tile=l=>{const st=buyerStatus(l);return`<button type="button" class="tile ${tone(l)}${l.img?' has-photo':''}" data-open="${l.id}">${pic(l)}${price(l.price,st?0:l.was)}${st?`<span class="st">${esc(st)}</span>`:''}<span class="cap"><b>${esc(l.title)}</b><small>${esc(l.cond)} \u00b7 ${esc(first(l.seller))}</small></span></button>`;};
 let justListed=null;
 const slot=l=>{const [st,hot]=sellerStatus(l);return`<button type="button" class="slot${l.status==='paused'?' off':''}${justListed===l.id?' new':''}" data-open="${l.id}" aria-label="${esc(`${l.title}, ${sgd(l.price)}${l.status==='sold'?', sold':''}${st?', '+st:''}`)}"><span class="stand">${pic(l)}</span><span class="tag${l.status==='sold'?' sold':''}">${l.status==='sold'?'Sold':sgd(l.price)}</span>${st?`<small class="${hot}">${esc(st)}</small>`:''}</button>`;};
 

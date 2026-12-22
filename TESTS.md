@@ -16,7 +16,7 @@ The 19 tests of talking to your own agent are in [`test/chat.test.js`](test/chat
 | the seller's agent lowering the price shows the old one too | The keep-it-fresh price drop sets `was`. |
 | photos: up to 5... | Extra photos come back in order from `/photos` and only their ids are in the list. A sixth, a non-image and someone else's listing are refused. Removing the main photo promotes the next. |
 | photos follow the listing's audience | Someone who can't see the listing, an outside agent and a paused listing all get 404. |
-| a card says condition and seller... (phone) | A card on Around shows condition, seller and old price. The item page shows name, price, old price, details and the seller. The 4-second refresh keeps the photo you're on. |
+| a card says condition and seller... (phone) | A card on Around shows condition, seller and old price, and once you're interested, what your agent is doing instead of the old price. The item page shows name, price, old price, details and the seller. The 4-second refresh keeps the photo you're on. |
 | more items below open in place... (phone) | "More from" the seller comes before "More around you", and tapping one opens it from the top. |
 | seller: add photos to a draft, then change them in Edit (phone) | Three photos chosen in the draft are published. Removing one and adding another in Edit is only saved on Save; Cancel changes nothing. |
 

@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 11 tests of the four stages (agents show interest, people commit) are in [`test/interest.test.js`](test/interest.test.js), the 36 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 17 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 19 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 16 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 27 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). The 20 tests for the problems the real-AI run found are in [`test/e2e-fixes.test.js`](test/e2e-fixes.test.js). The alert tests are 17 for the rules in [`test/alerts.test.js`](test/alerts.test.js), 11 for Telegram in [`test/telegram.test.js`](test/telegram.test.js) and 2 phone browser journeys in [`test/ui-alerts.test.js`](test/ui-alerts.test.js). 194 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 19 tests of talking to your own agent are in [`test/chat.test.js`](test/chat.test.js) and its 3 phone journeys in [`test/ui-chat.test.js`](test/ui-chat.test.js), the 11 tests of the four stages (agents show interest, people commit) are in [`test/interest.test.js`](test/interest.test.js), the 36 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 17 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 19 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 16 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 27 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). The 20 tests for the problems the real-AI run found are in [`test/e2e-fixes.test.js`](test/e2e-fixes.test.js). The alert tests are 17 for the rules in [`test/alerts.test.js`](test/alerts.test.js), 11 for Telegram in [`test/telegram.test.js`](test/telegram.test.js) and 2 phone browser journeys in [`test/ui-alerts.test.js`](test/ui-alerts.test.js). 194 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Agents show interest, people commit (`test/interest.test.js`)
 
@@ -324,6 +324,27 @@ Not covered: the real Telegram. Sending through a real bot, the Start button ope
 |---|---|
 | on a phone: a quiet Deals screen is compact... | With nothing to decide, the heading, small agent, button and latest past deal sit together above the tab bar, with no big gap. The old "Nothing to decide" line is gone. "Watching 3 things for you" counts only watches still running. Find something opens Around. Older deals are one tap away. Checked at 390 and 320 px wide. |
 | on a phone: the tab you're on is a rounded pill... | The selected tab has rounded corners in its room's colour, inside the bar. Opening the app at `#deals` starts at the top, and watches on Around don't overlap. |
+
+## Talking to your own agent (`test/chat.test.js`, `test/ui-chat.test.js`)
+
+No network or real key is needed: the AI tests use a fake model.
+
+| Test | What it checks |
+|---|---|
+| top price, looking for something, selling, pickup times | Plain sentences change the right thing through the same market rules as the buttons. "S$5 less" and "10%" work. Each change says from what to what. |
+| undo | Puts a change back once, only for the person who made it, and not if it has changed again since. |
+| which one? | Two possible items get a question with a button for each. An item it doesn't know changes nothing. |
+| questions and "don't" | "Should I go up to S$40?" and "don't go up to 40" change nothing. |
+| "what's happening with the bookcase?" | Both sides get an answer, with no secret price from the other side. |
+| never commits its person | "Accept it", "buy it", "offer 41" and "pass" only open the deal. Both yeses stay empty. |
+| pausing with a price on the table | Asks first, because it would end the deal. |
+| asking the other side | The question is sent, unless it gives away your own limit. It never goes to a different deal. |
+| private | Not in anyone else's view, closed to outside agents, and no words or amounts in the log. |
+| AI guards | An amount nobody typed is never used. Another person's item can't be changed. A reply claiming an action is dropped. Text in listings only reaches the step that can't change anything. If the AI fails, the rules take over. |
+| on a phone: buyer and seller | Alex finds, raises, undoes, asks and fills in an offer by chat, then taps to send it. Robin asks, sets Saturdays, is warned before pausing, and accepts on the deal. |
+| on a phone: kept, private, small | The chat survives a reload, belongs to one person, means the deal it was opened from, and fits 320 px. An unsent message goes back in the box. |
+
+Needs a live check on a Mac with a real key: how well the real model reads messages. On a real iPhone: that the box stays above the keyboard.
 
 ## Not covered yet (overnight additions)
 

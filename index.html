@@ -274,6 +274,26 @@ dialog[open]{animation:up .28s cubic-bezier(.2,.9,.3,1)}@keyframes up{from{trans
 #tgWrap .grp-c{padding:14px 16px}#tgWrap .hint{margin:0}
 .demo>summary{margin:0 16px}.demo .grp-c{padding:14px 16px}
 .tg{display:grid;place-items:center;text-decoration:none;margin-top:10px}
+/* talking to your own agent */
+.bar>div{display:flex;gap:8px;align-items:center}
+.talk{width:48px;padding:0;background:var(--card);border-radius:50%;display:grid;place-items:center}.talk svg{width:30px;height:30px}
+#chat{height:var(--vvh,100dvh);margin:0;overflow:hidden}
+#chat[open]{display:flex;flex-direction:column}
+#chat .top{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 8px 10px 18px;border-bottom:1px solid var(--line)}
+#chat .top .ag{--z:32px}#chat .top h2{flex:1;font:750 20px/1.2 var(--f);outline:0}
+#chat .top button{background:none;color:var(--link);padding:8px 12px;font-size:17px}
+#talk{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:12px;overscroll-behavior:contain}
+#talk .msg p{white-space:pre-line}#talk>:first-child{margin-top:auto}
+.did{display:grid;gap:8px;margin:-4px 0 0 38px}
+.did>div:not(.chips){display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;line-height:1.3;border:1.5px solid var(--line);border-radius:14px;padding:4px 6px 4px 12px;min-height:48px}
+.did>div>span{flex:1;overflow-wrap:anywhere}.did svg{flex:none;width:18px;height:18px;color:light-dark(#1f8a5b,#8ddcb6)}
+.did .undone span{text-decoration:line-through;color:var(--mute)}.did .undone svg{visibility:hidden}
+.did .chips{margin:0}.did .chips button,#ideas button{font-size:15px;text-align:left}
+#ideas{margin:0;padding:0 16px 10px}
+#say{display:flex;gap:8px;padding:10px 12px calc(10px + var(--safe));border-top:1px solid var(--line)}
+#say input{flex:1}#aboutWhat{padding:0 16px 8px;font-size:15px;font-weight:600;color:var(--mute);display:flex;align-items:center;gap:4px}
+#aboutWhat span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quiet .talkbig,.tell .talkbig{background:none;padding:0;min-height:0;border-radius:18px;line-height:0}
 /* outside agents */
 #tab-open .field{color:#fff;padding-bottom:0}
 #tab-open .field p{font-size:18px;max-width:34em;margin-top:12px}
@@ -296,6 +316,7 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  .shelf{grid-template-columns:repeat(6,1fr)}
  #deals{max-width:1160px;margin:auto}.deals{grid-template-columns:repeat(auto-fill,minmax(360px,1fr));align-items:start}
  dialog{margin:auto;width:min(560px,94vw);border-radius:28px!important}#item{height:min(860px,94dvh)}
+ #chat{height:min(720px,92dvh);margin:auto}
  .toast{bottom:26px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
@@ -304,7 +325,8 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
 <body data-tab="buy">
 <header><div class="bar">
  <a class="brand" href="#buy"><span class="ag look-r" aria-hidden="true"><i></i><i></i></span>Corner market</a>
- <button class="who" id="who" aria-haspopup="dialog" aria-label="You and your settings"><span id="whoAv">Y</span></button>
+ <div><button class="talk" id="talkBtn" data-talk="1" aria-haspopup="dialog" aria-label="Talk to your agent" hidden><svg viewBox="0 0 30 30" aria-hidden="true"><path fill="#2340e8" d="M8 3h14a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-7l-7 5v-5a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6z"/><ellipse cx="10.500" cy="13" rx="3" ry="4" fill="#fff"/><ellipse cx="19.500" cy="13" rx="3" ry="4" fill="#fff"/><circle cx="11.200" cy="13.600" r="1.700" fill="#141a3c"/><circle cx="20.200" cy="13.600" r="1.700" fill="#141a3c"/></svg></button>
+ <button class="who" id="who" aria-haspopup="dialog" aria-label="You and your settings"><span id="whoAv">Y</span></button></div>
 </div></header>
 <nav role="tablist" class="tabs" aria-label="Sections">
  <button role="tab" data-tab="buy" aria-selected="true" style="--mine:var(--pink)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path d="M4 4h12v12H4zM18 4h6v6h-6zM18 12h6v12h-6zM4 18h12v6H4z"/></svg>Around</button>
@@ -379,6 +401,14 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
 </main>
 
 <dialog id="item" aria-label="Item"></dialog>
+
+<dialog id="chat" aria-labelledby="chatT">
+ <div class="top"><span class="ag" id="chatFace" aria-hidden="true"><i></i><i></i></span><h2 id="chatT" tabindex="-1" autofocus>Your agent</h2><form method="dialog"><button>Done</button></form></div>
+ <div id="talk" role="log" aria-live="polite"></div>
+ <div id="ideas" class="chips"></div>
+ <div id="aboutWhat" hidden><span></span><button type="button" class="link" id="aboutX">Clear</button></div>
+ <form id="say"><input id="sayT" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Tell or ask your agent" aria-label="Message your agent"><button type="submit">Send</button></form>
+</dialog>
 
 <dialog id="sheet" aria-labelledby="sheetT">
  <div class="top"><div>
@@ -913,7 +943,7 @@ function render(){
  const looking=myWatches().filter(w=>!w.expired).length,selling=mine.filter(l=>l.status==='live').length,things=n=>`${n} thing${n>1?'s':''}`;
  const doing=!SERVER?'Skip ahead a day from the menu to see the agents work.':looking?`Watching ${things(looking)} for you${selling?`, selling ${selling}`:''}`:selling?`Selling ${things(selling)} for you`:'';
  const pastList=(t,list)=>list.length?`<details data-k="past" style="margin:20px 6px 0"><summary>${t} (${list.length})</summary><div class="deals">${list.map(dealCard).join('')}</div></details>`:'';
- setHTML($('deals'),(busy?'':`<div class="quiet"><h1>All quiet</h1><div>${face('you','look-r')}${doing?`<p>${doing}</p>`:''}</div><button data-go="buy">Find something</button></div>`)
+ setHTML($('deals'),(busy?'':`<div class="quiet"><h1>All quiet</h1><div>${talkFace('look-r')}${doing?`<p>${doing}</p>`:''}</div><button data-go="buy">Find something</button></div>`)
   +group('Needs you',needs,NEWS)+group('Spotted for you',spotted)+group('To collect',collect)+group('Waiting for them',waiting)+group('Agents chatting',going)+group('Just ended',recent)
   +(busy?pastList('Past deals',past):past.length?group('Past deals',past.slice(0,1),[],past.length)+pastList('Earlier deals',past.slice(1)):''));
  document.querySelectorAll('#deals form[data-fk]').forEach(f=>{const i=f.querySelector('input'),k=f.dataset.fk;if(!i)return;if(k in typed)i.value=typed[k];if(focus===k&&document.activeElement!==i){i.focus();if(i.type==='text')i.setSelectionRange(i.value.length,i.value.length);}});
@@ -921,7 +951,7 @@ function render(){
  const asks=[...needs,...spotted.filter(d=>!d.waiting)],n=asks.length;
  needCount=needs.length+NEWS.length;$('dealN').hidden=!needCount;$('dealN').textContent=needCount;paintTitle();
  const top=asks[0],say=top&&agentSays(top);
- setHTML($('tell'),(top?`<button type="button" class="bub" data-go="deals">${thumb(S.listings.find(x=>x.id===top.lid))}<span><b>${esc(say[0])}</b>${esc(say[1])}${n>1?`, and ${n-1} more`:''}</span></button>`:'')+face('you',top?'look-l':'look-u'));
+ setHTML($('tell'),(top?`<button type="button" class="bub" data-go="deals">${thumb(S.listings.find(x=>x.id===top.lid))}<span><b>${esc(say[0])}</b>${esc(say[1])}${n>1?`, and ${n-1} more`:''}</span></button>`:'')+talkFace(top?'look-l':'look-u'));
  $('tell').hidden=!!$('want').value;
  renderItem();
 }
@@ -974,7 +1004,7 @@ function dealCard(d){
   return`<article data-card="${d.id}" class="deal"><div class="body">${mini(you==='s'?`${esc(other)} is interested`:`From ${esc(other)}`)}${path(d,'you',otherId)}
   <p class="stat">${you==='b'?'You\u2019re interested, nothing more.':'You haven\u2019t agreed to anything.'}</p>
   ${ask?extra:''}<div class="chat">${last}${typing(d,l,w)}</div>${early>0?`<details data-k="e${d.id}"><summary>Earlier messages (${early})</summary><div class="chat">${bubbles.slice(0,-1).join('')}</div></details>`:''}
-  ${ask?'':extra}${rivals}${SERVER&&you?(noAsk===d.id?whyNot(d):`<button class="link" data-no="${d.id}">${you==='b'?'Not interested any more':'Stop talking to this buyer'}</button>`):''}</div></article>`;
+  ${ask?'':extra}${rivals}${SERVER&&you?`<button class="ghost wide" style="margin-top:12px" data-talk="1" data-about="${d.id}">Tell my agent something</button>`:''}${SERVER&&you?(noAsk===d.id?whyNot(d):`<button class="link" data-no="${d.id}">${you==='b'?'Not interested any more':'Stop talking to this buyer'}</button>`):''}</div></article>`;
  }
  if(d.stage==='ready'){
   const theirs=!!d.ok?.[them],autoMine=d.autoYes?.[you==='s'?'seller':'buyer'],p=ownOf(d);
@@ -1369,6 +1399,61 @@ $('myWants').onsubmit=async e=>{
  await api('PATCH','/watches/'+f.dataset.wform,{max});wEditing=null;$('myWants')._h=null;toast(`Saved. Your agent now goes up to ${sgd(max)}.`);load();
 };
 
+// ---------- talking to your own agent ----------
+// Your agent's face opens the chat wherever it's drawn big. Only on a real market: the simulation has no agent to talk to.
+const talkFace=look=>SERVER?`<button type="button" class="talkbig" data-talk="1" aria-label="Talk to your agent">${face('you',look)}</button>`:face('you',look);
+const TICK='<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9.500 4 4 8-9"/></svg>';
+let TALK=[],IDEAS=[],talkAbout=null,talking=false;
+function talkMsg(x,i){
+ const mine=x.from==='me',last=i===TALK.length-1;
+ const did=(x.changes||[]).map(c=>`<div class="${c.undone?'undone':''}">${TICK}<span>${esc(c.text)}</span>${c.can_undo?`<button type="button" class="link" data-undo="${c.id}" aria-label="Undo: ${esc(c.text)}">Undo</button>`:c.undone?'<small class="muted">Undone</small>':''}</div>`).join('');
+ // Old buttons go once the chat has moved on.
+ const chips=[...(last?x.links||[]:[]).map(k=>`<button type="button" data-todeal="${k.deal}"${k.price?` data-price="${k.price}"`:''}>${k.price?`Offer ${sgd(k.price)}: `:'Open '}${esc(k.label)}</button>`),...(last?x.choices||[]:[]).map(c=>`<button type="button" data-send="${esc(c.text)}">${esc(c.label)}</button>`)].join('');
+ return`<div class="msg${mine?' mine':''}">${mine?'':face('you')}<p><span class="vh">${mine?'You':'Your agent'}: </span>${esc(x.text)}</p></div>${did||chips?`<div class="did">${did}${chips?`<div class="chips">${chips}</div>`:''}</div>`:''}`;
+}
+function renderTalk(){
+ const hello={from:'agent',text:'Tell me what to do, or ask what\u2019s going on. I never say yes to a deal for you.'};
+ setHTML($('talk'),(TALK.length?TALK.map(talkMsg).join(''):talkMsg(hello,-1))+(talking?`<div class="msg" aria-label="Your agent is thinking">${face('you','think')}<p><span class="dots"><i></i><i></i><i></i></span></p></div>`:''));
+ const d=talkAbout&&S.deals.find(x=>x.id===talkAbout.deal),l=d&&S.listings.find(x=>x.id===d.lid);
+ $('aboutWhat').hidden=!l;if(l)$('aboutWhat').firstElementChild.textContent=`About ${l.title}`;
+ setHTML($('ideas'),TALK.length||talking||l?'':IDEAS.map(t=>`<button type="button" data-send="${esc(t)}">${esc(t)}</button>`).join(''));
+ $('chatFace').classList.toggle('think',talking);
+ const t=$('talk');t.scrollTop=t.scrollHeight;
+}
+async function openTalk(about){
+ closeItem();talkAbout=about?{deal:+about}:null;TALK=[];IDEAS=[];
+ const who=me,r=await api('GET','/api/agent/chat').catch(()=>null);if(!r||who!==me)return;
+ TALK=r.messages;IDEAS=r.ideas;const d=$('chat');fitTalk();if(!d.open)d.showModal();renderTalk();
+}
+async function sendTalk(text){
+ text=text.trim();if(!text||talking)return;
+ const who=me,mine={from:'me',text};talking=true;TALK=[...TALK,mine];renderTalk();
+ let r=null;try{r=await api('POST','/api/agent/chat',{text,about:talkAbout||undefined});}catch(e){}
+ talking=false;if(who!==me)return;
+ TALK=TALK.filter(x=>x!==mine);
+ if(r){TALK.push(...r.messages);load().catch(()=>{});}else if(!$('sayT').value)$('sayT').value=text; // not sent: give the words back
+ renderTalk();
+}
+$('say').onsubmit=e=>{e.preventDefault();if(talking)return;const t=$('sayT').value;$('sayT').value='';sendTalk(t);};
+$('aboutX').onclick=()=>{talkAbout=null;renderTalk();$('sayT').focus();};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-talk]');if(b)openTalk(b.dataset.about);});
+$('chat').addEventListener('click',async e=>{
+ if(e.target===$('chat'))return $('chat').close();
+ const b=e.target.closest('button');if(!b)return;const v=b.dataset;
+ if(v.send)return sendTalk(v.send);
+ if(v.undo){b.disabled=true;const r=await api('POST','/api/agent/chat/undo',{change:+v.undo}).catch(()=>null);b.disabled=false;if(!r)return;
+  TALK=TALK.map(x=>x.id===r.message.id?r.message:x);renderTalk();toast(r.note);return load();}
+ if(v.todeal){
+  await load().catch(()=>{});const d=S.deals.find(x=>x.id==v.todeal);
+  // "Offer S$30" only fills in the price. The person still taps Make offer.
+  if(d&&v.price)own.set(d.id,{base:d.price,p:+v.price});
+  $('chat').close();$('deals')._h=null;render();show('deals');if(!showDeal(v.todeal))toast('That one is no longer here.');
+ }
+});
+// A phone's keyboard covers the page instead of shrinking it, so the chat takes the space that's left.
+const fitTalk=()=>{const v=window.visualViewport,d=$('chat');if(!v||innerWidth>=760){d.style.removeProperty('--vvh');d.style.top='';return;}d.style.setProperty('--vvh',v.height+'px');d.style.top=v.offsetTop+'px';const t=$('talk');t.scrollTop=t.scrollHeight;};
+window.visualViewport?.addEventListener('resize',fitTalk);window.visualViewport?.addEventListener('scroll',fitTalk);
+
 // ---------- outside agent interface (simulated) ----------
 const manifest={name:'Corner market',description:'Neighbourhood second-hand market. Every resident has a personal agent; outside agents welcome.',protocol:'corner-market/0.1',auth:'none for public listings; signed agent key to offer or list',capabilities:['search','watch','offer','list'],visibility:'outside agents see whole-neighbourhood listings only',endpoints:{search:'GET /listings',watch:'POST /watch',offer:'POST /offer',list:'POST /list'}};
 $('manifest').textContent=JSON.stringify(manifest,null,2);
@@ -1543,8 +1628,8 @@ async function boot(){
  const people=async()=>{ppl=await fetch('/api/people').then(r=>r.json());if(!ppl.some(p=>p.id===me))me='you';
   $('as').innerHTML=ppl.map(p=>`<option value="${esc(p.id)}"${p.id===me?' selected':''}>${esc(p.name)}${p.demo?' (demo)':''}</option>`).join('');av();};
  await people();refreshPeople=people;
- $('asWrap').hidden=false;$('joinWrap').hidden=false;$('sheetT').classList.add('vh');
- const switchTo=id=>{me=id;PREFS=null;prefOpen='';$('tgLink').hidden=true;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants','tell','theirWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
+ $('talkBtn').hidden=false;$('asWrap').hidden=false;$('joinWrap').hidden=false;$('sheetT').classList.add('vh');
+ const switchTo=id=>{me=id;TALK=[];talkAbout=null;PREFS=null;prefOpen='';$('tgLink').hidden=true;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants','tell','theirWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
   if(qs.has('as')){qs.delete('as');history.replaceState(null,'',location.pathname+(qs.size?'?'+qs:'')+location.hash);}api('POST','/api/opened').catch(()=>{});return load().then(readyTg);};
  $('as').onchange=()=>switchTo($('as').value);
  $('newWho').onsubmit=async e=>{e.preventDefault();const name=$('newName').value.trim();if(!name)return $('newName').focus();

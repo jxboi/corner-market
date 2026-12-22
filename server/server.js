@@ -16,6 +16,7 @@ const ROOT = path.join(__dirname, '..');
 if (process.env.MARKET_ENV_FILE !== 'off') loadEnv(process.env.MARKET_ENV_FILE || path.join(ROOT, '.env'));
 const { createLLM } = require('./llm');
 const ai = require('./ai');
+const { createTelegram, lanUrl } = require('./telegram');
 const DATA = process.env.MARKET_DATA || path.join(ROOT, 'data', 'market.json');
 const PORT = +process.env.PORT || 8787;
 // One market day in real minutes (default a real day), and how often the timer checks.
@@ -38,6 +39,13 @@ const trace = (event, fields) => log.info(event, fields);
 const llm = createLLM({ log: (level, msg, fields) => log[level](msg, fields) });
 const newMarket = state => new Market(state, { trace, deferAgents: llm.on || PACE > 0 });
 let market = newMarket(load());
+// Starting afresh (reset, or a situation) keeps who connected Telegram, so nobody has to do it again.
+function startAfresh(setup = () => {}) {
+  const old = market.s.people;
+  market = newMarket(seed());
+  setup(market);
+  for (const [id, p] of Object.entries(old)) if (p.tg && market.s.people[id]) market.s.people[id].tg = p.tg;
+}
 let saveT;
 // Live updates: every open app gets a nudge on each change and reloads its view (Server-Sent Events).
 const streams = new Set();
@@ -233,15 +241,26 @@ async function route(req, res) {
     if (m === 'POST' && p === '/api/scenario') {
       const want = (await readBody(req)).id, sc = SCENARIOS.find(x => x.id === want);
       if (!sc) throw new MarketError(404, 'no_scenario', 'No scenario with that id.');
-      market = newMarket(seed()); cast(market); sc.setup(market); scheduler.manualDay();
+      startAfresh(m => { cast(m); sc.setup(m); }); scheduler.manualDay();
       log.warn('scenario loaded', { scenario: sc.id, who: req.who }); mut = true;
       return { ok: true, id: sc.id, title: sc.title, windows: sc.windows, what: sc.what };
     }
     if (m === 'GET' && p === '/api/people') return Object.entries(market.s.people).filter(([, v]) => !v.outside).map(([id, v]) => ({ id, name: v.name, demo: !!v.demo }));
-    if (m === 'GET' && p === '/api/view') return market.view(actor(req));
+    if (m === 'GET' && p === '/api/view') { const who = actor(req); return { ...market.view(who), telegram: telegram.status(who) }; }
     if (m === 'PATCH' && p === '/api/me') { mut = true; return market.setPrefs(actor(req), await readBody(req)); }
-    if (m === 'POST' && p === '/api/tick') { actor(req); mut = true; const day = market.tick(); scheduler.manualDay(); return { day }; }
-    if (m === 'POST' && p === '/api/reset') { actor(req); market = newMarket(seed()); log.warn('market reset to the demo neighbourhood', { who: req.who });scheduler.manualDay(); mut = true; return { ok: true }; }
+    if (m === 'POST' && p === '/api/tick') { actor(req); mut = true; const day = market.tick(); market.remindPickups({ anyHour: true }); scheduler.manualDay(); return { day }; }
+    if (m === 'POST' && p === '/api/reset') { actor(req); startAfresh(); log.warn('market reset to the demo neighbourhood', { who: req.who });scheduler.manualDay(); mut = true; return { ok: true }; }
+
+    // ----- alerts: read ones leave "Needs you", and Telegram is connected with a one-time link -----
+    if (m === 'POST' && p === '/api/news/seen') { const who = actor(req), b = await readBody(req); mut = true; return { cleared: market.seen(who, b.deal ? { deal: +b.deal } : { id: +b.id }) }; }
+    if (p === '/api/telegram' && (m === 'POST' || m === 'DELETE')) {
+      const who = actor(req);
+      if (market.s.people[who].outside) throw new MarketError(403, 'person_only', 'Alerts are for residents. Agents use GET /events or a callback_url.');
+      if (m === 'DELETE') { delete market.s.people[who].tg; mut = true; return telegram.status(who); }
+      const link = telegram.link(who);
+      if (!link) throw new MarketError(503, 'telegram_off', 'Telegram isn\u2019t ready on this server.');
+      return { link };
+    }
 
     // ----- the resident's own agent writing for them (AI only; the app falls back to rules on 503) -----
     if (m === 'POST' && (p === '/api/agent/describe' || p === '/api/agent/want')) {
@@ -337,6 +356,14 @@ const scheduler = createScheduler({
   replyAll: m => { if (!llm.on) return m.replyAll(); kickAgents(); return 0; }
 });
 
+// Alerts outside the app: a Telegram bot each person connects themselves. Off without TELEGRAM_BOT_TOKEN.
+// It only ever calls out to Telegram, so the market needs no public web address.
+const telegram = createTelegram({
+  market: () => market, onChange: save,
+  appUrl: () => process.env.MARKET_URL || lanUrl(server.address()?.port || PORT),
+  log: (level, msg, fields) => log[level](msg, fields)
+});
+
 // Without AI, a paced market moves each built-in agent one step every PACE seconds.
 function paceStep() {
   let n = 0;
@@ -349,9 +376,10 @@ if (PACE > 0 && !llm.on) setInterval(paceStep, PACE * 1000).unref?.();
 if (require.main === module) server.listen(PORT, () => {
   log.info(`Corner market on http://localhost:${PORT}`, { data: DATA, log: log.file || 'terminal only', day: market.s.day });
   log.info(llm.on ? `AI on: agents use ${llm.model} through OpenRouter` : 'AI off (no OPENROUTER_API_KEY): agents use their scripted logic');
+  if (telegram.on) telegram.start(); else log.info('Telegram alerts off (no TELEGRAM_BOT_TOKEN)');
   if (PACE > 0) log.info(`live pace: agents make one move every ${PACE} s`);
   if (TIMER_ON) { scheduler.start(); log.info(`timer on: a market day every ${DAY_MINUTES} min, checking every ${CHECK_SECONDS} s`); }
   else log.info('timer off: days only move with "Skip ahead a day"');
 });
-module.exports = { server, scheduler, log, llm, runner, get market() { return market; } };
+module.exports = { server, scheduler, log, llm, runner, telegram, get market() { return market; } };
 if (require.main === module) process.on('uncaughtException', e => { log.error('uncaught exception, stopping', { err: e.message, stack: (e.stack || '').split('\n').slice(1, 4).map(x => x.trim()).join(' | ') }); process.exit(1); });

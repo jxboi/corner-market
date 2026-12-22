@@ -3,6 +3,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const agents = require('./agents');
+const alerts = require('./alerts');
 
 const CIRCLES = { 1: 'Family only', 2: 'Friends and family', 3: 'My street', 4: 'Whole neighbourhood' };
 const LEVEL = { family: 1, friend: 2 };
@@ -80,8 +81,9 @@ const token = () => crypto.randomBytes(18).toString('base64url');
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 
 class Market {
-  constructor(state, { trace = () => {}, deferAgents = false } = {}) {
+  constructor(state, { trace = () => {}, deferAgents = false, now = Date.now } = {}) {
     this.s = state;
+    this.now = now; // the real clock, in ms
     migrate(state);
     for (const d of state.deals || []) { const why = missingWhy(d); if (why) d.why = why; }
     this.deferAgents = deferAgents; // true when AI agents move from an async runner instead of inline
@@ -212,7 +214,8 @@ class Market {
     this.record(d, 'seller', 'counter', ask, `The asking price has come down, so ${sgd(ask)} is the likely price now.`, false);
     this.notify(d, 'ready', `The asking price dropped, so the likely price is now ${sgd(ask)}, subject to both people's OK.`);
     for (const side of ['seller', 'buyer']) this.answerForPerson(d, side);
-    this.maybeConfirm(d);
+    this.maybeConfirm(d, 'seller');
+    if (d.state === 'ready') this.alert(d, 'buyer', 'ready');
   }
 
   // A watch is what a buyer's agent hunts for. Matches are only shown to the buyer, who taps "I'm interested"
@@ -466,11 +469,13 @@ class Market {
       if (!text) fail(422, 'bad_move', 'Say something.');
       this.record(d, side, type, null, text, false);
       if (type === 'answer') {
-        d[side === 'seller' ? 'question' : 'buyerQuestion'] = null;
+        const slot = side === 'seller' ? 'question' : 'buyerQuestion';
+        if (d[slot] && d.state === 'ready') this.alert(d, side === 'seller' ? 'buyer' : 'seller', 'answer');
+        d[slot] = null;
         if (d.state === 'ready') d.readyDay = this.s.day; // whoever asked gets time to think it over
       } else if (side === 'buyer') this.answerQuestion(d, text);
       else if (this.person(w.buyer).demo) this.record(d, 'buyer', 'answer', null, 'I\u2019m not sure, sorry. We can sort that out at pickup if we go ahead.', false);
-      else d.buyerQuestion = { text, day: this.s.day };
+      else { d.buyerQuestion = { text, day: this.s.day }; this.alert(d, 'buyer', 'question'); }
       return d;
     }
     if (d.state !== 'talking') fail(409, 'not_talking', `This deal is ${d.state.replace('_', ' ')}.`);
@@ -527,7 +532,9 @@ class Market {
     this.notify(d, 'ready', `${d.swap?.state === 'agreed' ? `Likely: ${this.terms(d)}` : `Likely price ${sgd(price)}`}, subject to both people's OK. Send your person the link to look it over and decide.`);
     this.settlePickup(d);
     for (const side of ['seller', 'buyer']) this.answerForPerson(d, side);
-    return this.maybeConfirm(d);
+    this.maybeConfirm(d);
+    if (d.state === 'ready') for (const side of ['seller', 'buyer']) this.alert(d, side, 'ready');
+    return d;
   }
 
   // Yeses that don't need a tap: demo neighbours decide on their own, and a person can hand cheap items
@@ -570,7 +577,7 @@ class Market {
     if (p !== d.price) return this.ownPrice(d, side, p);
     if (d.yes[side] === true) return d;
     d.yes[side] = true; d.readyDay = this.s.day; // the other person gets the full time to answer
-    this.maybeConfirm(d);
+    this.maybeConfirm(d, side);
     if (d.state === 'ready') this.tellOffer(d, side);
     return d;
   }
@@ -592,21 +599,26 @@ class Market {
       this.record(d, other, 'answer', null, `Sorry, ${sgd(p)} doesn\u2019t work for my person. ${sgd(before)} still does.`, false);
       return d;
     }
-    this.maybeConfirm(d);
+    this.maybeConfirm(d, side);
     if (d.state === 'ready') this.tellOffer(d, side);
     return d;
   }
 
   tellOffer(d, side) {
+    this.alert(d, side === 'seller' ? 'buyer' : 'seller', 'offer');
     const l = this.listing(d.lid), w = this.watch(d.wid);
     if (side === 'buyer') this.log(l, `${this.name(w.buyer)} offers ${this.terms(d)}. It's up to you now.`);
     this.notify(d, 'offer', side === 'buyer' ? `The buyer offers ${this.terms(d)}. Your person can accept with the link.` : `The seller is happy with ${this.terms(d)}. Your person can make the offer with the link.`, side === 'seller' ? 'buyer' : 'seller');
   }
 
-  maybeConfirm(d) {
+  // by: the side whose tap this was, if any. They know already, so only the other one is alerted.
+  maybeConfirm(d, by) {
     if (!(d.yes.seller === true && d.yes.buyer === true)) return d;
     const l = this.listing(d.lid), w = this.watch(d.wid);
     d.state = 'confirmed'; w.done = true;
+    this.datePickup(d);
+    if (d.pickup?.date === this.today()) d.pickup.reminded = true; // the "agreed" alert already says it's today
+    for (const side of ['seller', 'buyer']) if (side !== by) this.alert(d, side, 'agreed');
     for (const x of this.items(d)) x.status = 'sold';
     if (d.swap?.state === 'agreed') { const sw = this.listing(d.swap.lid); sw.status = 'sold'; this.log(sw, `Swapped for ${l.title}.`); this.endAll(sw, 'no_deal', 'sold_to_other'); }
     this.trace('deal confirmed', { deal: d.id, listing: l.id });
@@ -625,6 +637,8 @@ class Market {
     text = String(text || '').trim().slice(0, 500) || fail(422, 'bad_text', 'Write a message first.');
     (d.chat ||= []).push({ side, text, day: this.s.day });
     d.chat = d.chat.slice(-50);
+    this.seen(actor, { deal: d.id, kind: 'message' }); // a reply means you read theirs
+    this.alert(d, side === 'seller' ? 'buyer' : 'seller', 'message');
     this.notify(d, 'message', `${side} sent a pickup message`, side === 'seller' ? 'buyer' : 'seller');
     return d;
   }
@@ -699,12 +713,14 @@ class Market {
     this.record(d, 'buyer', 'hold', null, String(b.text || '').trim().slice(0, 300) || `Could you hold it for ${days} day${days > 1 ? 's' : ''}, until day ${d.hold.until}?`, false);
     if (!sp.outside && days <= (sp.holdDays ?? 3)) this.holdReply(d, true);
     else this.notify(d, 'hold', `The buyer asks you to hold it until day ${d.hold.until}${deposit ? `, with a ${sgd(deposit)} deposit` : ''}. Reply with hold_ok or hold_no.`, 'seller');
+    if (d.hold?.state === 'asked') this.alert(d, 'seller', 'question');
     return d;
   }
   holdReply(d, yes) {
     if (d.hold?.state !== 'asked') fail(409, 'nothing_to_answer', 'There is no hold request to answer.');
     if (yes) {
       d.hold.state = 'agreed';
+      this.datePickup(d);
       this.record(d, 'seller', 'hold_ok', null, `Yes, held until day ${d.hold.until}.${d.hold.deposit ? ` A ${sgd(d.hold.deposit)} deposit keeps it, taken off the price at pickup.` : ''}`, false);
     } else {
       d.hold = null;
@@ -727,6 +743,7 @@ class Market {
     d.swap = { lid: mine.id, topUp: top, state: 'asked' };
     this.record(d, 'buyer', 'swap', null, String(b.text || '').trim().slice(0, 300) || `Would you swap for my ${mine.title}${top ? ` plus ${sgd(top)}` : ''}?`, false);
     this.notify(d, 'swap', `The buyer offers a swap: ${mine.title}${top ? ` plus ${sgd(top)}` : ''}. Your person decides.`, 'seller');
+    this.alert(d, 'seller', 'question');
     const l = this.listing(d.lid);
     this.log(l, `${this.name(w.buyer)} offered a swap: their ${mine.title}${top ? ` plus ${sgd(top)}` : ''}. Only you can decide that one.`);
     return d;
@@ -745,7 +762,7 @@ class Market {
     this.record(d, 'seller', 'swap_ok', null, 'My person is happy to swap, if yours still is.', false);
     this.ready(d, d.swap.topUp);
     // A resident tapping "Accept swap" has said yes; no second tap. An outside agent's person still confirms.
-    if (d.state === 'ready' && !this.person(this.listing(d.lid).seller).outside) { d.yes.seller = true; this.maybeConfirm(d); }
+    if (d.state === 'ready' && !this.person(this.listing(d.lid).seller).outside) { d.yes.seller = true; this.maybeConfirm(d, 'seller'); }
     return d;
   }
 
@@ -815,6 +832,7 @@ class Market {
     if (ok) {
       if (pk.state !== 'proposed' || pk.by === side) fail(409, 'nothing_to_accept', 'There is no pickup suggestion from the other side to agree.');
       pk.state = 'agreed'; delete pk.by;
+      this.datePickup(d);
       this.record(d, side, 'pickup_ok', null, text || `${pk.slot} suits us.`, false);
       this.notify(d, 'pickup', `Pickup agreed: ${pk.slot}, ${pk.place}.`, side === 'seller' ? 'buyer' : 'seller');
       return d;
@@ -828,9 +846,11 @@ class Market {
     // The other side's own agent says yes on its person's behalf when the time is one they ticked.
     if ((!this.person(other).outside && this.slotsOf(other).includes(slot)) || (otherSide === 'seller' ? l : w).delegate) {
       pk.state = 'agreed'; delete pk.by;
+      this.datePickup(d);
       this.record(d, otherSide, 'pickup_ok', null, `${slot} suits us.`, false);
     } else {
-      pk.state = 'proposed'; pk.by = side;
+      pk.state = 'proposed'; pk.by = side; delete pk.date;
+      this.alert(d, otherSide, 'question');
       this.notify(d, 'pickup', `Pickup suggested: ${slot}, ${pk.place}.`, otherSide);
     }
     return d;
@@ -845,6 +865,7 @@ class Market {
     else {
       d.question = { text: q, day: this.s.day };
       this.log(main, `${this.name(this.watch(d.wid).buyer)}'s agent asked: "${q}" I didn't know, so I've asked you.`);
+      this.alert(d, 'seller', 'question');
     }
   }
 
@@ -875,6 +896,7 @@ class Market {
   }
 
   end(d, state, why) {
+    this.alertEnd(d, why);
     d.state = state; d.why = why; d.endDay = this.s.day;
     const l = this.listing(d.lid), w = this.watch(d.wid);
     d.endPrice = l.price; d.endMax = w.max;
@@ -927,15 +949,18 @@ class Market {
     return n;
   }
 
-  // One day of agent work.
-  tick() {
+  // One day of agent work. `ahead` is how far the market's calendar runs ahead of the real one because of it:
+  // a whole day for the "Skip ahead a day" button, nothing for a real day that really passed.
+  tick(ahead = alerts.DAY) {
     this.s.day++;
+    this.s.ahead = (this.s.ahead || 0) + ahead;
     const day = this.s.day;
     for (const w of this.s.watches) if (!w.done && w.expires < day) { w.done = true; this.dropSpotted(w); }
     for (const d of this.s.deals) {
       if (d.state === 'talking' && day - d.lastDay > QUIET_DAYS) this.end(d, 'expired', 'quiet');
       else if (d.state === 'ready' && day - (d.readyDay ?? d.lastDay) > YES_DAYS) this.end(d, 'expired', 'lapsed');
     }
+    this.nudged = this.nudgeLapsing();
     for (const l of this.s.listings) agents.keepFresh(l, this);
     for (const d of [...this.s.deals]) this.agentStep(d);
     this.sweep(); // nightly sweep catches anything event matching missed
@@ -1034,11 +1059,13 @@ class Market {
       listings: this.s.listings.filter(l => l.seller === viewer || (l.status !== 'paused' && this.visible(l, viewer))).map(l => this.publicListing(l, viewer)),
       watches: this.s.watches.filter(w => this.watchOpen(w) || w.buyer === viewer).map(w => w.buyer === viewer ? { id: w.id, buyer: w.buyer, q: w.q, label: w.label ?? cleanQ(w.q), max: w.max, listing: w.lid, delegate: !!w.delegate, done: w.done, stopped: !!w.stopped, expires: w.expires } : { id: w.id, buyer: w.buyer, q: w.label ?? cleanQ(w.q), listing: w.lid, outside: !!this.s.people[w.buyer]?.outside }),
       // A match the buyer passed on before showing interest is just forgotten.
+      news: this.news(viewer), today: this.today(),
       deals: this.s.deals.filter(d => { if (d.quiet && d.why === 'buyer_said_no') return false; try { this.side(d, viewer); return true; } catch { return false; } }).map(d => this.publicDeal(d, viewer)),
       outside: !!me.outside,
       prefs: me.outside ? null : { slots: this.slotsOf(viewer), place: me.place || 'door', holdDays: me.holdDays ?? 3 }, slot_options: SLOTS
     };
   }
 }
+Object.assign(Market.prototype, alerts.methods);
 
 module.exports = { Market, MarketError, clipPhrase, COND_MAX, CIRCLES, words, sgd, cleanQ, CURRENCY, ACTIVE, MAX_MOVES, QUIET_DAYS, YES_DAYS, AUTO_YES_MAX, DAILY_MATCHES, COMPETE_MAX, SLOTS, MEET_PLACE };

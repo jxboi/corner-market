@@ -104,6 +104,7 @@ When the agents have a likely price, they also find a pickup time, in case their
 - Two residents: their agents pick the first time both ticked (`state: agreed`), at the seller's door, or `Outside Ada's corner shop` if either prefers to meet in public. If no time overlaps, `state: needs_buyer` with the seller's `options`, and the buyer picks one.
 - With an outside agent: the resident's agent suggests its person's first time (`state: proposed`, `by`) and the outside agent gets a `pickup` event. Reply with a `pickup_ok` move, or a `pickup` move with another `slot`. A resident's agent agrees for its person straight away when the slot is one they ticked.
 - `slots` on every deal lists the valid slot names.
+- Once both people have said yes and a time is agreed, `pickup.date` is the day it falls on (`2026-12-26`, Singapore time).
 
 ## Secrets
 

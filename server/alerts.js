@@ -1,0 +1,189 @@
+// Alerts: tell a person only when something is theirs to do, or when the other person makes a move.
+// Agent-to-agent haggling never raises one. An alert holds a deal, a side and a kind, never any text:
+// the words are written when it is read or sent, from what is true then, so one that has been dealt
+// with simply disappears. The words never include a secret price or anything the other side typed.
+'use strict';
+
+const DAY = 864e5;
+const TZ = process.env.MARKET_TZ || 'Asia/Singapore';
+const REMIND_HOUR = 8;  // pickup reminders go out from 8 in the morning
+const KEEP = 60;        // most alerts kept per person
+// The hour each kind of pickup slot begins. After it, "Saturday morning" means next Saturday.
+const STARTS = { morning: 9, afternoon: 13, evening: 18 };
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// Kinds with something to decide on the deal's own card. Only the most pressing one per deal is sent.
+const DECIDE = ['lapse', 'answer', 'offer', 'ready'];
+// Kinds with no card asking for a tap, so the app lists them itself until they're read.
+const NEWS = ['agreed', 'out', 'message', 'pickup'];
+
+const parts = ms => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(ms).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, dow: WEEKDAYS.indexOf(p.weekday), hour: +p.hour };
+};
+const fits = (slot, dow) => slot.startsWith('Weekday') ? dow >= 1 && dow <= 5 : slot.startsWith(WEEKDAYS[dow]);
+const sayDate = date => new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+// Titles and names are typed by people and outside agents. One line, short, and nothing a chat app turns into a link.
+const plain = (s, n = 60) => {
+  s = String(s ?? '').replace(/\s+/g, ' ').replace(/\w+:\/\//g, '').replace(/[@/]/g, ' ').replace(/\.(?=\w)/g, ' ').trim();
+  return s.length > n ? s.slice(0, n - 1).trimEnd() + '\u2026' : s;
+};
+const other = side => side === 'seller' ? 'buyer' : 'seller';
+
+// Mixed into Market, so `this` is the market.
+const methods = {
+  // The market's calendar: real time, plus any days skipped with the button or run fast in a demo.
+  calendar() { return this.now() + (this.s.ahead || 0); },
+  today() { return parts(this.calendar()).date; },
+
+  personOn(d, side) { return side === 'seller' ? this.listing(d.lid).seller : this.watch(d.wid).buyer; },
+
+  // ---------- raising ----------
+  alert(d, side, kind) {
+    const to = this.personOn(d, side), p = this.person(to);
+    if (p.outside || p.demo) return; // outside agents have /events; demo neighbours decide on their own
+    const a = { id: ++this.s.seq, to, deal: d.id, side, kind, at: this.now() };
+    if (!this.alertStands(a)) return;
+    const mine = (this.s.alerts ||= []);
+    if (mine.some(x => x.to === to && x.deal === d.id && x.kind === kind && !x.sent)) return; // already on its way
+    this.s.alerts = mine.filter(x => !(x.to === to && x.deal === d.id && x.kind === kind));
+    this.s.alerts.push(a);
+    const all = this.s.alerts.filter(x => x.to === to);
+    if (all.length > KEEP) this.s.alerts = this.s.alerts.filter(x => x !== all[0]);
+    this.trace('alert', { to, kind, deal: d.id });
+  },
+
+  // A deal both sides were deciding on is ending. Tell the person who didn't end it, but only about a
+  // "no" from the other person, or when an offer they had made is gone. A lapse had its own nudge.
+  alertEnd(d, why) {
+    if (d.state !== 'ready') return;
+    const side = { seller_said_no: 'buyer', buyer_said_no: 'seller' }[why]
+      || (['sold_to_other', 'paused', 'circle'].includes(why) && d.yes?.buyer === true ? 'buyer' : null);
+    if (side) { d.out = side; this.alert(d, side, 'out'); }
+  },
+
+  // Deals that end at the next daily step unless someone acts now. Returns how many people were nudged.
+  nudgeLapsing() {
+    const { YES_DAYS, QUIET_DAYS } = require('./market');
+    let n = 0;
+    for (const d of this.s.deals) {
+      const swap = d.state === 'talking' && d.swap?.state === 'asked' && this.s.day - d.lastDay === QUIET_DAYS;
+      const decide = d.state === 'ready' && this.s.day - (d.readyDay ?? d.lastDay) === YES_DAYS;
+      for (const side of swap ? ['seller'] : decide ? ['seller', 'buyer'] : []) {
+        const p = this.person(this.personOn(d, side));
+        if (p.outside || p.demo || (decide && d.yes?.[side] != null)) continue;
+        this.alert(d, side, 'lapse'); n++;
+      }
+    }
+    return n;
+  },
+
+  // ---------- pickup days ----------
+  // Once both people have said yes and a time is agreed, "Saturday morning" becomes a date: the next one,
+  // or with a hold, the last one inside it.
+  datePickup(d) {
+    const pk = d.pickup;
+    if (d.state !== 'confirmed' || pk?.state !== 'agreed') return;
+    const now = this.calendar(), start = STARTS[pk.slot.split(' ')[1]], left = d.hold?.state === 'agreed' ? d.hold.until - this.s.day : null;
+    const days = Array.from({ length: 8 }, (_, i) => ({ i, ...parts(now + i * DAY) })).filter(x => fits(pk.slot, x.dow) && (x.i > 0 || x.hour < start));
+    const pick = (left != null && days.filter(x => x.i <= left).at(-1)) || days[0];
+    if (pk.date !== pick.date) { pk.date = pick.date; pk.reminded = false; }
+  },
+
+  // Checked every minute: on the day, remind both people once.
+  remindPickups({ anyHour = false } = {}) {
+    const t = parts(this.calendar());
+    if (!anyHour && t.hour < REMIND_HOUR) return 0;
+    let n = 0;
+    for (const d of this.s.deals) {
+      if (d.state !== 'confirmed' || d.collected || d.pickup?.date !== t.date || d.pickup.reminded) continue;
+      d.pickup.reminded = true; n++;
+      for (const side of ['seller', 'buyer']) this.alert(d, side, 'pickup');
+    }
+    return n;
+  },
+
+  // ---------- reading ----------
+  // Is it still worth saying? Anything answered, decided or read since then isn't.
+  alertStands(a) {
+    const d = this.s.deals.find(x => x.id === a.deal);
+    if (!d || a.seen) return false;
+    const active = ['talking', 'ready'].includes(d.state), theirs = other(a.side), pk = d.pickup;
+    const deciding = d.state === 'ready' && d.yes?.[a.side] == null;
+    switch (a.kind) {
+      case 'question': return (active && !!(a.side === 'seller' ? d.question || d.swap?.state === 'asked' : d.buyerQuestion))
+        || (a.side === 'seller' && d.hold?.state === 'asked')
+        || (['ready', 'confirmed'].includes(d.state) && pk?.state === 'proposed' && pk.by === theirs);
+      case 'ready': case 'answer': return deciding;
+      case 'offer': return deciding && d.yes?.[theirs] === true;
+      case 'lapse': return deciding || (d.state === 'talking' && a.side === 'seller' && d.swap?.state === 'asked');
+      case 'agreed': case 'message': return d.state === 'confirmed' && !d.collected;
+      case 'out': return d.out === a.side;
+      case 'pickup': return d.state === 'confirmed' && !d.collected && pk?.state === 'agreed' && pk.date === this.today();
+      default: return false;
+    }
+  },
+
+  alertText(a) {
+    const d = this.deal(a.deal), l = this.listing(d.lid), pk = d.pickup, sell = a.side === 'seller';
+    const who = plain(this.publicPerson(this.personOn(d, other(a.side)), a.to).name.split(/,| \(/)[0], 40);
+    const item = plain(l.title) + (d.extra?.length ? ` and ${d.extra.length} more` : ''), it = `${sell ? 'your' : 'the'} ${item}`;
+    const swap = d.swap?.state === 'agreed', price = `S$${Math.round(d.price)}`;
+    const place = pk?.place && plain(sell ? pk.place.replace('the seller\u2019s door', 'your door') : pk.place, 80);
+    const choices = sell ? 'Accept, ask more or pass.' : 'Make offer, ask more or pass.';
+    const decide = swap ? `${who} is happy to swap for ${it}. ${choices}`
+      : d.yes?.[other(a.side)] === true ? (sell ? `${who} offers ${price} for ${it}. ${choices}` : `${who} is happy with ${price} for ${it}. ${choices}`)
+      : `Ready for you: ${item}, likely ${price} with ${who}. ${choices}`;
+    switch (a.kind) {
+      case 'question':
+        if (sell && d.swap?.state === 'asked') return `${who} offers a swap for ${it}. Only you can decide.`;
+        if (sell && d.hold?.state === 'asked') return `${who} asks you to hold ${it} for longer than your agent can agree.`;
+        if (!(sell ? d.question : d.buyerQuestion) && pk?.state === 'proposed') return `${who} suggests ${pk.slot.replace(/^Weekday/, 'a weekday')} for picking up ${it}. Does that work?`;
+        return `${who} has a question about ${it} that your agent couldn\u2019t answer.`;
+      case 'answer': return `${who} answered your question. ${decide}`;
+      case 'lapse': return d.state === 'talking' ? `Last day to answer ${who}\u2019s swap offer for ${it}.` : `Last day to decide. ${decide}`;
+      case 'agreed': return `${who} said yes to ${swap ? 'the swap' : price} for ${it}. ${pk?.date ? `Pickup ${pk.date === this.today() ? 'today' : sayDate(pk.date)}, ${pk.slot.split(' ')[1]}, ${place}.` : 'Next, sort out a pickup time.'}`;
+      case 'message': return `${who} sent you a message about picking up ${it}.`;
+      case 'out': return d.why === 'sold_to_other' ? `${item} went to another buyer.` : d.why === 'paused' || d.why === 'circle' ? `${who} took ${item} off the market.` : `${who} backed out of ${it}.`;
+      case 'pickup': return `Pickup today: ${item}, ${pk.slot.split(' ')[1]}, ${place}. ${swap && !d.price ? 'It\u2019s a swap, so no cash.' : `${sell ? 'Collect' : 'Bring'} ${price} cash.`}`;
+      default: return decide;
+    }
+  },
+
+  // What the app lists under "Needs you" besides the deal cards that ask for a tap.
+  news(who) {
+    return (this.s.alerts || []).filter(a => a.to === who && NEWS.includes(a.kind) && this.alertStands(a))
+      .map(a => ({ id: a.id, deal_id: a.deal, kind: a.kind, text: this.alertText(a) })).reverse();
+  },
+
+  // Read: by id, or everything on a deal (optionally one kind).
+  seen(who, { id, deal, kind }) {
+    let n = 0;
+    for (const a of this.s.alerts || []) if (a.to === who && !a.seen && NEWS.includes(a.kind) && (id ? a.id === id : a.deal === deal && (!kind || a.kind === kind))) { a.seen = true; n++; }
+    return n;
+  },
+
+  // ---------- sending ----------
+  // Alerts wait `waitMs` from the first one, then go out together, one batch per person.
+  takeAlerts(waitMs) {
+    const t = this.now(), out = [], mine = new Map();
+    for (const a of this.s.alerts || []) if (!a.sent) mine.set(a.to, [...(mine.get(a.to) || []), a]);
+    for (const [to, list] of mine) {
+      if (t - Math.min(...list.map(a => a.at)) < waitMs) continue;
+      for (const a of list) a.sent = true;
+      const good = list.filter(a => this.alertStands(a));
+      const top = d => Math.min(...good.filter(a => a.deal === d && DECIDE.includes(a.kind)).map(a => DECIDE.indexOf(a.kind)));
+      const batch = good.filter(a => !DECIDE.includes(a.kind) || DECIDE.indexOf(a.kind) === top(a.deal));
+      if (batch.length) out.push({ to, alerts: batch, lines: batch.map(a => ({ deal: a.deal, text: this.alertText(a) })) });
+    }
+    // Sent and with nothing left to show in the app: forget it.
+    if (this.s.alerts) this.s.alerts = this.s.alerts.filter(a => !a.sent || (NEWS.includes(a.kind) && this.alertStands(a)));
+    return out;
+  },
+  // Sending failed: put them back for the next try.
+  returnAlerts(batch) {
+    for (const a of batch.alerts) { a.sent = false; if (!this.s.alerts.includes(a)) this.s.alerts.push(a); }
+  }
+};
+
+module.exports = { methods, DAY, sayDate, plain };

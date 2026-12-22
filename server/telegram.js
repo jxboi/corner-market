@@ -2,9 +2,9 @@
 // so it needs no public address. Each person connects themselves: the app gives them a one-time link,
 // Telegram sends the bot "/start <code>", and the bot remembers which chat is theirs.
 //
-//   TELEGRAM_BOT_TOKEN     from @BotFather, in the git-ignored .env. Without it, nothing here runs
-//   ALERT_BUNDLE_SECONDS   how long alerts wait so that ones close together go out as one (default 120)
-//   TELEGRAM_API_BASE      another address for the API; tests use a stand-in
+//   CORNER_MARKET_TELEGRAM_BOT_TOKEN  from @BotFather, in the git-ignored .env. Without it, nothing here runs
+//   ALERT_BUNDLE_SECONDS              how long alerts wait so that ones close together go out as one (default 120)
+//   TELEGRAM_API_BASE                 another address for the API; tests use a stand-in
 //
 // The token is part of every Telegram URL, so errors are logged by name or status, never with a URL.
 'use strict';
@@ -37,11 +37,11 @@ function linkTo(address, port, nets = os.networkInterfaces()) {
 }
 
 function createTelegram({ market, onChange, appUrl, log = () => {}, env = process.env, tickMs = 5000, retryMs = 5000 }) {
-  const token = (env.TELEGRAM_BOT_TOKEN || '').trim();
+  const token = (env.CORNER_MARKET_TELEGRAM_BOT_TOKEN || '').trim();
   const api = (env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/$/, '');
   const waitMs = (Number.isFinite(parseFloat(env.ALERT_BUNDLE_SECONDS)) ? Math.max(0, parseFloat(env.ALERT_BUNDLE_SECONDS)) : 120) * 1000;
   const good = /^\d+:[\w-]{20,}$/.test(token);
-  if (token && !good) log('warn', 'TELEGRAM_BOT_TOKEN doesn\u2019t look like a bot token, so Telegram alerts are off');
+  if (token && !good) log('warn', 'CORNER_MARKET_TELEGRAM_BOT_TOKEN doesn\u2019t look like a bot token, so Telegram alerts are off');
   const codes = new Map(); // code -> { who, until }
   let bot = null, running = false, timer = null, stopping = null, busy = false, pauseUntil = 0;
 
@@ -116,7 +116,7 @@ function createTelegram({ market, onChange, appUrl, log = () => {}, env = proces
         for (const u of r.result) { offset = u.update_id + 1; await heard(u.message); }
         continue;
       }
-      if (r.status === 401 || r.status === 404) { log('error', 'Telegram refused the bot token, so alerts are off. Check TELEGRAM_BOT_TOKEN and restart'); bot = null; onChange(); return stop(); }
+      if (r.status === 401 || r.status === 404) { log('error', 'Telegram refused the bot token, so alerts are off. Check CORNER_MARKET_TELEGRAM_BOT_TOKEN and restart'); bot = null; onChange(); return stop(); }
       if (told !== r.status) log('warn', r.status === 409 ? 'another copy of this bot is running, or it has a webhook set. Retrying' : 'can\u2019t reach Telegram. Retrying', { status: told = r.status });
       await sleep(r.retryAfter ? r.retryAfter * 1000 : wait);
       wait = Math.min(wait * 2, 60_000);

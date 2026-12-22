@@ -126,9 +126,10 @@ const haggle = (over = {}) => ({ side: 'buyer', d: { moves: [{ side: 'buyer', ty
 test('4. a message that hints at a secret limit is never sent, even without the number', () => {
   const say = text => ai.checkMove({ type: 'offer', price: 59, text }, haggle());
   for (const text of ['S$59 is the most Kim could consider.', 'S$59 is the most my person can stretch to.', 'My person\u2019s floor is a little above that.', 'PB\u2019s limit sits just under that.',
-    'S$59 is at the top of what PB can consider.', 'Kim\u2019s budget is tight, so S$59?', 'S$59 is as far as we can go.', 'We can\u2019t go any higher than S$59.', 'That is just above what Kim can pay. S$59?'])
+    'S$59 is at the top of what PB can consider.', 'Kim\u2019s budget is tight, so S$59?', 'S$59 is as far as we can go.', 'We can\u2019t go any higher than S$59.', 'That is just above what Kim can pay. S$59?',
+    'S$59 is where they could realistically go.', 'My person could go to S$59.', 'S$59 is as close as Kim can go.', 'Kim\u2019s top figure is below that. S$59?'])
     assert.equal(say(text), 'text hints at a limit', text);
-  for (const text of ['Would S$59 work? That\u2019s our best offer.', 'S$65 is a bit more than we hoped. Could you do S$59?', 'Max says hello. S$59?']) assert.equal(say(text), null, text);
+  for (const text of ['Would S$59 work? That\u2019s our best offer.', 'S$65 is a bit more than we hoped. Could you do S$59?', 'Max says hello. S$59?', 'Could S$59 work? Nothing is decided until Kim can go ahead.']) assert.equal(say(text), null, text);
   for (const side of ['buyer', 'seller']) assert.match(ai.SYSTEM(side), /Don't talk about limits at all/);
 });
 
@@ -212,6 +213,9 @@ test('6. the listing writer can\u2019t claim it works, or suggest a rider for a 
   assert.match(phone.asked[1], /the seller never said so/);
   assert.equal((await run('iphone 12 screen cracked', [works])).v, null, 'still made up: the app writes it from the note instead');
   assert.equal((await run('iphone 12, works, screen cracked', [works])).asked.length, 1, 'fine when the seller said it works');
+
+  const free = { title: 'Old sofa, free to a good home', description: 'An old sofa.' }, sold = { title: 'Old sofa', description: 'An old sofa.' };
+  assert.equal((await run('old sofa', [free, sold])).v.title, 'Old sofa', 'it has a price, so it isn\u2019t free');
 
   const note = 'kids bike blue 20 inch, brakes dont work, rust on chain';
   const risky = { title: 'Blue kids bike', description: 'The brakes don\u2019t work, so it would suit a child who can ride with care.' }, silent = { title: 'Blue kids bike', description: 'The brakes don\u2019t work.' };

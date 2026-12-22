@@ -27,8 +27,9 @@ const SUBJECT = /subject to|(?:check|checking|confirm|decide|decision|ok|okay|sa
 const LIMIT_TALK = [
   /\b(?:limits?|ceiling|budget|maximum|minimum|lowest|highest|bottom line|wiggle room|stretch(?:es|ed|ing)?|(?:upper|top|lower) end|cap)\b/i,
   /\b(?:floor|max|min)\b/, // lower case only: Max is also a name
-  /\b(?:at|near|close to|right at|over|above|below|under) the (?:very )?(?:top|bottom|edge)\b|\btop (?:price|of what)\b/i,
-  /\bthe (?:very |absolute )?(?:most|least)\b|\bas (?:far|high|low|much|little) as\b/i,
+  /\b(?:at|near|close to|right at|over|above|below|under) the (?:very )?(?:top|bottom|edge)\b|\b(?:top|bottom) (?:price|figure|amount|number|of what)\b/i,
+  /\bthe (?:very |absolute )?(?:most|least)\b|\bas (?:far|high|low|much|little|close|near) as\b/i,
+  /\b(?:can|could|able to|willing to|prepared to)(?: \w+ly)? go\b(?! (?:that|so|ahead|for it|with|back|through))/i, // "where they could realistically go"
   /\b(?:can['\u2019]?t|cannot|can not|couldn['\u2019]?t|won['\u2019]?t|unable to|not able to) (?:really |quite )?(?:go|do|come|drop|move|pay|offer|take|accept) (?:any |much |anything )?(?:lower|higher|less|more|further|down|up|below|under|above|over|beyond|past)\b/i,
   /\b(?:little|some|bit of|no|any|more) room\b/i,
   /\b(?:just|slightly|only|barely|right|a (?:little|bit|touch|hair|dollar)|very close to|S?\$ ?\d+) (?:short|shy|under|below|above|over)(?: of)? (?:that|it|this|what \w+(?: \w+)? (?:can|could|would accept|will accept))\b/i
@@ -65,6 +66,7 @@ const DESCRIBE_SYSTEM = `You are a friendly personal selling agent on a neighbou
 Work out what the item is from the seller's photo and/or rough note, then write the listing for them. Be honest: mention any faults
 they mention or that are clearly visible, and invent no facts you can't see or weren't told (no brand or size you can't read).
 Never say that it works, powers on, runs, or has been well looked after unless the seller says so: a photo can't show that. If it matters, ask it as a question.
+It is for sale at the price you suggest, so never call it free.
 If a fault makes it unsafe (broken brakes, damaged wiring, a crashed helmet or car seat), say plainly it must be repaired or checked before anyone uses it, and never suggest who could use it as it is.
 "condition" is a short label of 2 to 6 words, at most 40 characters, like "Used, light wear". Put the details of any fault in the description.
 Keep the description to 2-3 short sentences, warm and plain. Suggest a fair second-hand price in SGD for selling locally to
@@ -82,6 +84,7 @@ const FIX_FIRST = /\b(?:before (?:it['\u2019]?s |it is |anyone |riding|it can |b
 function listingProblem(v, told, { praise = true } = {}) {
   const said = `${v.title}. ${v.condition}. ${v.description}`;
   if (WORKS.test(said) && !TOLD_WORKS.test(told)) return 'it says the item works or powers on, but the seller never said so';
+  if (/\bfree (?:to|for)\b/i.test(said) && !/\bfree\b/i.test(told)) return 'it is for sale at a price, so it must not say it is free';
   const made = praise && invents(said, told);
   if (made) return `it says "${made}", but the seller never said so`;
   if (NO_BRAKES.test(told)) {

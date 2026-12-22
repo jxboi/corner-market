@@ -28,6 +28,7 @@ class MarketError extends Error {
 const fail = (status, code, msg) => { throw new MarketError(status, code, msg); };
 
 const COND_MAX = 60;          // characters of condition text
+const PHOTOS_MAX = 5; // per listing, the main one included
 const PHOTO_MAX = 1_500_000; // characters of data URL, about 1.1 MB of image
 // A photo must be a data:image URL under the size cap. Refuse instead of quietly dropping it.
 const photo = img => {
@@ -157,6 +158,31 @@ class Market {
     return l;
   }
 
+  // More photos of one listing. `img` is always the main one, and the only one sent with every view; the rest
+  // are fetched when someone opens the item. Photo 0 is the main one.
+  photosOf(l) { return [...(l.img ? [{ id: 0, img: l.img }] : []), ...(l.more || [])]; }
+  ownForPhotos(actor, id) {
+    const l = this.listing(id);
+    if (l.seller !== actor) fail(403, 'not_yours', 'Only the seller can change this listing.');
+    if (l.status === 'sold') fail(409, 'sold', 'This listing is sold.');
+    return l;
+  }
+  addPhoto(actor, id, b) {
+    const l = this.ownForPhotos(actor, id), img = photo(b.img);
+    if (!img) fail(422, 'bad_photo', 'The photo must be a JPEG, PNG, WebP or GIF.');
+    if (this.photosOf(l).length >= PHOTOS_MAX) fail(409, 'too_many_photos', `A listing can have ${PHOTOS_MAX} photos.`);
+    if (!l.img) l.img = img; else (l.more ||= []).push({ id: ++this.s.seq, img });
+    return l;
+  }
+  removePhoto(actor, id, pid) {
+    const l = this.ownForPhotos(actor, id);
+    if (!this.photosOf(l).some(p => p.id === +pid)) fail(404, 'no_photo', 'No photo with that id.');
+    // Without its main photo, a listing leads with the next one.
+    if (+pid === 0) l.img = l.more?.shift()?.img || null;
+    else l.more = l.more.filter(p => p.id !== +pid);
+    return l;
+  }
+
   updateListing(actor, id, b) {
     const l = this.listing(id);
     if (l.seller !== actor) fail(403, 'not_yours', 'Only the seller can change this listing.');
@@ -189,6 +215,7 @@ class Market {
     if (price !== l.price) this.log(l, `You changed the price from ${sgd(l.price)} to ${sgd(price)}.`);
     if (floor !== l.floor) this.log(l, `You changed your lowest price to ${sgd(floor)}.`);
     const cut = price < l.price;
+    if (price !== l.price) l.firstPrice ??= l.price;
     l.price = price; l.floor = floor;
     if (cut) for (const d of this.dealsFor(l.id)) this.followCut(d);
     if ('circle' in b && +b.circle !== l.circle && !this.person(l.seller).outside) {
@@ -1000,6 +1027,10 @@ class Market {
     const out = { id: l.id, title: l.title, description: l.desc, category: l.cat, condition: l.cond, keywords: l.kw, price: l.price, currency: CURRENCY, audience: CIRCLES[l.circle], circle: l.circle, buyers: l.compete ? 'several compete' : 'one at a time', status: l.status, listed_day: l.day, seller: this.publicPerson(l.seller, viewer) };
     if (l.seller === viewer) Object.assign(out, { compete: l.compete, auto_yes: l.autoYes ?? null, delegate: !!l.delegate, floor: l.floor, fresh: l.fresh, views: l.views, log: l.log });
     if (l.img) out.img = l.img;
+    if (l.more?.length) out.photo_ids = this.photosOf(l).map(p => p.id);
+    // Struck through next to the price. Only ever the price it was first listed at, so putting a price up and
+    // back down can't make a bargain out of nothing.
+    if (l.firstPrice > l.price) out.was = l.firstPrice;
     return out;
   }
 

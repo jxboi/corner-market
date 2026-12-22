@@ -168,6 +168,8 @@ To troubleshoot, look for `WARN` and `ERROR` lines: `tail -f data/server.log | g
 
 The app shrinks photos in the browser before sending them, to at most 1600px on the long side as a JPEG under about 900KB, so a 5–10MB phone photo goes up as roughly 300–500KB. The server refuses a request over 1.9MB with `413 too_big`, and a photo over about 1.1MB with `413 photo_too_large`. If publishing fails, the app keeps the draft and says why.
 
+A listing can have up to 5 photos. The first one leads it and is the only one the agent looks at and the only one sent with the list. The others go up one at a time after publishing and are fetched when someone opens the item.
+
 The server is in `server/`. `market.js` holds the rules: audience levels, event-driven matching, the deal room that enforces the seller's lowest price and the buyer's top price, and the two-yes confirm. `agents.js` holds the built-in agents, and `scheduler.js` is the timer. `server.js` is the HTTP API (see [docs/api.md](docs/api.md)), and the outside-agent tab in the app calls it for real.
 
 Opened as a plain file or as a Claude artifact, `index.html` still runs the self-contained simulation.

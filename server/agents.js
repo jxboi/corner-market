@@ -93,6 +93,7 @@ function keepFresh(l, m) {
   if (age >= 2 && !busy && l.price > l.floor && age % 2 === 0) {
     const np = Math.max(l.floor, Math.round(l.price * 0.9));
     m.log(l, `No deal in ${age} days, so I lowered the price from ${sgd(l.price)} to ${sgd(np)}.`);
+    l.firstPrice ??= l.price;
     l.price = np;
     m.matchListing(l); // a price drop is a change: match again now
   } else if (age > 0 && age % 3 === 0) {

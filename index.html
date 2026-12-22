@@ -122,18 +122,20 @@ form.watch label{margin:0}form.watch input{width:86px}
 .bub b{display:block;font:900 27px/.95 var(--d);margin-bottom:3px}
 /* the wall of items */
 .wall{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:dense}
-.tile{position:relative;display:block;border-radius:0;padding:0;aspect-ratio:1/1.14;background:var(--t);color:#141a3c;text-align:left;overflow:hidden;min-height:0}
+.tile{position:relative;display:block;border-radius:0;padding:0;aspect-ratio:1/1.2;background:var(--t);color:#141a3c;text-align:left;overflow:hidden;min-height:0}
 .tile:active{transform:none}.tile:active .art{transform:scale(.95)}
-.tile .art{position:absolute;inset:16% 12% auto;width:76%;transition:transform .2s cubic-bezier(.2,1.6,.4,1)}
+.tile .art{position:absolute;inset:17% 15% auto;width:70%;transition:transform .2s cubic-bezier(.2,1.6,.4,1)}
 .tile .photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tile .pr{position:absolute;left:14px;top:12px;z-index:1}
-.tile .cap{position:absolute;left:14px;right:12px;bottom:11px;font:700 16px/1.15 var(--f);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile .cap{position:absolute;left:14px;right:12px;bottom:11px;font:700 16px/1.15 var(--f)}.tile .cap b{font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile .cap small{display:block;font:500 14px/1.3 var(--f);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.was{font:600 .4em/1 var(--f);opacity:.8;letter-spacing:0;margin-left:.35em;text-decoration-thickness:1.5px}.tile .was{font-size:17px}
 .tile .st{position:absolute;right:10px;top:12px;background:#141a3c;color:#fff;border-radius:99px;padding:4px 11px;font:700 13px/1.3 var(--f);max-width:58%}
 .tile.has-photo .pr,.tile.has-photo .cap{color:#fff}
 .tile.has-photo::after{content:'';position:absolute;inset:0;background:linear-gradient(#141a3caa,#141a3c00 34%,#141a3c00 58%,#141a3cd9)}
 .tile.has-photo .cap,.tile.has-photo .st{z-index:1}
 .tile:first-child{grid-column:1/-1;aspect-ratio:1.32}
-.tile:first-child .art{inset:7% 0 auto;width:auto;height:84%;margin:auto;aspect-ratio:1}
+.tile:first-child .art{inset:7% 0 auto;width:auto;height:74%;margin:auto;aspect-ratio:1}
 .tile:first-child .pr{font-size:76px}.tile:first-child .cap{font-size:19px}
 .f-k{--t:var(--t-k)}.f-t{--t:var(--t-t)}.f-b{--t:var(--t-b)}.f-p{--t:var(--t-p)}.f-m{--t:var(--t-m)}.f-s{--t:var(--t-s)}
 .tile.f-k{color:#fff}
@@ -141,7 +143,7 @@ form.watch label{margin:0}form.watch input{width:86px}
 .art{display:block;width:100%;height:auto;overflow:visible}
 .th{display:block;flex:none;width:72px;height:72px;border-radius:16px;background:var(--t);overflow:hidden;padding:5px}
 .th .photo{width:calc(100% + 10px);height:calc(100% + 10px);margin:-5px;object-fit:cover;display:block}
-@media(max-width:759px){.tile:last-child:nth-child(even){grid-column:1/-1;aspect-ratio:1.7}.tile:last-child:nth-child(even) .art{inset:9% 0 auto;width:auto;height:80%;margin:auto;aspect-ratio:1}}
+@media(max-width:759px){.tile:last-child:nth-child(even){grid-column:1/-1;aspect-ratio:1.7}.tile:last-child:nth-child(even) .art{inset:9% 0 auto;width:auto;height:68%;margin:auto;aspect-ratio:1}}
 /* sell */
 .snap{display:grid;place-items:center;align-content:center;gap:16px;margin:16px 0 0;min-height:min(42dvh,330px);cursor:pointer;color:var(--ink);--b:5px solid var(--ink);position:relative}
 .snap>u{position:absolute;width:44px;height:44px;border:0 solid var(--ink);text-decoration:none}
@@ -251,16 +253,40 @@ dialog{border:0;padding:0;margin:auto 0 0;width:100%;max-width:none;max-height:n
 dialog::backdrop{background:#141a3c99}
 dialog[open]{animation:up .28s cubic-bezier(.2,.9,.3,1)}@keyframes up{from{transform:translateY(40%);opacity:.4}}
 #item{height:100dvh;overflow-y:auto}
-#item .poster .pr{position:absolute;left:18px;top:calc(18px + env(safe-area-inset-top));font-size:min(27vw,112px);z-index:1}
-#item .poster .art{height:74%}
-#item .poster.has-photo .pr{color:#fff;text-shadow:0 2px 18px #141a3caa}
+/* pictures first with nothing on top of them, then the name and the price, then the facts */
+#item .poster .art{height:84%}
+.track{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.track::-webkit-scrollbar{display:none}
+.track:focus-visible{outline-offset:-4px}
+/* the whole photo always shows, over a blurred copy of itself */
+.shot{flex:0 0 100%;scroll-snap-align:center;scroll-snap-stop:always;position:relative;overflow:hidden;background:#141a3c}
+.poster .shot .photo{position:relative;object-fit:contain}.poster .shot .back{position:absolute;inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(18px) brightness(.8)}
+.strip{display:flex;gap:8px;padding:10px 18px 0;overflow-x:auto;scrollbar-width:none}
+.strip button,.strip label{flex:none;width:60px;height:60px;min-height:0;padding:0;margin:0;border-radius:12px;overflow:hidden;background:var(--soft);position:relative}
+.strip img{width:100%;height:100%;object-fit:cover;display:block}
+.strip button[aria-current=true]{box-shadow:0 0 0 2px var(--card),0 0 0 5px var(--key);overflow:visible}.strip button[aria-current=true] img{border-radius:12px}
+#item .pics .strip{padding:12px 18px 5px}
+.strip.set{padding:12px 0 0}.strip.set svg{position:absolute;right:4px;top:4px;width:22px;height:22px;padding:5px;border-radius:50%;background:#141a3c;color:#fff}
+.strip label{display:grid;place-items:center;width:auto;min-width:60px;padding:0 16px;color:var(--ink);font-size:15px;font-weight:700;cursor:pointer}.strip label:focus-within{outline:3px solid var(--key);outline-offset:-3px}
+.cost{margin-top:8px}.cost .pr{font-size:68px}
+.dets{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;margin:18px 0 0;font-size:16px;line-height:1.3}.dets dt{color:var(--mute);font-size:14px}.dets dd{margin:1px 0 0;font-weight:650;overflow-wrap:anywhere}
+.says{margin-top:18px;white-space:pre-line}
+.seller{display:flex;gap:12px;align-items:center;margin-top:18px;padding:12px 14px;border-radius:18px;background:var(--soft);line-height:1.3}.seller .ag{--z:44px}.seller b{display:block;font-weight:750}.seller small{font-size:15px;color:var(--mute)}
+.also{padding:4px 0 20px;max-width:640px;margin:auto}.also h3{margin:14px 18px 10px}
+.also>div{display:flex;gap:10px;overflow-x:auto;padding:0 18px;scrollbar-width:none}
+.also button{flex:none;width:132px;padding:0;background:none;color:var(--ink);text-align:left;border-radius:16px;align-self:start}
+.also .th{width:132px;height:132px;padding:12px}.also .th .photo{width:calc(100% + 24px);height:calc(100% + 24px);margin:-12px}
+.also .pr{display:block;font-size:30px;margin-top:9px}.also .was{font-size:14px}
+.also button>span:last-child{font:600 15px/1.25 var(--f);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.xw{position:sticky;top:0;height:0;z-index:4}
+.two-b{display:flex;gap:8px}.two-b .ghost{border-radius:18px;padding:8px 16px}.two-b .go{flex:1;width:auto;padding-inline:10px;white-space:nowrap}@media(max-width:359px){.two-b .ghost{font-size:15px;padding-inline:10px}.two-b .go{font-size:18px}}
 .x{position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top));z-index:3;width:48px;padding:0;border-radius:50%;background:#141a3c;color:#fff;display:grid;place-items:center}
 .x svg{width:20px;height:20px}
 #item h2{font-size:42px}
+@media(max-width:759px){.pics .poster{height:min(44dvh,400px)}}
 #item .by{display:flex;gap:9px;align-items:center;margin:12px 0;font-weight:650;font-size:16px}.by .ag{--z:30px}
 .foot{position:sticky;bottom:0;background:var(--card);padding:12px 18px calc(14px + var(--safe));max-width:640px;margin:auto}
 .foot .hint{text-align:center}.foot:has(form){position:static}
-#item:has(form.get) .poster{height:200px}#item:has(form.get) .poster .art{inset:auto 24px 0 auto;height:70%}
+@media(max-width:759px){#item:has(form.get) .poster{height:200px}}
 .log{list-style:none;margin:0;padding:0;font-size:15px}.log li{padding:7px 0}
 /* the person sheet: grouped rows on a quiet background */
 #sheet{border-radius:14px 14px 0 0;min-height:min(660px,94dvh);max-height:94dvh;overflow-y:auto;background:light-dark(#f2f2f7,#12152b);--sep:color-mix(in srgb,var(--mute) 28%,transparent)}
@@ -284,7 +310,7 @@ dialog[open]{animation:up .28s cubic-bezier(.2,.9,.3,1)}@keyframes up{from{trans
 .item-r .chips{display:grid;grid-template-columns:repeat(3,1fr);margin:0;padding:2px 16px 14px 52px}
 .item-r .chips button{padding:6px 2px;font-size:15px;box-shadow:none;border-radius:10px}
 .item-r .spot{position:relative}.item-r .spot input{background:none;border-radius:0;padding-left:52px;min-height:52px;color:var(--link)}
-@media(max-width:359px){.item-r .chips{padding-left:16px}}
+@media(max-width:359px){.item-r .chips{padding-left:16px}.tile:not(:first-child) .st{right:auto;left:12px;top:56px;max-width:calc(100% - 24px)}.tile:not(:first-child) .art{inset:18% 20% auto;width:60%}}
 .lab .ag{--z:22px}.chev{color:var(--mute);width:9px;height:9px;border:solid;border-width:2px 2px 0 0;rotate:45deg;flex:none}
 #tgWrap .grp-c{padding:14px 16px}#tgWrap .hint{margin:0}
 .demo>summary{margin:0 16px}.demo .grp-c{padding:14px 16px}
@@ -332,6 +358,9 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  .shelf{grid-template-columns:repeat(6,1fr)}
  #deals{max-width:1160px;margin:auto}.deals{grid-template-columns:repeat(auto-fill,minmax(360px,1fr));align-items:start}
  dialog{margin:auto;width:min(560px,94vw);border-radius:28px!important}#item{height:min(860px,94dvh)}
+ #item[open]{width:min(1040px,94vw);height:min(720px,92dvh);display:grid;grid-template-columns:1fr 1fr;align-content:start}
+ .xw{grid-column:1/-1}.pics{position:sticky;top:0;height:min(720px,92dvh);display:flex;flex-direction:column;background:var(--soft)}.pics .poster{flex:1;height:auto;min-height:0}#item .pics .strip{padding-bottom:14px}
+ .info{display:flex;flex-direction:column;min-height:min(720px,92dvh)}.info>*{width:100%;margin-inline:0}.info .foot{margin-top:auto}#item h2{padding-right:56px}
  #chat{height:min(720px,92dvh);margin:auto}
  .toast{bottom:26px}
 }
@@ -655,7 +684,7 @@ function keepFresh(){
   if(age>=2&&!talking&&l.price>l.floor&&age%2===0){
    const np=Math.max(l.floor,Math.round(l.price*.9));
    logL(l,'agent',`No offers in ${age} days, so I lowered the price from ${sgd(l.price)} to ${sgd(np)}.`);
-   l.price=np;
+   l.was??=l.price;l.price=np;
   }
   if(l.seller==='you'&&age===1&&!l.asked){
    l.asked=true;
@@ -811,7 +840,7 @@ const face=(who,cls='')=>`<span class="ag ${cls}${PEOPLE[who]?.outside?' out':''
 const nm=who=>PEOPLE[who]?.name||'Neighbour';
 const first=who=>nm(who).split(/,| \(/)[0];
 const short=t=>String(t).split(/,| with | \(/)[0];
-const price=n=>`<span class="pr"><i>S$</i>${Math.round(n)}</span>`;
+const price=(n,was)=>`<span class="pr"><i>S$</i>${Math.round(n)}${was>n?`<s class="was"><span class="vh">, was </span>${sgd(was)}</s>`:''}</span>`;
 const thumb=l=>`<span class="th ${tone(l)}">${pic(l)}</span>`;
 // The field behind an item. On the wall, neighbours never share a colour, so the item page reuses what the wall picked.
 const wallTone=new Map();
@@ -842,25 +871,69 @@ function buyerStatus(l){
  if(d)return d.stage==='spotted'?(d.waiting?'Next in line':'Found for you'):d.stage==='talking'?'Agents chatting':d.swap?.state==='agreed'?(d.ok.b?'You offered a swap':'Swap looks likely'):d.ok.b?`You offered ${sgd(d.price)}`:`${sgd(d.price)} looks likely`;
  return queued(l)?'Next in line':'';
 }
-const tile=l=>{const st=buyerStatus(l);return`<button type="button" class="tile ${tone(l)}${l.img?' has-photo':''}" data-open="${l.id}">${pic(l)}${price(l.price)}${st?`<span class="st">${esc(st)}</span>`:''}<span class="cap">${esc(l.title)}</span></button>`;};
+const tile=l=>{const st=buyerStatus(l);return`<button type="button" class="tile ${tone(l)}${l.img?' has-photo':''}" data-open="${l.id}">${pic(l)}${price(l.price,st?0:l.was)}${st?`<span class="st">${esc(st)}</span>`:''}<span class="cap"><b>${esc(l.title)}</b><small>${esc(l.cond)} \u00b7 ${esc(first(l.seller))}</small></span></button>`;};
 let justListed=null;
 const slot=l=>{const [st,hot]=sellerStatus(l);return`<button type="button" class="slot${l.status==='paused'?' off':''}${justListed===l.id?' new':''}" data-open="${l.id}" aria-label="${esc(`${l.title}, ${sgd(l.price)}${l.status==='sold'?', sold':''}${st?', '+st:''}`)}"><span class="stand">${pic(l)}</span><span class="tag${l.status==='sold'?' sold':''}">${l.status==='sold'?'Sold':sgd(l.price)}</span>${st?`<small class="${hot}">${esc(st)}</small>`:''}</button>`;};
 
 // ---------- one item, full screen ----------
 let openId=null,editing=null,getting=null;
-const X='<button type="button" class="x" data-close="1" aria-label="Close"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button>';
-function openItem(id){openId=+id;editing=getting=null;$('item')._h=null;renderItem(true);const d=$('item');if(!d.open)d.showModal?d.showModal():d.setAttribute('open','');d.scrollTop=0;}
+const CROSS='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg>';
+const X=`<button type="button" class="x" data-close="1" aria-label="Close">${CROSS}</button>`;
+function openItem(id){openId=+id;editing=getting=null;$('item')._h=null;renderItem(true);const d=$('item');if(!d.open)d.showModal?d.showModal():d.setAttribute('open','');d.scrollTop=0;loadPhotos(openId);}
 const closeItem=()=>{const d=$('item');if(d.open)d.close?.();};
-$('item').addEventListener('close',()=>{openId=editing=getting=null;});
+$('item').addEventListener('close',()=>{openId=editing=getting=null;PHOTOS.clear();});
+// The market sends one photo per item with the list. The others are fetched when the item is opened.
+const PHOTOS=new Map();
+const photosOf=l=>{
+ if(!SERVER)return[l.img,...(l.more||[])].filter(Boolean).map((url,i)=>({id:i,url}));
+ const got=PHOTOS.get(l.id)||[];
+ return l.img?[{id:0,url:l.img},...l.photoIds.filter(i=>i).map(i=>got.find(p=>p.id===i)).filter(Boolean)]:[];
+};
+async function loadPhotos(id){
+ const l=S.listings.find(x=>x.id===id);if(!SERVER||!l?.photoIds.length)return;
+ const r=await fetch(`/listings/${id}/photos`,{headers:{'x-person':me}}).then(r=>r.ok?r.json():null).catch(()=>null);
+ if(!r||openId!==id)return;
+ PHOTOS.set(id,r.photos.map(p=>({id:p.id,url:p.img})));renderItem();
+}
+let ePhotos=[];
+async function startEdit(id){
+ const l=S.listings.find(x=>x.id===id);
+ // Every photo has to be here first, or saving would drop the ones that aren't.
+ if(SERVER&&photosOf(l).length<l.photoIds.length)await loadPhotos(id);
+ if(openId!==id)return;
+ if(SERVER&&photosOf(l).length<l.photoIds.length)return toast('Couldn\u2019t load the photos. Try again in a moment.');
+ editing=id;ePhotos=photosOf(l);renderItem(true);photoBox($('ePics'),ePhotos);$('item').scrollTop=0;
+}
 function renderItem(force){
  if(openId==null)return;
  // Don't redraw while the person is typing in a form here.
  if(!force&&(editing!=null||getting!=null))return;
  const l=S.listings.find(x=>x.id===openId);if(!l)return closeItem();
- setHTML($('item'),`<div class="poster ${tone(l)}${l.img?' has-photo':''}">${X}${pic(l)}${price(l.price)}</div>${l.seller==='you'?myItem(l):theirItem(l)}`);
+ const el=$('item'),ps=photosOf(l),at=shotAt();
+ const pics=ps.length?`<div class="track" tabindex="0" role="group" aria-label="${ps.length>1?`${ps.length} photos`:'Photo'}">${ps.map((p,i)=>`<div class="shot"><img class="back" src="${p.url}" alt=""><img class="photo" src="${p.url}" alt="${esc(l.title)}${ps.length>1?`, photo ${i+1} of ${ps.length}`:''}"></div>`).join('')}</div>`:draw(artOf(l));
+ const strip=ps.length>1?`<div class="strip">${ps.map((p,i)=>`<button type="button" data-shot="${i}" aria-label="Photo ${i+1}"${i?'':' aria-current="true"'}><img src="${p.url}" alt=""></button>`).join('')}</div>`:'';
+ const was=el._h;
+ setHTML(el,`<div class="xw">${X}</div><div class="pics"><div class="poster ${tone(l)}">${pics}</div>${strip}</div><div class="info">${l.seller==='you'?myItem(l):theirItem(l)}</div>`);
+ const t=el.querySelector('.track');
+ if(t&&el._h!==was){t.addEventListener('scroll',markShot,{passive:true});if(was&&at){t.scrollLeft=at*t.clientWidth;markShot();}}
 }
+// Which photo is showing, and its thumbnail marked.
+const shotAt=()=>{const t=$('item').querySelector('.track');return t?.clientWidth?Math.round(t.scrollLeft/t.clientWidth):0;};
+function markShot(){const n=shotAt();$('item').querySelectorAll('[data-shot]').forEach((b,i)=>i===n?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'));}
+const listedAgo=l=>{const n=S.day-l.day;return n<=0?'Today':n===1?'Yesterday':`${n} days ago`;};
+const RELS={1:'Family',2:'Friend',3:'On your street',4:'In your neighbourhood'};
+const forSale=()=>S.listings.filter(l=>l.seller!=='you'&&l.status==='live'&&visible(l,'you'));
+const headOf=l=>`<h2>${esc(l.title)}</h2><div class="cost">${price(l.price,l.was)}</div>`;
+const dets=rows=>`<dl class="dets">${rows.map(([t,d])=>`<div><dt>${t}</dt><dd>${esc(d)}</dd></div>`).join('')}</dl>`;
 function theirItem(l){
- return`<div class="sheet-in"><h2>${esc(l.title)}</h2><div class="by">${face(l.seller)}<span>${esc(nm(l.seller))}</span></div><p>${esc(l.desc)}</p><dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd></dl></div>${buyerAction(l)}`;
+ const p=PEOPLE[l.seller]||{},others=forSale().filter(x=>x.id!==l.id),same=others.filter(x=>x.seller===l.seller);
+ const row=(t,ls)=>ls.length?`<h3>${t}</h3><div>${ls.slice(0,8).map(x=>`<button type="button" data-open="${x.id}">${thumb(x)}${price(x.price,x.was)}<span>${esc(x.title)}</span></button>`).join('')}</div>`:'';
+ // The same kind of thing first.
+ const rest=others.filter(x=>x.seller!==l.seller).sort((a,b)=>(b.cat===l.cat)-(a.cat===l.cat));
+ return`<div class="sheet-in">${headOf(l)}${dets([['Condition',l.cond],['Listed',listedAgo(l)],['Category',l.cat],['Handover','Meet up, pay cash']])}
+ ${l.desc?`<p class="says">${esc(l.desc)}</p>`:''}
+ <div class="seller">${face(l.seller)}<div><b>${esc(nm(l.seller))}</b><small>${p.outside?'Outside agent':RELS[p.rel]||RELS[4]}${same.length?` \u00b7 ${same.length+1} things for sale`:''}</small></div></div></div>
+ ${others.length?`<div class="also">${row(`More from ${esc(first(l.seller))}`,same)}${row('More around you',rest)}</div>`:''}${buyerAction(l)}`;
 }
 // "Make the offer for me" is only there for cheap items.
 function buyerAction(l){
@@ -872,15 +945,15 @@ function buyerAction(l){
  <label class="switch" id="gAutoRow"${l.price>AUTO_MAX?' hidden':''}><input type="checkbox" id="gAuto"> Make the offer for me, without asking</label>
  <input id="gAsk" maxlength="200" placeholder="Ask the seller something (optional)" aria-label="Question for the seller (optional)" style="margin:10px 0">
  <button type="submit" class="go">I\u2019m interested</button><p class="hint">The seller never sees your top price. <button type="button" class="link" data-getcancel="1">Cancel</button></p></form></div>`;
- return`<div class="foot"><button class="go" data-get1="${l.id}">I\u2019m interested</button><p class="hint">Your agent finds a likely price. You decide after.</p><button class="link wide" data-get="${l.id}">Set a top price or ask something</button></div>`;
+ return`<div class="foot"><div class="two-b"><button class="ghost" data-get="${l.id}">Set price or ask</button><button class="go" data-get1="${l.id}">I\u2019m interested</button></div><p class="hint">Your agent finds a likely price. You decide after.</p></div>`;
 }
 function myItem(l){
  const log=l.log||[],hot=dealsOn(l.id).some(d=>d.stage==='ready'&&!d.ok?.s);
  if(editing===l.id)return`<div class="sheet-in">${editForm(l)}</div>`;
- return`<div class="sheet-in"><h2>${esc(l.title)}</h2>
+ return`<div class="sheet-in">${headOf(l)}
  ${hot?`<button class="go" data-go="deals" style="margin:14px 0 4px">${esc(sellerStatus(l)[0])}. Decide</button>`:''}
- <p style="margin-top:10px">${esc(l.desc)}</p>
- <dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd><dt>Seen by</dt><dd>${esc(CIRCLES[l.circle])}${l.compete?', buyers compete':''}</dd><dt>Your lowest</dt><dd>${sgd(l.floor)}, secret</dd></dl>
+ ${dets([['Condition',l.cond],['Listed',`${listedAgo(l)}, ${l.views} view${l.views===1?'':'s'}`],['Seen by',CIRCLES[l.circle]+(l.compete?', buyers compete':'')],['Your lowest',`${sgd(l.floor)}, secret`]])}
+ ${l.desc?`<p class="says">${esc(l.desc)}</p>`:''}
  ${l.status!=='sold'?`<label class="switch" style="margin-top:14px"><input type="checkbox" data-fresh="${l.id}" ${l.fresh?'checked':''}> Drop the price if nobody bites</label>
  <div class="acts"><button class="ghost" data-edit="${l.id}">Edit</button><button class="ghost" data-pause="${l.id}">${l.status==='live'?'Pause':'Relist'}</button></div>`:''}
  ${log.length?`<details data-k="lg${l.id}" style="margin-top:8px"><summary>What your agent did</summary><ul class="log">${log.map(e=>`<li><b>Day ${e.day}.</b> ${esc(e.text)}</li>`).join('')}</ul></details>`:''}</div>`;
@@ -895,6 +968,8 @@ function editForm(l){
  return `<form class="edit" data-form="${l.id}">
  <label for="eTitle">Title</label><input id="eTitle" value="${esc(l.title)}">
  <label for="eDesc">Description</label><textarea id="eDesc" rows="3">${esc(l.desc)}</textarea>
+ <label for="eCond">Condition</label><input id="eCond" maxlength="60" value="${esc(l.cond)}">
+ <p style="font-weight:700;font-size:15px;margin-top:14px">Photos</p><div class="strip set" id="ePics" style="padding-top:6px"></div>
  <div class="two"><div><label for="ePrice">Price, S$</label><input id="ePrice" type="number" min="1" inputmode="decimal" value="${l.price}"></div>
  <div><label for="eFloor">Lowest, S$</label><input id="eFloor" type="number" min="1" inputmode="decimal" value="${l.floor}"></div></div>
  <div class="two"><div><label for="eCircle">Who can see it</label><select id="eCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===l.circle?' selected':''}>${v}</option>`).join('')}</select></div>
@@ -928,7 +1003,7 @@ function render(){
  const sorted=[...mine].reverse().sort((a,b)=>(a.status==='sold')-(b.status==='sold')),cols=innerWidth>=760?6:3;
  setHTML($('mine'),sorted.map(slot).join('')+'<span class="slot" aria-hidden="true"><span class="stand"></span></span>'.repeat(sorted.length?(cols-sorted.length%cols)%cols:cols));
  const fq=askWords(),hay=l=>words(`${l.title} ${l.desc} ${l.cat} ${(l.kw||[]).join(' ')}`),has=(l,x)=>hay(l).some(y=>y.startsWith(x));
- const all=S.listings.filter(l=>l.seller!=='you'&&l.status==='live'&&visible(l,'you'));
+ const all=forSale();
  let feed=fq.length?all.filter(l=>fq.every(x=>has(l,x))):all;
  if(!feed.length&&fq.length>1)feed=all.filter(l=>fq.some(x=>x.length>2&&has(l,x)));
  paintWall(feed);
@@ -1117,6 +1192,20 @@ async function shrinkPhoto(file){
  }
  throw new Error('too big');
 }
+// A row of photos the seller can add to and take from. The first one leads the listing.
+const PHOTOS_MAX=5;
+function photoBox(el,list,changed=()=>{}){
+ const paint=()=>{el.innerHTML=list.map((p,i)=>`<button type="button" data-rm="${i}" aria-label="Remove photo ${i+1}"><img src="${p.url}" alt="">${CROSS}</button>`).join('')+(list.length<PHOTOS_MAX?`<label>${list.length?'Add photos':'Add a photo'}<input type="file" accept="image/*" multiple class="vh"></label>`:'');};
+ el.onclick=e=>{const b=e.target.closest('[data-rm]');if(!b)return;list.splice(+b.dataset.rm,1);paint();changed();};
+ el.onchange=async e=>{
+  e.stopPropagation();
+  const fs=[...e.target.files],room=PHOTOS_MAX-list.length;let bad=0;
+  for(const f of fs.slice(0,room))try{const p=await shrinkPhoto(f);list.push({url:p.url,blob:p.blob});}catch(x){bad++;}
+  paint();changed();
+  if(bad)toast('Couldn\u2019t use every photo. Try a screenshot of the missing one.');else if(fs.length>room)toast(`${PHOTOS_MAX} photos is the most.`);
+ };
+ paint();
+}
 let imgReady=Promise.resolve();
 $('photo').onchange=()=>{
  const f=$('photo').files[0];imgURL=null;imgBlob=null;if(!f)return;
@@ -1143,7 +1232,7 @@ async function write(){
  let d;try{d=await agentDescribe(note,0,imgBlob);}finally{b.disabled=false;writing=false;$('snapFace').classList.remove('think');}
  if(!d){$('aiState').textContent='Add a few words, like "kids bike, blue".';$('note').focus();return;}
  $('aiState').textContent='';
- draft={...d,circle:4,img:imgURL,note,answers:{},touched:false};
+ draft={...d,circle:4,img:imgURL,photos:imgURL?[{url:imgURL,blob:imgBlob}]:[],note,answers:{},touched:false};
  renderDraft();
 }
 const ends=d=>({lo:Math.max(1,Math.round(Math.min((d.low||d.price*.8)*.6,d.floor))),hi:Math.max(5,Math.round(Math.max((d.high||d.price*1.2)*1.4,d.price)))});
@@ -1161,6 +1250,7 @@ function renderDraft(){
  document.querySelector('.compose').hidden=true;
  const qs=draft.qs||[],look={title:draft.title,cat:draft.cat,img:draft.img};
  $('draft').innerHTML=`<div class="poster ${tone(look)}" id="dPic">${draft.img?`<img class="photo big" src="${draft.img}" alt="Your photo">`:draw(artOf(look))}</div><div class="sheet-in">
+ <div class="strip set" id="dPhotos" style="padding:0 0 18px"></div>
  <h2 id="pvTitle">${esc(draft.title)}</h2>
  <p id="pvDesc" style="margin-top:10px">${esc(draft.desc)}</p>
  <div class="price-now"><b class="pr" id="pvPrice"><i>S$</i>${Math.round(draft.price)}</b><span class="muted" id="pvRange"></span></div>
@@ -1183,6 +1273,10 @@ function renderDraft(){
  <div><label for="dCond">Condition</label><input id="dCond" maxlength="60" value="${esc(draft.cond)}"></div></div>
  </details>
  <button class="link wide" id="discard">Start again</button></div>`;
+ photoBox($('dPhotos'),draft.photos,()=>{
+  draft.img=draft.photos[0]?.url||null;imgBlob=draft.photos[0]?.blob||null;
+  $('dPic').innerHTML=draft.img?`<img class="photo big" src="${draft.img}" alt="Your photo">`:draw(artOf(draft));
+ });
  paintScale();render();
  $('publish').onclick=publish;$('discard').onclick=closeDraft;
  $('dCircle').onchange=()=>{draft.circle=+$('dCircle').value;};
@@ -1244,7 +1338,7 @@ function publish(){
  if(pe){$('dErr').textContent=pe;$('dErr').hidden=false;$('dFloor').closest('details').open=true;$('dFloor').focus();return;}
  if(SERVER)return serverPublish();
  const price=+$('dPrice').value||draft.price,floor=+$('dFloor').value||draft.floor;
- const l={id:++seq,seller:'you',title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,day:S.day,views:0,fresh:true,status:'live',kw:draft.kw,img:draft.img,log:[]};
+ const l={id:++seq,seller:'you',title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,day:S.day,views:0,fresh:true,status:'live',kw:draft.kw,img:draft.img,more:draft.photos.slice(1).map(p=>p.url),log:[]};
  logL(l,'agent',`Listed to ${CIRCLES[l.circle].toLowerCase()}. I'll keep an eye on it.`);
  S.listings.push(l);findMatches();
  render();listed(l,S.deals.filter(d=>d.lid===l.id).length);
@@ -1255,7 +1349,8 @@ $('item').onchange=e=>{const id=e.target.dataset.fresh;if(!id)return;
 $('item').addEventListener('input',e=>{if(e.target.id!=='gMax')return;const ok=+e.target.value<=AUTO_MAX;$('gAutoRow').hidden=!ok;if(!ok)$('gAuto').checked=false;});
 $('item').addEventListener('click',e=>{
  const t=e.target.closest('button');if(!t)return;const v=t.dataset;
- if(v.edit){editing=+v.edit;renderItem(true);$('item').scrollTop=0;}
+ if(v.edit)startEdit(+v.edit);
+ else if(v.shot)$('item').querySelector('.track').children[+v.shot].scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});
  else if(v.cancel){editing=null;renderItem(true);}
  else if(v.pause){
   const l=S.listings.find(x=>x.id==v.pause),st=l.status==='live'?'paused':'live';
@@ -1272,15 +1367,21 @@ $('item').addEventListener('submit',async e=>{
   return getIt(S.listings.find(x=>x.id==e.target.dataset.getform),max,$('gAuto').checked,$('gAsk').value.trim()||undefined);
  }
  const id=+e.target.dataset.form,l=S.listings.find(x=>x.id===id);
- const ch={title:$('eTitle').value.trim(),desc:$('eDesc').value,price:+$('ePrice').value,floor:+$('eFloor').value,circle:+$('eCircle').value,compete:$('eCompete').value==='1'};
+ const ch={title:$('eTitle').value.trim(),desc:$('eDesc').value,cond:$('eCond').value.trim()||l.cond,price:+$('ePrice').value,floor:+$('eFloor').value,circle:+$('eCircle').value,compete:$('eCompete').value==='1'};
  const pe=priceError(ch.price,ch.floor)||(!ch.title?'A listing needs a title.':'');
  if(pe){$('eErr').textContent=pe;$('eErr').hidden=false;return;}
  if(SERVER){
   const r=await fetch('/listings/'+id,{method:'PATCH',headers:{'content-type':'application/json','x-person':me},body:JSON.stringify(ch)});
   const j=await r.json().catch(()=>({}));
   if(!r.ok){$('eErr').textContent=j.message||'Could not save.';$('eErr').hidden=false;return;}
-  editing=null;await load();toast('Saved. Your agent is using the new details.');return;
+  // Later photos go before the main one, so nothing moves up and gets taken by mistake.
+  const kept=new Set(ePhotos.map(p=>p.id)),had=photosOf(l).map(p=>p.id);
+  for(const pid of had.filter(x=>!kept.has(x)).reverse())await api('DELETE',`/listings/${id}/photos/${pid}`).catch(()=>{});
+  for(const p of ePhotos.filter(p=>p.id==null))await api('POST',`/listings/${id}/photos`,{img:p.url}).catch(()=>{});
+  editing=null;await load();loadPhotos(id);toast('Saved. Your agent is using the new details.');return;
  }
+ if(ch.price!==l.price){const f=l.was||l.price;l.was=f;}
+ l.img=ePhotos[0]?.url||null;l.more=ePhotos.slice(1).map(p=>p.url);
  if(ch.price!==l.price)logL(l,'agent',`You changed the price from ${sgd(l.price)} to ${sgd(ch.price)}.`);
  Object.assign(l,ch);editing=null;findMatches();render();toast('Saved.');
 });
@@ -1593,7 +1694,7 @@ async function load(){
  if(refreshPeople&&Object.entries(v.people).some(([k,p])=>!p.outside&&!$('as').querySelector(`option[value="${CSS.escape(k)}"]`)))refreshPeople();
  for(const k of Object.keys(PEOPLE))delete PEOPLE[k];
  for(const [k,p] of Object.entries(v.people))PEOPLE[id(k)]={name:k===v.me?'You':p.name,rel:v.relation[k],outside:p.outside};
- const L=l=>({compete:l.buyers==='several compete',id:l.id,seller:id(l.seller.id),title:l.title,desc:l.description,cat:l.category,cond:l.condition,price:l.price,floor:l.floor,circle:l.circle,status:l.status,fresh:l.fresh,views:l.views||0,log:l.log||[],kw:l.keywords,img:l.img,day:l.listed_day});
+ const L=l=>({compete:l.buyers==='several compete',id:l.id,seller:id(l.seller.id),title:l.title,desc:l.description,cat:l.category,cond:l.condition,price:l.price,floor:l.floor,circle:l.circle,status:l.status,fresh:l.fresh,views:l.views||0,log:l.log||[],kw:l.keywords,img:l.img,day:l.listed_day,was:l.was,photoIds:l.photo_ids||[]});
  TODAY=v.today;NEWS=v.news||[];TG=v.telegram||{};renderTg();
  S.day=v.day;SLOTS=v.slot_options||[];if(v.prefs&&(!PREFS||!$('sheet').open))PREFS=v.prefs;renderPrefs();
  S.listings=v.listings.map(L);
@@ -1617,6 +1718,8 @@ async function serverPublish(){
   btn.disabled=false;btn.textContent=label;
   $('dErr').textContent=`Not published: ${e.message||'something went wrong'}`;$('dErr').hidden=false;return;
  }
+ // The listing is up; the other photos follow one by one, so no request is too big.
+ for(const p of draft.photos.slice(1))await api('POST',`/listings/${l.id}/photos`,{img:p.url}).catch(()=>{});
  await load();
  listed(l,S.deals.filter(d=>d.lid===l.id).length);
 }

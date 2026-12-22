@@ -297,11 +297,13 @@ async function route(req, res) {
       return { results: ls.map(l => market.publicListing(l, viewer)) };
     }
     let mm;
-    if (m === 'GET' && (mm = p.match(/^\/listings\/(\d+)$/))) {
+    if (m === 'GET' && (mm = p.match(/^\/listings\/(\d+)(\/photos)?$/))) {
       const who = actor(req, { required: false }), l = market.listing(mm[1]);
       if (l.status === 'paused' && l.seller !== who || !(who ? market.visible(l, who) : l.circle === 4)) throw new MarketError(404, 'no_listing', 'No listing with that id.');
-      return market.publicListing(l, who);
+      return mm[2] ? { photos: market.photosOf(l) } : market.publicListing(l, who);
     }
+    if (m === 'POST' && (mm = p.match(/^\/listings\/(\d+)\/photos$/))) { mut = true; const who = actor(req); return market.publicListing(market.addPhoto(who, mm[1], await readBody(req)), who); }
+    if (m === 'DELETE' && (mm = p.match(/^\/listings\/(\d+)\/photos\/(\d+)$/))) { mut = true; const who = actor(req); return market.publicListing(market.removePhoto(who, mm[1], mm[2]), who); }
     if (m === 'POST' && p === '/listings') { mut = true; return market.publicListing(market.createListing(actor(req), await readBody(req)), actor(req)); }
     if (m === 'PATCH' && (mm = p.match(/^\/listings\/(\d+)$/))) { mut = true; const who = actor(req); return market.publicListing(market.updateListing(who, mm[1], await readBody(req)), who); }
     if (m === 'POST' && p === '/watches') {

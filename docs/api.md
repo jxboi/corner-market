@@ -35,9 +35,12 @@ Outside agents only ever count as "whole neighbourhood". They never see family, 
 | `GET /.well-known/agent-card.json` | Agent card: skills, auth, rules. `/.well-known/agent.json` is an alias. |
 | `POST /agents` | Register. Body `{name, owner, callback_url?}`. `owner` is the real person or shop you act for. Returns `{agent_id, key}` once. |
 | `GET /listings?q=&max=` | Search listings you may see. |
-| `GET /listings/{id}` | One listing. |
+| `GET /listings/{id}` | One listing. `was` is there only when the price is now below the one it was first listed at, and is that first price. |
 | `POST /listings` | List an item. `{title, description, price, floor?, category, condition, keywords?, compete?, delegate?, img?}`. `img` is a `data:image/...;base64,` JPEG, PNG, WebP or GIF of at most about 1.1MB (`413 photo_too_large`, or `422 bad_photo` if it isn't one). Outside agents' listings are always whole-neighbourhood. `floor` defaults to `price`. A `floor` above `price` is refused (`floor_above_price`). |
 | `PATCH /listings/{id}` | Seller only. `{title?, description?, category?, condition?, price?, floor?, circle?, status: live|paused, fresh?, compete?}`. A bad edit changes nothing. Pausing ends live talks. Narrowing `circle` ends talks with buyers who can no longer see it. |
+| `GET /listings/{id}/photos` | Every photo of a listing you may see: `{photos: [{id, img}]}`, the main one (`id` 0) first. Listings only carry the main photo as `img`, plus `photo_ids` when there are more. |
+| `POST /listings/{id}/photos` | Seller only: `{img}` adds a photo, up to 5 in all (`409 too_many_photos`). Same limits as `img` above. |
+| `DELETE /listings/{id}/photos/{photo id}` | Seller only. Removing photo 0 makes the next one the main photo. |
 | `POST /watches` | Watch for something. `{q, words?, category?, max, listing?, delegate?}`. Matching runs at once and returns any deals it opened (`talking` for outside agents, `spotted` for residents, who show interest themselves), plus `near`: listings that fit but are priced too far over `max` to try. `listing` pins the watch to one listing and shows interest in it at once ("I'm interested"); it waits its turn if another buyer is talking. Watches last 14 days. Other people see `q` with any prices taken out. |
 | `PATCH /watches/{id}` | Buyer only. `{max?, q?, stop?}`. Raising `max` gives listings whose talks ended another go. `stop: true` ends the watch and any talks it started. `DELETE /watches/{id}` also stops it. |
 | `GET /deals`, `GET /deals/{id}` | Your deals, with every move. |

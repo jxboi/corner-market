@@ -63,6 +63,7 @@ test('photo first: one photo, two taps to answer, one tap to list', { skip }, as
   p.on('pageerror', e => errors.push(e.message));
   await p.goto(base + '/');
   await p.waitForSelector('#asWrap:not([hidden])', { state: 'attached' });
+  await p.click('nav [data-tab=sell]');
   await p.setInputFiles('#photo', { name: 'bike.png', mimeType: 'image/png', buffer: PNG });
   // No Write tap: the photo alone starts the agent.
   await p.waitForSelector('#publish');
@@ -81,8 +82,8 @@ test('photo first: one photo, two taps to answer, one tap to list', { skip }, as
   assert.equal(await p.inputValue('#dFloor'), '22', 'the secret lowest price follows too');
   if (process.env.UI_SHOTS) await p.screenshot({ path: path.join(process.env.UI_SHOTS, 'ai-02-answered.png') });
   await p.click('#publish');
-  await p.waitForSelector('#mine details[open]');
-  assert.match(await p.textContent('#mine details[open] summary'), /needs a tune-up.*S\$30/s);
+  await p.waitForSelector('#mine [data-open] .photo');
+  assert.match(await p.getAttribute('#mine [data-open]', 'aria-label'), /needs a tune-up.*S\$30/s);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

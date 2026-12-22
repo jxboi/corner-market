@@ -3,256 +3,341 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f6b40e">
+<meta name="theme-color" content="#ffb3cf">
 <title>Corner market prototype</title>
-<meta name="claude:search" content="A clickable prototype of a neighbourhood buy-and-sell market where every person has a personal agent. You type a rough note about something you want to sell and your agent writes and prices the listing, keeps it fresh, and negotiates with buyers' agents. It also shows the open interface that outside AI agents can use. Bright marigold and plum styling, like a friendly local noticeboard app.">
+<meta name="claude:search" content="A clickable prototype of a neighbourhood buy-and-sell market where every person has a personal agent with a face. Browse a wall of bright colour tiles with drawn objects, sell from one photo onto a shop shelf, and decide on prices the agents found. Also shows how outside AI agents plug in. Pink, yellow and sky blue fields with tall block numerals.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@900&family=Sofia+Sans:wght@400..800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#ffffff,#1a0b20);--ink:light-dark(#2a1033,#f6eef8);--mute:light-dark(#6b5672,#bfaec6);
---band:#f6b40e;--bandink:#2a1033;--plum:light-dark(#2a1033,#f6b40e);--acc:#ff4f3a;
---card:light-dark(#fbf6fc,#2a1533);--line:light-dark(#e6d9ea,#45294f);--ok:light-dark(#1d7a4a,#5fd49a);
---soft:light-dark(#fff4d6,#3a2140);--r:16px;--navh:64px}
+--ink:light-dark(#141a3c,#f3f4ff);--mute:light-dark(#565d80,#a9afd0);--bg:light-dark(#fff,#12152b);--card:light-dark(#fff,#1d2140);--line:light-dark(#d5d9ea,#383e68);--soft:light-dark(#eef1fb,#282d52);
+--key:light-dark(#2340e8,#5468ff);--link:light-dark(#2340e8,#a9b5ff);--hot:#ff5436;--dark:#141a3c;
+--pink:light-dark(#ffb3cf,#4b1c38);--butter:light-dark(#ffd84a,#574000);--sky:light-dark(#a9d5ff,#143a63);--cobalt:light-dark(#2340e8,#1b2fa8);
+--t-k:#2340e8;--t-t:#ff6a4d;--t-b:#ffd84a;--t-p:#ffb3cf;--t-m:#8ddcb6;--t-s:#a9d5ff;
+--d:'Sofia Sans Extra Condensed','Arial Narrow',Impact,sans-serif;--f:'Sofia Sans',system-ui,sans-serif;
+--navh:66px;--safe:env(safe-area-inset-bottom,0px)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
-h1,h2,h3{font-family:Outfit,system-ui,sans-serif;line-height:1.15;margin:0}
-h2{font-size:24px;font-weight:800}
-h3{font-size:17px;font-weight:600}
-.wrap{max-width:960px;margin:0 auto;padding:0 16px}
-/* top bar */
-header{background:var(--band);color:var(--bandink);position:sticky;top:0;z-index:5;padding-top:env(safe-area-inset-top)}
-.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
-.brand{font:800 22px Outfit,sans-serif;color:inherit;text-decoration:none}
-.who{display:flex;align-items:center;gap:8px;background:transparent;border:0;color:var(--bandink);padding:4px 6px 4px 4px;min-height:44px;border-radius:99px;font:600 15px Inter,sans-serif;cursor:pointer}
-.av{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--bandink);color:var(--band);font:800 15px Outfit,sans-serif;flex:none}
-.who .day{font-size:13px;opacity:.8}
-/* tabs: top row on wide screens, bottom bar on phones */
-nav.tabs{display:flex;gap:4px;background:var(--band)}
-nav.tabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;background:transparent;color:var(--bandink);border:0;border-radius:12px 12px 0 0;padding:10px 12px;font:600 15px Outfit,sans-serif;cursor:pointer;min-height:44px;position:relative}
-nav.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
-nav.tabs svg{width:22px;height:22px;flex:none}
-nav .n{background:var(--acc);color:#fff;border-radius:99px;padding:0 6px;font:600 12px/18px Inter,sans-serif;min-width:18px;text-align:center}
-@media(max-width:719px){
- nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom));gap:0}
- nav.tabs button{flex-direction:column;gap:2px;border-radius:12px;font:600 12px Inter,sans-serif;color:var(--mute);padding:6px 2px;min-height:52px}
- nav.tabs button[aria-selected=true]{color:var(--ink);background:var(--soft)}
- nav .n{position:absolute;top:2px;left:calc(50% + 6px)}
- main.wrap{padding-bottom:calc(var(--navh) + 40px + env(safe-area-inset-bottom))}
-}
-/* controls */
-button,.btn{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 18px;border-radius:12px;border:2px solid var(--plum);background:var(--plum);color:var(--bg);cursor:pointer}
-button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
-button.link{background:none;border:0;color:var(--mute);padding:10px 8px;text-decoration:underline;text-underline-offset:3px}
-button.wide{width:100%}
-input[type=checkbox],input[type=radio]{accent-color:var(--ink)}
-button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,label.pick:focus-within{outline:3px solid var(--acc);outline-offset:2px}
-button:disabled{opacity:.5;cursor:wait}
-input,textarea,select{font:16px Inter,sans-serif;width:100%;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
-textarea{resize:vertical}
-label{font-weight:600;font-size:14px;display:block;margin:12px 0 4px}
+html{background:var(--field,var(--pink));transition:background .25s}
+html:has(dialog[open]){overflow:hidden}
+body{--field:var(--pink);margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:400 17px/1.45 var(--f);overflow-x:clip}
+body[data-tab=sell]{--field:var(--butter)}body[data-tab=deals]{--field:var(--sky)}body[data-tab=open]{--field:var(--cobalt)}
+body[data-tab=deals]{background:var(--field)}
+h1,h2,h3,p{margin:0}
+h1,h2,.pr,.big-t{font-family:var(--d);font-weight:900;line-height:.92;letter-spacing:-.005em;text-wrap:balance}
+h1{font-size:clamp(52px,15.4vw,84px)}
+#tab-buy h1{font-size:clamp(44px,12.7vw,84px)}
+h2{font-size:34px}
+h3{font-size:19px;font-weight:750;line-height:1.2}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-main.wrap{padding-top:20px;padding-bottom:48px}
-section[hidden]{display:none}
-section>*+*{margin-top:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.muted{color:var(--mute);font-size:15px}.hint{color:var(--mute);font-size:14px;margin:6px 0 0}
+.err{color:light-dark(#c22a10,#ff8d78);font-weight:700;font-size:15px;margin:10px 0 0}
+.pr{white-space:nowrap;font-size:44px}.pr i{font-style:normal;font-size:.5em;vertical-align:.62em;margin-right:.06em;line-height:0}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+/* controls */
+button,.btn{font:700 17px/1.2 var(--f);min-height:48px;padding:10px 20px;border:0;border-radius:14px;background:var(--key);color:#fff;cursor:pointer;touch-action:manipulation;transition:transform .12s}
+button:active{transform:scale(.97)}
+button.ghost{background:var(--soft);color:var(--ink)}
+button.link{background:none;color:var(--mute);padding:8px 6px;font-weight:600;font-size:15px;min-height:44px;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+button.wide{width:100%}
+button.go{width:100%;min-height:60px;font-size:20px;border-radius:18px}
+button:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--key);outline-offset:2px}
+#tab-open :focus-visible{outline-color:var(--hot)}
+input,textarea,select{font:500 17px var(--f);width:100%;min-height:48px;padding:11px 14px;border:0;border-radius:14px;background:var(--soft);color:var(--ink)}
+input::placeholder,textarea::placeholder{color:var(--mute);opacity:1}
+textarea{resize:vertical;display:block}
+input[type=checkbox]{width:24px;height:24px;min-height:0;accent-color:var(--key);flex:none}
+label{font-weight:700;font-size:15px;display:block;margin:14px 0 5px}
+.switch{display:flex;gap:12px;align-items:center;min-height:48px;margin:0;font-size:16px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.chips button{min-height:36px;padding:4px 12px;font-size:14px;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:99px}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-.muted{color:var(--mute);font-size:14px}
-.sec{display:flex;align-items:baseline;justify-content:space-between;margin:28px 0 10px}
-.sec h2{font-size:20px}
-.tag{display:inline-block;font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:99px;padding:1px 9px;white-space:nowrap}
-.tag.hot{background:var(--acc);color:#fff;border-color:var(--acc)}
-.tag.ok{background:var(--ok);color:var(--bg);border-color:var(--ok)}
-.err{color:var(--acc);font-weight:600;font-size:14px;margin:8px 0 0}
-.empty{padding:24px 16px;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:var(--r);font-size:15px}
-/* compose */
-.drop{display:grid;justify-items:center;gap:4px;margin:14px 0 0;padding:22px 16px;border:2px dashed var(--line);border-radius:var(--r);background:var(--bg);cursor:pointer;text-align:center;font-size:16px}
-.drop svg{width:40px;height:40px;color:var(--plum)}
-.drop:hover,.drop:focus-within{border-color:var(--acc)}
-.or{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px;margin:14px 0 4px}
-.or::before,.or::after{content:'';flex:1;border-top:1px solid var(--line)}
-.chips button[aria-pressed=true]{background:var(--plum);color:var(--bg);border-color:var(--plum)}
-.q{font-weight:600;margin:14px 0 0;font-size:15px}
-.range{font-size:14px;color:var(--mute)}
-.compose textarea{border:0;background:transparent;padding:6px 0;font-size:17px;border-bottom:2px solid var(--line);border-radius:0}
-.compose textarea:focus-visible{outline:0;border-bottom-color:var(--acc)}
-.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.pick{display:inline-flex;align-items:center;gap:6px;margin:0;min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:99px;font:600 14px Inter,sans-serif;cursor:pointer;background:var(--bg)}
-.pick select{border:0;padding:0;width:auto;font:600 14px Inter,sans-serif;background:transparent}
-.pick svg{width:18px;height:18px}
-.preview{width:56px;height:56px;border-radius:12px;object-fit:cover;display:block}
-details.more{margin-top:12px}
-details>summary{cursor:pointer;list-style:none;font-weight:600;font-size:14px;color:var(--mute);min-height:40px;display:flex;align-items:center;gap:6px}
-details>summary::-webkit-details-marker{display:none}
-details.more>summary::after,details.fold>summary::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 0 0 4px}
-details.more[open]>summary::after,details.fold[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
-.hint{font-size:13px;color:var(--mute);margin:4px 0 0}
-/* item rows (my listings, feed) */
-.list{display:grid;gap:10px}
-@media(min-width:720px){.list{grid-template-columns:repeat(auto-fill,minmax(400px,1fr));align-items:start}}
-.item{background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
-.item>summary{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px;color:var(--ink);font-weight:400;font-size:15px}
-.item[open]>summary{border-bottom:1px solid var(--line)}
-.thumb{display:grid;place-items:center;width:64px;height:64px;border-radius:12px;background:var(--band);color:var(--bandink);font:800 26px Outfit;object-fit:cover}
-.ttl{font:600 16px/1.25 Outfit,sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.sub{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sub.hot{color:var(--acc);font-weight:600}
-.amt{font:800 20px Outfit,sans-serif;color:var(--plum);text-align:right}
-.amt .tag{display:block;margin-top:4px}
-.body{padding:12px 14px 14px}
-.body p{margin:0 0 8px}
-.big{width:100%;max-height:260px;object-fit:cover;border-radius:12px;margin-bottom:10px}
-.log{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
-.log li{padding:6px 0;border-top:1px solid var(--line)}
-.log b{font-weight:600}
-.switch{display:flex;gap:10px;align-items:center;font-size:15px;font-weight:600;margin:0;min-height:44px}
-.switch input{width:22px;height:22px}
-.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
-.acts>button{flex:1}
-.edit{display:grid;gap:2px;border-top:1px solid var(--line);margin-top:10px;padding-top:4px}
-/* deals */
-.deals{display:grid;gap:12px}
-@media(min-width:720px){.deals{grid-template-columns:repeat(auto-fill,minmax(400px,1fr));align-items:start}}
-.deal .top{display:flex;gap:12px;align-items:center}
-.deal .top .thumb{width:48px;height:48px;font-size:20px;border-radius:10px}
-.deal .who2{font-size:14px;color:var(--mute)}
-.sum{display:flex;align-items:baseline;gap:8px;margin-top:12px;font-size:15px}
-.sum b{font:800 26px Outfit,sans-serif;color:var(--plum)}
-.viabtn:not([open]){display:none} /* opened by the Ask more button */
-.steps{list-style:none;display:flex;gap:4px;margin:12px 0 0;padding:0;font-size:12px;color:var(--mute)}
-.steps li{flex:1;border-top:4px solid var(--line);padding-top:4px}
-.steps li.on{border-color:var(--band)}
-.steps li[aria-current]{color:var(--ink);font-weight:600}
-.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:10px 0 0;font-size:14px}
-.facts dt{color:var(--mute)}
-.facts dd{margin:0}
-.deal .big{margin:12px 0 0;max-height:200px}
-.chat{display:grid;gap:6px;margin-top:8px}
-.msg{padding:7px 12px;border-radius:14px;max-width:85%;font-size:14px}
-.msg.s{background:var(--band);color:var(--bandink);justify-self:end}
-.msg.b{background:var(--bg);border:1px solid var(--line)}
-.msg small{display:block;font-size:12px;opacity:.75}
-.typing .dots{display:inline-flex;gap:4px;padding:4px 0}
-.typing .dots i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.4;animation:blink 1.2s infinite}
-.typing .dots i:nth-child(2){animation-delay:.2s}.typing .dots i:nth-child(3){animation-delay:.4s}
-@keyframes blink{50%{opacity:1}}
-.pk{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;font-size:15px}
-.note{background:var(--soft);border-radius:10px;padding:8px 12px;margin:10px 0 0;font-size:14px}
+.chips button{min-height:44px;padding:6px 16px;font-size:16px;font-weight:650;background:var(--soft);color:var(--ink);border-radius:99px}
+.chips button[aria-pressed=true]{background:var(--key);color:#fff}
 .inline{display:flex;gap:8px;align-items:center}.inline input{flex:1 1 120px;width:auto}
-details.fold{margin-top:8px}
-/* watches */
-.watch{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
-.watch:first-child{border-top:0}
-.watch button{min-height:36px;padding:4px 12px;font-size:14px;flex:none}
-.search{position:relative}
-.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:20px;height:20px;color:var(--mute);pointer-events:none}
-.search input{padding-left:40px;border-radius:99px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.acts>button{flex:1}
+details>summary{cursor:pointer;list-style:none;font-weight:650;font-size:15px;color:var(--mute);min-height:44px;display:flex;align-items:center;gap:8px}
+details>summary::-webkit-details-marker{display:none}
+details>summary::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
+details[open]>summary::after{transform:translateY(3px) rotate(-135deg)}
+/* the agents: everyone's has the same face in its own colour; outside agents are square */
+.ag{--z:40px;display:inline-block;position:relative;flex:none;width:var(--z);height:calc(var(--z)*.88);background:var(--c,#2340e8);border-radius:50% 50% 16% 16%/64% 64% 14% 14%;vertical-align:bottom}
+.ag i{position:absolute;top:33%;width:25%;height:33%;background:#fff;border-radius:50%;animation:blink 5.2s infinite}
+.ag i:first-child{left:20%}.ag i:last-child{right:20%}
+.ag i::after{content:'';position:absolute;left:calc(27% + var(--lx,0%));top:calc(25% + var(--ly,0%));width:50%;height:54%;border-radius:50%;background:#141a3c;transition:left .3s,top .3s}
+.ag.out{border-radius:14%}.ag.out::before{content:'';position:absolute;left:46%;bottom:100%;width:8%;height:20%;background:var(--c)}
+.ag.happy i{height:24%;top:40%;background:none;border:solid transparent;border-width:calc(var(--z)*.085) 0 0;border-top-color:#fff}.ag.happy i::after{display:none}
+@keyframes blink{0%,94%,100%{transform:none}97%{transform:scaleY(.08)}}
+.look-l{--lx:-22%}.look-r{--lx:22%}.look-d{--ly:22%}.look-u{--ly:-18%}
+.think i::after{animation:think 1.4s infinite alternate ease-in-out}
+@keyframes think{from{margin-left:-24%}to{margin-left:24%}}
+/* top: scrolls away with the page */
+header{position:absolute;inset:0 0 auto;z-index:3;padding:calc(10px + env(safe-area-inset-top)) 18px 0}
+.bar{display:flex;align-items:center;justify-content:space-between;max-width:1160px;margin:auto}
+.brand{display:flex;align-items:flex-end;gap:8px;font:800 18px/1.3 var(--f);color:inherit;text-decoration:none;min-height:44px;padding:9px 0}
+.brand .ag{--z:28px}
+.who{width:48px;padding:0;background:var(--dark);color:#fff;border-radius:50%;font:800 18px var(--f)}
+body[data-tab=open] header{color:#fff}body.drafting header{color:#141a3c}body[data-tab=open] .brand .ag{--c:#ffb3cf}
+/* the three rooms, each painted its own colour */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);padding-bottom:var(--safe);box-shadow:0 -1px 0 var(--line)}
+nav.tabs button{display:grid;place-items:center;align-content:center;gap:1px;height:var(--navh);padding:0;border-radius:0;background:none;color:var(--mute);font:700 13px/1.2 var(--f);position:relative}
+nav.tabs button[aria-selected=true]{background:var(--mine);color:var(--ink)}
+nav.tabs button:active{transform:none}
+nav.tabs svg{width:28px;height:28px}
+nav .n{position:absolute;top:7px;left:calc(50% + 8px);background:var(--hot);color:#141a3c;border-radius:99px;min-width:22px;padding:0 6px;font:800 14px/22px var(--f)}
+main{padding-bottom:calc(var(--navh) + var(--safe))}
+.field{background:var(--field);position:relative;overflow:hidden;padding:calc(74px + env(safe-area-inset-top)) 18px 22px}
+.in{max-width:1160px;margin:auto;position:relative}
+.sec{padding:26px 18px 0}
+#scNote{position:relative;background:var(--dark);color:#fff;padding:12px 18px;font-size:15px}
+#scNote .muted,#scNote .link{color:#c9d0f5}
+#scNote:not([hidden])~section .field,#scNote:not([hidden])~#tab-deals{padding-top:20px}
+#scNote:not([hidden]){padding-top:calc(74px + env(safe-area-inset-top))}
+body:has(#scNote:not([hidden])) header{color:#fff}body:has(#scNote:not([hidden])) .who{background:#fff;color:#141a3c}
+/* around */
+.ask{display:flex;gap:6px;margin-top:14px;background:var(--card);border-radius:20px;padding:6px}
+.ask input{background:none;font-size:18px;min-height:50px}
+.ask input:focus-visible{outline:0}.ask:focus-within{outline:3px solid var(--ink)}
+.ask button{border-radius:15px;flex:none}
+#wantState:empty{display:none}#wantState{margin-top:10px;font-size:16px;font-weight:600}
+.row{display:flex;gap:8px;overflow-x:auto;margin:12px -18px 0;padding:0 18px;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}.row:empty{display:none}
+.pill{flex:none;min-height:44px;padding:8px 16px;border-radius:99px;background:color-mix(in srgb,var(--card) 55%,transparent);color:var(--ink);font-size:16px;font-weight:650;white-space:nowrap}
+.pill span{font-weight:500;opacity:.75}
+form.watch{flex:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--card);border-radius:20px;padding:12px;width:min(100%,420px)}
+form.watch label{margin:0}form.watch input{width:86px}
+.tell{display:flex;align-items:flex-end;gap:12px;margin:14px 0 -22px;min-height:70px;justify-content:flex-end}
+.tell .ag{--z:92px;margin-bottom:-10px;animation:peek .5s cubic-bezier(.2,1.5,.5,1) both}
+@keyframes peek{from{transform:translateY(80%)}}
+.bub{flex:1;display:flex;align-items:center;gap:12px;text-align:left;background:var(--card);color:var(--ink);border-radius:20px 20px 4px 20px;padding:10px 14px 10px 10px;margin-bottom:22px;font-weight:500;font-size:15px;line-height:1.25}
+.bub .th{width:58px;height:58px;border-radius:12px}
+.bub b{display:block;font:900 27px/.95 var(--d);margin-bottom:3px}
+/* the wall of items */
+.wall{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:dense}
+.tile{position:relative;display:block;border-radius:0;padding:0;aspect-ratio:1/1.14;background:var(--t);color:#141a3c;text-align:left;overflow:hidden;min-height:0}
+.tile:active{transform:none}.tile:active .art{transform:scale(.95)}
+.tile .art{position:absolute;inset:16% 12% auto;width:76%;transition:transform .2s cubic-bezier(.2,1.6,.4,1)}
+.tile .photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tile .pr{position:absolute;left:14px;top:12px;z-index:1}
+.tile .cap{position:absolute;left:14px;right:12px;bottom:11px;font:700 16px/1.15 var(--f);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile .st{position:absolute;right:10px;top:12px;background:#141a3c;color:#fff;border-radius:99px;padding:4px 11px;font:700 13px/1.3 var(--f);max-width:58%}
+.tile.has-photo .pr,.tile.has-photo .cap{color:#fff}
+.tile.has-photo::after{content:'';position:absolute;inset:0;background:linear-gradient(#141a3caa,#141a3c00 34%,#141a3c00 58%,#141a3cd9)}
+.tile.has-photo .cap,.tile.has-photo .st{z-index:1}
+.tile:first-child{grid-column:1/-1;aspect-ratio:1.32}
+.tile:first-child .art{inset:7% 0 auto;width:auto;height:84%;margin:auto;aspect-ratio:1}
+.tile:first-child .pr{font-size:76px}.tile:first-child .cap{font-size:19px}
+.f-k{--t:var(--t-k)}.f-t{--t:var(--t-t)}.f-b{--t:var(--t-b)}.f-p{--t:var(--t-p)}.f-m{--t:var(--t-m)}.f-s{--t:var(--t-s)}
+.tile.f-k{color:#fff}
+.empty{padding:40px 24px;text-align:center;color:var(--mute);font-weight:600}
+.art{display:block;width:100%;height:auto;overflow:visible}
+.th{display:block;flex:none;width:72px;height:72px;border-radius:16px;background:var(--t);overflow:hidden;padding:5px}
+.th .photo{width:calc(100% + 10px);height:calc(100% + 10px);margin:-5px;object-fit:cover;display:block}
+@media(max-width:759px){.tile:last-child:nth-child(even){grid-column:1/-1;aspect-ratio:1.7}.tile:last-child:nth-child(even) .art{inset:9% 0 auto;width:auto;height:80%;margin:auto;aspect-ratio:1}}
+/* sell */
+.snap{display:grid;place-items:center;align-content:center;gap:16px;margin:16px 0 0;min-height:min(42dvh,330px);cursor:pointer;color:var(--ink);--b:5px solid var(--ink);position:relative}
+.snap>u{position:absolute;width:44px;height:44px;border:0 solid var(--ink);text-decoration:none}
+.snap>u:nth-of-type(1){left:0;top:0;border-width:6px 0 0 6px}.snap>u:nth-of-type(2){right:0;top:0;border-width:6px 6px 0 0}
+.snap>u:nth-of-type(3){left:0;bottom:0;border-width:0 0 6px 6px}.snap>u:nth-of-type(4){right:0;bottom:0;border-width:0 6px 6px 0}
+.snap .ag{--z:132px}
+.snap b{background:var(--key);color:#fff;border-radius:18px;padding:17px 28px;font-size:20px;line-height:1.1}
+.snap:focus-within{outline:3px solid var(--key);outline-offset:6px}
+.tellit{margin-top:18px;background:var(--card);border-radius:20px;padding:6px}
+.tellit textarea{background:none;font-size:18px;min-height:52px;height:52px;field-sizing:content;max-height:160px;resize:none}
+.tellit textarea:focus-visible{outline:0}.tellit:focus-within{outline:3px solid var(--ink)}
+#aiState:empty{display:none}#aiState{margin-top:12px;font-weight:650}
+.poster{background:var(--t);color:#141a3c;height:min(46dvh,400px);position:relative;overflow:hidden}
+.poster.f-k{color:#fff}
+.poster .art{position:absolute;inset:auto 0 0;height:78%;width:auto;margin:auto;aspect-ratio:1}
+.poster .photo{width:100%;height:100%;object-fit:cover;display:block}
+.sheet-in{padding:20px 18px 24px;max-width:640px;margin:auto}
+.price-now{margin-top:22px;display:flex;align-items:baseline;gap:12px}.price-now .pr{font-size:92px}
+.scale{position:relative;height:48px;margin-top:2px}
+.scale::before{content:'';position:absolute;inset:21px 0;height:6px;border-radius:9px;background:var(--soft)}
+.scale u{position:absolute;top:21px;height:6px;border-radius:9px;background:var(--t-m)}
+.scale input{position:absolute;inset:0;background:none;padding:0;margin:0;-webkit-appearance:none;appearance:none;height:48px;width:100%}
+.scale input::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;border-radius:50%;background:var(--key);border:5px solid var(--card);box-shadow:0 1px 6px #141a3c66}
+.scale input::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--key);border:5px solid var(--card)}
+.q{font-weight:750;font-size:18px;margin:20px 0 0}
+.seen{display:flex;align-items:center;gap:10px;margin:18px 0 12px;font-weight:600}.seen select{flex:1}
+/* the shelf */
+.shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:10px -18px 0}
+/* at night the shelf keeps a pale wall, so dark things on it still show */
+.shelf{background:light-dark(transparent,#c3cdf5);--mute:light-dark(#565d80,#3c4470);--link:#2340e8}
+.slot{background:none;color:var(--ink);border-radius:0;padding:14px 0 16px;display:grid;justify-items:center;align-content:start;text-align:center;position:relative;min-height:0}
+.slot .stand{width:min(82%,150px);aspect-ratio:1;display:grid;align-items:end;margin-bottom:-9%;position:relative;z-index:1}
+.slot .photo{width:82%;aspect-ratio:1;object-fit:cover;border:5px solid #fff;box-shadow:0 3px 10px #141a3c40;margin:0 auto 9%;display:block;rotate:-2deg}
+.slot::before{content:'';order:1;width:100%;height:14px;background:linear-gradient(#e6a66b 5px,#b8733c 5px)}
+.slot .tag{order:2;position:relative;z-index:1;margin-top:-5px;background:#fff;color:#141a3c;padding:7px 12px 4px;border-radius:3px;box-shadow:0 1px 4px #141a3c40;font:900 28px/1 var(--d)}
+.slot .tag.sold{background:#141a3c;color:#fff}
+.slot small{order:3;font:600 14px/1.25 var(--f);margin-top:7px;padding:0 6px;color:var(--mute)}
+.slot small.hot{color:var(--link);font-weight:750}
+.slot.off{opacity:.5}.slot.new .stand{animation:drop .6s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes drop{from{transform:translateY(-120%);opacity:0}}
+.want-row{display:flex;gap:10px;align-items:center;padding:9px 0;font-size:17px;list-style:none}
+#theirWants{padding:0;margin:8px 0 26px}#theirWants .ag{--z:34px}
+/* deals */
+#tab-deals{background:var(--sky);min-height:100dvh;padding:calc(74px + env(safe-area-inset-top)) 12px 28px}
+.grp{display:flex;align-items:baseline;gap:10px;margin:30px 6px 12px}#deals>.grp:first-child{margin-top:0}
+#deals>.grp:first-child h2{font-size:clamp(52px,15.4vw,84px)}
+.grp span{font:900 34px/1 var(--d);opacity:.55}
+.deals{display:grid;gap:14px}
+.deal{background:var(--card);border-radius:26px;overflow:hidden}
+.deal .body{padding:16px 18px 18px}
+.deal .scene{position:relative;background:var(--t);height:164px;color:#141a3c;overflow:hidden}
+.deal .scene .art{position:absolute;inset:auto 5% 0 auto;height:96%;width:auto;margin:0;aspect-ratio:1}
+.deal .scene .photo{width:100%;height:100%;object-fit:cover;display:block}
+.from{position:absolute;left:12px;top:12px;display:flex;gap:7px;align-items:center;background:#fff;color:#141a3c;border-radius:99px;padding:5px 13px 5px 7px;font-weight:700;font-size:15px;z-index:1;max-width:calc(100% - 24px)}.from .ag{--z:24px}
+.mini{display:flex;gap:13px;align-items:center}.mini>div{flex:1}
+.path{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);margin:16px 0 0;padding:24px 0 0;position:relative;font-size:13px;font-weight:600;color:var(--mute);text-align:center}
+.path::before{content:'';position:absolute;top:21px;left:12.5%;right:12.5%;height:5px;background:var(--soft);border-radius:9px}
+.path::after{content:'';position:absolute;top:21px;left:12.5%;width:calc(25%*var(--at));height:5px;background:var(--key);border-radius:9px}
+.path li{padding-top:7px;white-space:nowrap}.path li[aria-current]{color:var(--ink);font-weight:800}
+.path .ag{--z:30px;position:absolute;bottom:calc(100% - 23px);z-index:1}
+.path .me{left:calc(12.5% + 25%*var(--at) - 15px)}.path .them{right:calc(12.5% - 15px)}
+.path.end .me{left:auto;right:calc(12.5% + 13px)}.path.end .them{right:calc(12.5% - 19px)}
+.own{display:grid;grid-template-columns:58px 1fr 58px;align-items:center;gap:6px;margin-top:14px}
+.own button{height:58px;padding:0;border-radius:50%;background:var(--soft);color:var(--ink);font-size:30px;font-weight:500;line-height:1}
+.own label{margin:0;display:flex;justify-content:center;align-items:flex-start;gap:3px;font:900 34px/1 var(--d);cursor:text;padding-top:6px}
+.own input{font:900 84px/.9 var(--d);background:none;padding:0;min-height:0;height:74px;width:calc(var(--n)*.405em + 3px);text-align:center;-moz-appearance:textfield;appearance:textfield;border-radius:6px;caret-color:var(--key)}
+.own input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.kind{text-align:center;font-weight:600;font-size:15px;color:var(--mute);margin-top:2px}
+.sum{display:flex;align-items:flex-end;gap:12px;margin-top:14px}.sum .pr{font-size:72px}.sum span:not(.pr){color:var(--mute);font-weight:600;font-size:15px;padding-bottom:6px}
+.stat{font-size:17px;font-weight:600;margin-top:12px}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;margin:14px 0 0;font-size:16px}.facts dt{color:var(--mute)}.facts dd{margin:0}
+.pk{display:flex;gap:9px;align-items:flex-start;margin-top:12px;font-size:16px}.pk svg{color:var(--link)}
+.note{background:var(--soft);border-radius:16px;padding:12px 14px;margin-top:12px;font-size:16px}
+.deal .go{margin-top:16px}.deal .by-when{text-align:center;margin-top:10px}
+.viabtn:not([open]){display:none}
+.chat{display:grid;gap:9px;margin-top:12px}
+.msg{display:flex;gap:8px;align-items:flex-end;font-size:16px;line-height:1.35}.msg .ag{--z:30px}
+.msg p{background:var(--soft);padding:9px 14px;border-radius:18px 18px 18px 4px;max-width:calc(100% - 60px)}
+.msg.mine{flex-direction:row-reverse}.msg.mine p{background:var(--key);color:#fff;border-radius:18px 18px 4px 18px}
+.dots{display:inline-flex;gap:5px;padding:5px 2px}.dots i{width:7px;height:7px;border-radius:50%;background:currentColor;animation:dot 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}@keyframes dot{0%,100%{opacity:.25}50%{opacity:1}}
+/* an agreed deal is a ticket */
+.ticket .stub{background:var(--key);color:#fff;padding:18px;display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:6px 12px;align-items:end;border-bottom:3px dashed var(--sky)}
+.ticket .when{font:900 50px/.88 var(--d)}.ticket .where{font-size:16px;font-weight:600;line-height:1.3;margin-top:8px}
+.ticket .th{width:104px;height:104px;border-radius:18px}
+.quiet{display:grid;grid-template-rows:auto auto 1fr;justify-items:start;gap:12px;margin:0 6px;min-height:calc(100dvh - 180px - var(--navh))}.quiet p{font-size:19px;font-weight:600;max-width:20em}.quiet .ag{--z:200px;align-self:end;justify-self:center;margin-bottom:-29px}
+/* item page and menu */
+dialog{border:0;padding:0;margin:auto 0 0;width:100%;max-width:none;max-height:none;background:var(--card);color:var(--ink);overscroll-behavior:contain}
+dialog::backdrop{background:#141a3c99}
+dialog[open]{animation:up .28s cubic-bezier(.2,.9,.3,1)}@keyframes up{from{transform:translateY(40%);opacity:.4}}
+#item{height:100dvh;overflow-y:auto}
+#item .poster .pr{position:absolute;left:18px;top:calc(18px + env(safe-area-inset-top));font-size:min(27vw,112px);z-index:1}
+#item .poster .art{height:74%}
+#item .poster.has-photo .pr{color:#fff;text-shadow:0 2px 18px #141a3caa}
+.x{position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top));z-index:3;width:48px;padding:0;border-radius:50%;background:#141a3c;color:#fff;display:grid;place-items:center}
+.x svg{width:20px;height:20px}
+#item h2{font-size:42px}
+#item .by{display:flex;gap:9px;align-items:center;margin:12px 0;font-weight:650;font-size:16px}.by .ag{--z:30px}
+.foot{position:sticky;bottom:0;background:var(--card);padding:12px 18px calc(14px + var(--safe));max-width:640px;margin:auto}
+.foot .hint{text-align:center}.foot:has(form){position:static}
+#item:has(form.get) .poster{height:200px}#item:has(form.get) .poster .art{inset:auto 24px 0 auto;height:70%}
+.log{list-style:none;margin:0;padding:0;font-size:15px}.log li{padding:7px 0}
+#sheet{border-radius:28px 28px 0 0;max-height:94dvh;overflow-y:auto}
+#sheet .top{background:var(--pink);padding:26px 18px 0;display:flex;gap:16px;align-items:flex-end;overflow:hidden}
+#sheet .top .ag{--z:96px}#sheet .top>div{flex:1;padding-bottom:20px}
+#sheet .top select{font:900 34px/1 var(--d);background:none;padding:0;height:48px;border-radius:0}
+#sheet .top label{margin:0}
+.part{padding:20px 18px 4px;max-width:640px;margin:auto}.part+.part{padding-top:14px}
+.demo{background:var(--soft);margin:18px 0 0;max-width:none;padding-bottom:16px}.demo input,.demo select,.demo .ghost{background:var(--card)}
+.demo>*{max-width:604px;margin-inline:auto}
+#sheet form[method=dialog]{position:sticky;bottom:0;padding:12px 18px calc(14px + var(--safe));background:var(--card)}
+.plug{display:flex;width:100%;align-items:center;gap:14px;text-align:left;background:var(--soft);color:var(--ink);border-radius:18px;padding:14px 16px}.plug .ag{--z:38px;margin-top:8px}
 /* outside agents */
-pre{background:#2a1033;color:#f6eef8;padding:12px;border-radius:12px;font-size:13px;margin:8px 0 0}
-#mcpCfg,#curl{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
-.api{display:grid;gap:8px;margin-top:6px;font-size:14px}
-.api div{display:grid;gap:0}
-.api code{font-weight:600}
-/* sheet */
-dialog{border:0;border-radius:20px;padding:20px;max-width:min(420px,calc(100vw - 24px));width:100%;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
-dialog::backdrop{background:#0006}
-dialog h2{font-size:20px;margin-bottom:4px}
-.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--plum);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;max-width:min(92vw,520px);box-shadow:0 8px 30px #0005;z-index:9;font-size:15px}
-@media(max-width:719px){.toast{bottom:calc(var(--navh) + 16px + env(safe-area-inset-bottom))}}
-.toast[hidden]{display:none}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#tab-open .field{color:#fff;padding-bottom:0}
+#tab-open .field p{font-size:18px;max-width:34em;margin-top:12px}
+.crowd{display:flex;gap:14px;align-items:flex-end;margin-top:26px;overflow:hidden;padding-top:20px}.crowd .ag{--z:78px;margin-bottom:-8px}.crowd .ag:nth-child(2){--z:104px}.crowd .ag:nth-child(3){--z:62px}
+#tab-open .sec{max-width:760px;margin:auto}
+pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:13px;line-height:1.5;margin:12px 0 8px}
+#mcpCfg,#curl{white-space:pre-wrap;overflow-wrap:anywhere}
+.api{display:grid;gap:10px;font-size:15px}.api div{display:grid}.api code{font-weight:700}
+.toast{position:fixed;inset:auto auto calc(var(--navh) + var(--safe) + 14px) 50%;transform:translateX(-50%);margin:0;border:0;background:#141a3c;color:#fff;padding:14px 20px;border-radius:18px;font-weight:650;font-size:16px;width:max-content;max-width:min(92vw,480px);box-shadow:0 6px 24px #0005;z-index:9}
+@media(min-width:760px){
+ :root{--navh:0px}
+ nav.tabs{position:absolute;inset:14px auto auto 50%;transform:translateX(-50%);width:360px;border-radius:18px;overflow:hidden;box-shadow:none}
+ nav.tabs button{height:52px;display:flex;justify-content:center;align-items:center;gap:8px;font-size:16px}nav .n{position:static}
+ nav.tabs svg{width:24px;height:24px}
+ .field{padding-top:104px}#tab-deals{padding:104px 24px 48px}
+ .ask{max-width:620px}.compose .in{max-width:620px}.compose h1{text-align:center}main .sec.in{padding-inline:0}.shelf{margin-inline:0}
+ .wall{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.tile:first-child{grid-column:span 2;aspect-ratio:auto}
+ .tell{margin-top:-90px;pointer-events:none}.tell>*{pointer-events:auto}.bub{flex:0 1 380px}.tell .ag{--z:150px}
+ .shelf{grid-template-columns:repeat(6,1fr)}
+ #deals{max-width:1160px;margin:auto}.deals{grid-template-columns:repeat(auto-fill,minmax(360px,1fr));align-items:start}
+ dialog{margin:auto;width:min(560px,94vw);border-radius:28px!important}#item{height:min(860px,94dvh)}
+ .toast{bottom:26px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
 </head>
-<body>
-<header>
- <div class="wrap bar">
-  <a class="brand" href="#sell">Corner market</a>
-  <button class="who" id="who" aria-haspopup="dialog" aria-label="Who you are and demo controls"><span class="day" id="dayLabel">Day 1</span><span class="av" id="whoAv">Y</span></button>
- </div>
- <nav role="tablist" class="tabs wrap" aria-label="Sections">
-  <button role="tab" data-tab="sell" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Sell</button>
-  <button role="tab" data-tab="buy" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Find</button>
-  <button role="tab" data-tab="deals" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Deals<span class="n" id="dealN" hidden>0</span></button>
-  <button role="tab" data-tab="open" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/></svg>Agents</button>
- </nav>
-</header>
+<body data-tab="buy">
+<header><div class="bar">
+ <a class="brand" href="#buy"><span class="ag look-r" aria-hidden="true"><i></i><i></i></span>Corner market</a>
+ <button class="who" id="who" aria-haspopup="dialog" aria-label="You and your settings"><span id="whoAv">Y</span></button>
+</div></header>
+<nav role="tablist" class="tabs" aria-label="Sections">
+ <button role="tab" data-tab="buy" aria-selected="true" style="--mine:var(--pink)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path d="M4 4h12v12H4zM18 4h6v6h-6zM18 12h6v12h-6zM4 18h12v6H4z"/></svg>Around</button>
+ <button role="tab" data-tab="sell" aria-selected="false" style="--mine:var(--butter)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 4h8l2 4h5v16H3V8h5zm4 6a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zm0 3a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5z"/></svg>Sell</button>
+ <button role="tab" data-tab="deals" aria-selected="false" style="--mine:var(--sky)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M2 23v-7a6 6 0 0 1 12 0 6 6 0 0 1 12 0v7zM6 14v4h2.500v-4zm13.500 0v4H22v-4z"/></svg>Deals<span class="n" id="dealN" hidden>0</span></button>
+</nav>
 
-<main class="wrap">
- <p class="note" id="scNote" hidden style="margin:0 0 16px"></p>
- <!-- SELL -->
- <section id="tab-sell">
-  <div class="card compose">
-   <h2>What are you selling?</h2>
-   <label class="drop" id="photoPick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-    <b id="photoLabel">Snap or choose a photo</b><span class="hint" style="margin:0">Your agent works out what it is and what it's worth</span>
-    <input id="photo" class="vh" type="file" accept="image/*"></label>
-   <div class="or"><span>or describe it</span></div>
-   <label for="note" class="vh">Describe what you're selling</label>
-   <textarea id="note" rows="2" placeholder="kids bike, blue, bit of rust on the chain"></textarea>
-   <div class="chips" id="examples" aria-label="Examples"></div>
-   <button id="describe" class="wide" style="margin-top:14px" hidden>Write my listing</button>
-   <p class="muted" id="aiState" style="margin:8px 0 0" aria-live="polite"></p>
-  </div>
-  <div id="draft"></div>
-  <div class="sec"><h2>My listings</h2><span class="muted" id="mineN"></span></div>
-  <div id="mine" class="list"></div>
+<main>
+ <p id="scNote" hidden></p>
+ <!-- AROUND -->
+ <section id="tab-buy">
+  <div class="field"><div class="in">
+   <h1>What are you after?</h1>
+   <div class="ask"><input id="want" type="text" enterkeyhint="search" autocomplete="off" placeholder="A desk, under S$40" aria-label="Search, or tell your agent what to watch for"><button id="addWant" hidden>Watch for it</button></div>
+   <div id="wantState" aria-live="polite"></div>
+   <div class="row" id="wantEx"></div>
+   <div class="row" id="myWants"></div>
+   <div class="tell" id="tell"></div>
+  </div></div>
+  <div id="feed" class="wall"></div>
  </section>
 
- <!-- BUY -->
- <section id="tab-buy" hidden>
-  <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="feedQ" type="search" placeholder="Search around you" aria-label="Search listings around you"></div>
-  <div class="card">
-   <h3><label for="want" style="all:inherit">Have your agent watch for something</label></h3>
-   <div class="inline" style="margin-top:10px"><input id="want" placeholder="e.g. a desk, under S$40"><button id="addWant">Watch</button></div>
-   <div class="chips" id="wantEx"></div>
-   <p class="muted" id="wantState" style="margin:8px 0 0" aria-live="polite"></p>
-   <div id="myWants" style="margin-top:6px"></div>
-  </div>
-  <div class="sec"><h2>Around you</h2><span class="muted" id="feedN"></span></div>
-  <div id="feed" class="list"></div>
-  <details class="fold card" style="margin-top:24px"><summary>What neighbours are looking for</summary>
-   <p class="hint" style="margin:0 0 4px">List something that fits and their agents will find you.</p>
-   <ul class="log" id="theirWants"></ul>
-  </details>
+ <!-- SELL -->
+ <section id="tab-sell" hidden>
+  <div class="compose field"><div class="in">
+   <h1>What are you selling?</h1>
+   <label class="snap" id="photoPick"><u></u><u></u><u></u><u></u><span class="ag" id="snapFace" aria-hidden="true"><i></i><i></i></span><b id="photoLabel">Take a photo</b>
+    <input id="photo" class="vh" type="file" accept="image/*"></label>
+   <p id="aiState" aria-live="polite"></p>
+   <div class="tellit"><label for="note" class="vh">Describe what you're selling</label><textarea id="note" rows="1" placeholder="Or say it: kids bike, blue"></textarea></div>
+   <div class="row" id="examples" aria-label="Examples"></div>
+   <button id="describe" class="go" style="margin-top:12px" hidden>Write my listing</button>
+  </div></div>
+  <div id="draft"></div>
+  <div class="sec in"><h2>Your shelf</h2><div id="mine" class="shelf"></div>
+   <div id="wantedBox"><h2 style="margin-top:30px">Neighbours want</h2><ul id="theirWants"></ul></div></div>
  </section>
 
  <!-- DEALS -->
- <section id="tab-deals" hidden>
-  <div id="deals"></div>
- </section>
+ <section id="tab-deals" hidden><div id="deals"></div></section>
 
  <!-- OPEN -->
  <section id="tab-open" hidden>
-  <div>
-   <h2>Bring your own agent</h2>
-   <p class="muted" style="margin:6px 0 0">Any AI agent, yours or a shop’s, can find and sell things here under the same rules. It sees whole-neighbourhood listings only. Agents show interest and find a likely price; only people agree a deal.</p>
-  </div>
-  <div class="card">
-   <h3>Connect Claude</h3>
-   <p class="muted" style="margin:4px 0 0">Add this to Claude Desktop or Claude Code, then ask: “find me a kids bike under S$50”. The market’s own agent finds a likely price for it, and you get a link to look it over and decide.</p>
-   <pre id="mcpCfg"></pre>
-   <button type="button" class="ghost" data-copy="mcpCfg">Copy</button>
-  </div>
-  <div class="card">
-   <h3>Or use plain HTTP</h3>
-   <p class="muted" style="margin:4px 0 0">Two calls: get a key, then say what you want and your top price. Add <code>delegate</code> and the market chats to sellers for you. Your person decides.</p>
-   <pre id="curl"></pre>
-   <button type="button" class="ghost" data-copy="curl">Copy</button>
-  </div>
-  <details class="fold card"><summary>Try a request here</summary>
+  <div class="field"><div class="in"><h1>Bring your own agent</h1>
+   <p>Any AI agent can find and sell things here. Agents find a likely price. Only people agree a deal.</p>
+   <div class="crowd" aria-hidden="true"><span class="ag out look-r" style="--c:#ffd84a"><i></i><i></i></span><span class="ag out look-u" style="--c:#ff5436"><i></i><i></i></span><span class="ag out look-l" style="--c:#8ddcb6"><i></i><i></i></span></div></div></div>
+  <div class="sec"><h2>Connect Claude</h2>
+   <p style="margin-top:8px">Add this to Claude Desktop or Claude Code, then ask: “find me a kids bike under S$50”.</p>
+   <pre id="mcpCfg"></pre><button type="button" data-copy="mcpCfg">Copy</button></div>
+  <div class="sec"><h2>Or plain HTTP</h2>
+   <p style="margin-top:8px">Get a key, then say what you want and your top price. With <code>delegate</code>, the market chats to sellers for you.</p>
+   <pre id="curl"></pre><button type="button" data-copy="curl">Copy</button></div>
+  <div class="sec" style="padding-bottom:30px">
+  <details><summary>Try a request here</summary>
    <div class="chips" id="reqEx"></div>
    <label for="req">Request</label>
-   <textarea id="req" rows="7" spellcheck="false" style="font-family:ui-monospace,monospace;font-size:14px"></textarea>
+   <textarea id="req" rows="7" spellcheck="false" style="font-family:ui-monospace,monospace;font-size:16px"></textarea>
    <button id="send" class="wide" style="margin-top:10px">Send</button>
-   <pre id="resp" aria-live="polite">Nothing sent yet.</pre>
-  </details>
-  <details class="fold card"><summary>All endpoints</summary>
+   <pre id="resp" aria-live="polite">Nothing sent yet.</pre></details>
+  <details><summary>All endpoints</summary>
    <div class="api">
     <div><code>GET /.well-known/agent-card.json</code><span class="muted">who we are and what agents can do</span></div>
     <div><code>POST /agents</code><span class="muted">register, get a key</span></div>
@@ -261,34 +346,34 @@ dialog h2{font-size:20px;margin-bottom:4px}
     <div><code>POST /deals/{id}/moves</code><span class="muted">offer, counter, accept, decline, ask, pickup</span></div>
     <div><code>POST /listings</code><span class="muted">list stock, for example from a shop</span></div>
     <div><code>GET /events</code><span class="muted">what happened to your deals, with confirm links</span></div>
-   </div>
-  </details>
-  <details class="fold card"><summary>Agent card</summary><pre id="manifest"></pre></details>
+   </div></details>
+  <details><summary>Agent card</summary><pre id="manifest"></pre></details></div>
  </section>
 </main>
 
+<dialog id="item" aria-label="Item"></dialog>
+
 <dialog id="sheet" aria-labelledby="sheetT">
- <h2 id="sheetT" tabindex="-1" autofocus style="outline:0">You and your agent</h2>
- <p class="muted" id="foot" style="margin:0">Every person, item and agent here is demo data. Nothing is really bought or sold.</p>
- <div id="asWrap" hidden><label for="as">I am</label><select id="as"></select>
-  <details class="more"><summary>Join as a new person</summary>
-   <form id="newWho" class="inline" style="flex-wrap:wrap;margin-top:6px"><input id="newName" maxlength="40" placeholder="Name" aria-label="New person's name" style="flex:1 1 140px">
-   <select id="newStreet" aria-label="Street" style="width:auto"><option>Elm Road</option><option>Oak Street</option><option>Ash Lane</option><option>Birch Close</option></select><button type="submit">Join</button></form></details>
-  <button type="button" class="link" id="newWin" style="padding:6px 0">Open another window as someone else</button>
- </div>
- <div id="scWrap" hidden><label for="scPick">Try a real-life situation</label>
-  <div class="inline"><select id="scPick"></select><button type="button" id="scGo" class="ghost">Load</button></div>
-  <p class="hint" id="scWhat"></p><p class="hint">Loading one starts the market afresh.</p></div>
- <label>Market day</label>
- <div class="inline"><b id="dayBig" style="font:800 22px Outfit,sans-serif;flex:1">Day 1</b><button id="tick" class="ghost">Skip ahead a day</button></div>
- <p class="hint">Lets every agent do a day's work straight away.</p>
- <div id="prefsWrap" hidden><label>Pickup times that suit you</label>
- <div class="chips" id="prefSlots" style="margin-top:4px"></div>
- <label class="switch" style="margin-top:6px"><input type="checkbox" id="prefMeet"> Meet somewhere public instead of my door</label>
- <p class="hint">Your agent agrees pickup with these, and only asks you when times don't match.</p></div>
- <form method="dialog"><button class="wide" style="margin-top:16px">Done</button></form>
+ <div class="top"><span class="ag look-u" aria-hidden="true"><i></i><i></i></span><div>
+  <h2 id="sheetT" tabindex="-1" autofocus style="outline:0">You</h2>
+  <div id="asWrap" hidden><label for="as" class="vh">I am</label><select id="as"></select></div></div></div>
+ <div class="part" id="prefsWrap" hidden><h3>When can you do pickups?</h3>
+  <div class="chips" id="prefSlots"></div>
+  <label class="switch" style="margin-top:8px"><input type="checkbox" id="prefMeet"> Meet in public, not at my door</label></div>
+ <div class="part"><button type="button" class="plug" data-go="open"><span class="ag out" style="--c:#ff5436" aria-hidden="true"><i></i><i></i></span>Connect your own AI agent</button></div>
+ <div class="part demo"><h3>Demo controls</h3>
+  <p class="hint" id="foot">Every person, item and agent here is demo data. Nothing is really bought or sold.</p>
+  <div class="inline" style="margin-top:12px"><b class="big-t" id="dayBig" style="font-size:34px;flex:1">Day 1</b><button id="tick">Skip ahead a day</button></div>
+  <div id="scWrap" hidden><label for="scPick">Try a real-life situation</label>
+   <div class="inline"><select id="scPick"></select><button type="button" id="scGo">Load</button></div>
+   <p class="hint" id="scWhat"></p><p class="hint">Loading one starts the market afresh.</p></div>
+  <div id="joinWrap" hidden><details><summary>Join as a new person</summary>
+    <form id="newWho" class="inline" style="flex-wrap:wrap"><input id="newName" maxlength="40" placeholder="Name" aria-label="New person's name" style="flex:1 1 140px">
+    <select id="newStreet" aria-label="Street" style="width:auto"><option>Elm Road</option><option>Oak Street</option><option>Ash Lane</option><option>Birch Close</option></select><button type="submit">Join</button></form></details>
+   <button type="button" class="link" id="newWin">Open a window as someone else</button></div></div>
+ <form method="dialog"><button class="wide">Done</button></form>
 </dialog>
-<div class="toast" id="toast" hidden role="status"></div>
+<div class="toast" id="toast" popover="manual" role="status"></div>
 
 <script>
 {
@@ -365,7 +450,7 @@ function score(l,w){
  return s+(l.price<=w.max?2:0);
 }
 let toastT;
-function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3200);}
+function toast(m){const t=$('toast');t.textContent=m;clearTimeout(toastT);if(t.showPopover){try{t.hidePopover();}catch(e){}t.showPopover();toastT=setTimeout(()=>t.hidePopover(),3200);}else{t.hidden=false;toastT=setTimeout(()=>t.hidden=true,3200);}}
 function logL(l,who,text){l.log.unshift({day:S.day,who,text});}
 
 // ---------- Claude (optional) ----------
@@ -450,7 +535,7 @@ function findMatches(){
     const d={id:++seq,lid:l.id,wid:w.id,stage:'talking',msgs:[],offer:null,day:S.day};
     const offer=l.price<=w.max?Math.round(l.price*.85):Math.min(Math.round(w.max*.85),w.max-1);
     d.offer=offer;
-    d.msgs.push({from:'b',text:`Hi, I'm ${agentOf(w.who)}. They're interested in "${l.title}", nothing decided yet. Would something like ${sgd(offer)} be possible?`});
+    d.msgs.push({from:'b',text:`Hi, I'm ${w.who==='you'?'a neighbour\u2019s agent':agentOf(w.who)}. They're interested in "${l.title}", nothing decided yet. Would something like ${sgd(offer)} be possible?`});
     // Your own agent only tells you what it spotted. It gets in touch when you say you're interested.
     if(w.who==='you'){d.stage='spotted';S.deals.push(d);continue;}
     S.deals.push(d);
@@ -518,7 +603,7 @@ function typing(d,l,w){
  if(!SERVER||!d.turn||d.swap?.state==='asked')return'';
  const who=d.turn==='seller'?l.seller:w.who;
  if(PEOPLE[who]?.outside)return'';
- return`<div class="msg ${d.turn==='seller'?'s':'b'} typing" aria-label="${esc(agentOf(who))} is replying"><small>${esc(agentOf(who))}</small><span class="dots"><i></i><i></i><i></i></span></div>`;
+ return`<div class="msg typing${who==='you'?' mine':''}" aria-label="${esc(agentOf(who))} is replying">${face(who,'think')}<p><span class="dots"><i></i><i></i><i></i></span></p></div>`;
 }
 // Pickup and questions: what to show, and whether the viewer has to do anything.
 function pickupHTML(d,you,other){
@@ -531,7 +616,7 @@ function pickupHTML(d,you,other){
  if(pk.state==='needs_buyer')return you==='b'?line(place)+chips(pk.options,`When could you collect? ${esc(other)} can do:`):line(`Waiting for ${esc(other)} to pick a pickup time.`);
  if(pk.state==='proposed'){
   if(pk.by===(you==='s'?'seller':'buyer'))return line(`You suggested <b>${esc(pk.slot)}</b> · ${place}. Waiting for ${esc(other)}.`);
-  return line(`${esc(other)} suggests <b>${esc(pk.slot)}</b> · ${place}`)+`<div class="acts"><button data-pkok="${d.id}">That works</button></div>`+`<details class="fold"><summary>Suggest another time</summary>${chips(SLOTS.filter(x=>x!==pk.slot),'')}</details>`;
+  return line(`${esc(other)} suggests <b>${esc(pk.slot)}</b> · ${place}`)+`<div class="acts"><button data-pkok="${d.id}">That works</button></div>`+`<details><summary>Suggest another time</summary>${chips(SLOTS.filter(x=>x!==pk.slot),'')}</details>`;
  }
  return'';
 }
@@ -559,7 +644,7 @@ function moreHTML(d,you,other){
   if(mine.length)opts.push(`<p class="q">Offer a swap instead of cash</p><div class="chips">${mine.map(x=>`<button type="button" data-swap="${x.id}" data-deal="${d.id}">⇄ ${esc(x.title)}</button>`).join('')}</div>`);
  }
  if(d.stage==='done'&&!d.hold&&!d.collected)opts.push(`<p class="q">Need ${esc(other)} to hold it?</p><div class="chips">${[1,2,3,5].map(n=>`<button type="button" data-hold="${n}" data-deal="${d.id}">${n} day${n>1?'s':''}</button>`).join('')}</div>`);
- if(opts.length)h+=`<details class="fold" data-k="more${d.id}"><summary>More options</summary>${opts.join('')}</details>`;
+ if(opts.length)h+=`<details data-k="more${d.id}"><summary>More options</summary>${opts.join('')}</details>`;
  return h;
 }
 const holdLine=d=>d.hold?.state==='agreed'?`<p class="pk"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:2px"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Held until day ${d.hold.until}${d.hold.deposit?` · ${sgd(d.hold.deposit)} deposit, off the price at pickup`:''}</span></p>`:'';
@@ -568,11 +653,11 @@ const questionNeedsYou=d=>!!(S.listings.find(x=>x.id===d.lid)?.seller==='you'?d.
 function questionHTML(d,you,other){
  if(!SERVER||!you)return'';
  const q=you==='s'?d.question:d.buyerQuestion;let h='';
- if(q)h=`<div class="note"><b>${esc(other)} asks:</b> ${esc(q.text)}${you==='s'?'<p class="hint" style="margin:2px 0 0">Your agent couldn\u2019t tell from the listing.</p>':''}
+ if(q)h=`<div class="note"><b>${esc(other)} asks:</b> ${esc(q.text)}${you==='s'?'':''}
  <form class="reply" data-reply="${d.id}" data-fk="reply${d.id}"><div class="inline" style="margin-top:8px"><input name="t" maxlength="300" placeholder="Your answer" aria-label="Your answer to ${esc(other)}"><button type="submit">Send</button></div></form></div>`;
  const waiting=you==='s'?d.buyerQuestion:d.question;
  if(waiting)h+=`<p class="hint">You asked: ${esc(waiting.text)} Waiting for ${esc(other)}.</p>`;
- if(d.stage==='talking'||d.stage==='ready')h+=`<details class="fold${d.stage==='ready'&&!d.ok?.[you]?' viabtn':''}" data-k="ask${d.id}"><summary>Ask a question</summary><form class="reply" data-ask="${d.id}" data-fk="ask${d.id}"><div class="inline"><input name="t" maxlength="200" placeholder="${you==='b'?'e.g. Does it come with the charger?':'e.g. Could you collect before Sunday?'}" aria-label="Your question"><button type="submit">Ask</button></div></form><p class="hint">${you==='b'?'Your agent asks. The seller\u2019s agent answers from the listing, or checks with them.':`Your agent asks, and ${esc(other)} answers.`}</p></details>`;
+ if(d.stage==='talking'||d.stage==='ready')h+=`<details class="${d.stage==='ready'&&!d.ok?.[you]?' viabtn':''}" data-k="ask${d.id}"><summary>Ask a question</summary><form class="reply" data-ask="${d.id}" data-fk="ask${d.id}"><div class="inline"><input name="t" maxlength="200" placeholder="${you==='b'?'e.g. Does it come with the charger?':'e.g. Could you collect before Sunday?'}" aria-label="Your question"><button type="submit">Ask</button></div></form></details>`;
  return h;
 }
 
@@ -586,63 +671,137 @@ function setHTML(el,html){
  el.innerHTML=html;el._h=html;
  el.querySelectorAll('details[data-k]').forEach(x=>{if(open.has(x.dataset.k))x.open=true;});
 }
-const ICON={Bikes:'🚲',Furniture:'🪑',Toys:'🧸',Baby:'🍼',Home:'💡',Books:'📚','Tools & garden':'🔧',Outdoors:'⛺',Music:'🎸',Electronics:'📱',Clothes:'👕',Kitchen:'🍳'};
-const thumb=l=>l.img?`<img class="thumb" src="${l.img}" alt="">`:`<span class="thumb" aria-hidden="true">${ICON[l.cat]||'📦'}</span>`;
+// ---------- pictures ----------
+// Every item without a photo gets a drawn one. All share one light (from the left), a 160 x 160 box
+// and a ground line at y=142, so they can stand on a tile or on the shelf.
+const C={k:'#2340e8',k2:'#182da8',t:'#ff5436',t2:'#d13a20',b:'#ffd24a',b2:'#e8a91c',p:'#ffb3cf',p2:'#ec78a6',m:'#8ddcb6',m2:'#3f9f78',s:'#a9d5ff',s2:'#6ea6e8',w:'#ffffff',w2:'#d9dff4',i:'#141a3c',o:'#d8965a',o2:'#ae6b36'};
+const wheel=(x,r)=>`<circle cx="${x}" cy="${142-r}" r="${r-3}" fill="none" stroke="${C.i}" stroke-width="6"/><path d="M${x} ${142-2*r+6}V136M${x-r+6} ${142-r}h${2*r-12}" stroke="${C.i}" stroke-width="1.6" opacity=".5"/><circle cx="${x}" cy="${142-r}" r="4.5" fill="${C.i}"/>`;
+const book=(x,y,w,h,c,c2)=>`<path fill="${c}" d="M${x} ${y}h${w}v${h}h-${w}z"/><path fill="${c2}" d="M${x+w-3} ${y}h3v${h}h-3z"/><path fill="#fff" opacity=".85" d="M${x+3} ${y+8}h${w-8}v3h-${w-8}zM${x+3} ${y+14}h${w-8}v2h-${w-8}z"/>`;
+const brick=(x,y,n,c,c2)=>{const w=n*17+4;let s='';for(let i=0;i<n;i++)s+=`<path fill="${c}" d="M${x+5+i*17} ${y-6}h11v7h-11z"/><path fill="${c2}" d="M${x+13+i*17} ${y-6}h3v7h-3z"/>`;return s+`<path fill="${c}" d="M${x} ${y}h${w}v24h-${w}z"/><path fill="${c2}" d="M${x+w-7} ${y}h7v24h-7zM${x} ${y+20}h${w}v4h-${w}z"/>`;};
+const strings=(body,hole,neck)=>`<g transform="rotate(14 80 90)"><path fill="${C.o2}" d="M75 ${neck}h10V84H75z"/><path fill="${C.i}" d="M72 ${neck-14}h16l-2 17H74z"/><path fill="${C.b}" d="M69 ${neck-11}h4v4h-4zM69 ${neck-4}h4v4h-4zM87 ${neck-11}h4v4h-4zM87 ${neck-4}h4v4h-4z"/>${body}${hole}<path stroke="#fff" stroke-width="1" opacity=".85" d="M78 ${neck}v114M82 ${neck}v114"/></g>`;
+// kind: [fields it reads well on, best first, drawing]
+const ART={
+ bike:['sbm',()=>`${wheel(40,30)}${wheel(122,30)}<path fill="none" stroke="${C.t}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" d="M40 112 61 70h46M55 60l25 52H40M80 112l27-42M104 56l18 56"/><path stroke="${C.t2}" stroke-width="2.4" d="M64 73h42"/><path fill="${C.i}" d="M42 53h27q3 0 2 4l-1 3H48q-7-1-6-7z"/><path fill="none" stroke="${C.i}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M104 57l-3-11h15"/><circle cx="80" cy="112" r="8" fill="${C.i}"/><path stroke="${C.i}" stroke-width="4" stroke-linecap="round" d="M80 112l8 15M83 128h11"/>`],
+ scooter:['mpb',()=>`<path fill="none" stroke="${C.i}" stroke-width="7" stroke-linecap="round" d="M106 38h24"/><path fill="none" stroke="${C.k}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" d="M118 40l10 82M126 112l-16 9H44"/><path fill="${C.k2}" d="M44 117h66l-6 9H44z"/><circle cx="36" cy="129" r="10" fill="none" stroke="${C.i}" stroke-width="7"/><circle cx="129" cy="129" r="10" fill="none" stroke="${C.i}" stroke-width="7"/><path fill="${C.t}" d="M99 33h12v10H99zM126 33h12v10h-12z"/>`],
+ sofa:['pbs',()=>`<path fill="${C.i}" d="M30 134h8v8h-8zM122 134h8v8h-8z"/><path fill="${C.k}" d="M28 78q0-24 22-24h60q22 0 22 24v40H28z"/><path fill="${C.k2}" d="M79 56h3v44h-3z"/><path fill="${C.k2}" d="M16 90q0-12 12-12t12 12v14h80V90q0-12 12-12t12 12v46H16z"/><path fill="${C.k}" d="M16 90q0-12 11-12t11 12v46H16zM41 98h37q3 0 3 3v17H38v-17q0-3 3-3zM85 98h34q3 0 3 3v17H82v-17q0-3 3-3z"/><path fill="${C.b}" d="M50 72l22-4 4 23-22 4z"/><path fill="${C.b2}" d="M68 69l4-1 4 23-4 1z"/>`],
+ armchair:['bsm',()=>`<path fill="${C.i}" d="M44 132h7v10h-7zM109 132h7v10h-7z"/><path fill="${C.t}" d="M46 60q0-26 34-26t34 26v54H46z"/><path fill="${C.t2}" d="M100 40q14 6 14 20v54h-12z"/><path fill="${C.t}" d="M30 92q0-12 12-12t12 12v42H36q-6 0-6-6zM106 92q0-12 12-12t12 12v36q0 6-6 6h-18z"/><path fill="${C.t2}" d="M120 80q10 2 10 12v36q0 6-6 6h-6zM54 116h52v18H54z"/><path fill="${C.p}" d="M54 98q0-4 4-4h44q4 0 4 4v18H54z"/>`],
+ desk:['bsm',()=>`<path fill="${C.o2}" d="M22 76h9v66h-9zM30 76h100v8H30z"/><path fill="${C.o}" d="M92 84h42v50H92z"/><path fill="${C.o2}" d="M128 84h6v50h-6zM92 107h42v3H92zM94 134h7v8h-7zM125 134h7v8h-7z"/><circle cx="111" cy="96" r="3.4" fill="${C.i}"/><circle cx="111" cy="121" r="3.4" fill="${C.i}"/><path fill="${C.o}" d="M12 66h136v11H12z"/><path fill="#f0b57e" d="M12 66h136v4H12z"/>`],
+ table:['spm',()=>`<path fill="${C.o2}" d="M34 74h9l-6 68h-8zM117 74h9l5 68h-8z"/><path fill="${C.o2}" d="M34 78h92v8H34z"/><path fill="${C.o}" d="M14 66h132v12H14z"/><path fill="#f0b57e" d="M14 66h132v4H14z"/>`],
+ chair:['msb',()=>`<path fill="${C.o2}" d="M50 34h8v108h-8zM102 90h8v52h-8z"/><path fill="${C.o}" d="M44 32h9v110h-9zM94 90h9v52h-9z"/><path fill="${C.t}" d="M46 38h50v13H46zM46 58h50v13H46z"/><path fill="${C.t2}" d="M88 38h8v13h-8zM88 58h8v13h-8z"/><path fill="${C.o}" d="M94 34h7v60h-7z"/><path fill="${C.t}" d="M38 86h76v11H38z"/><path fill="${C.t2}" d="M38 94h76v4H38z"/>`],
+ shelf:['mpb',()=>`<path fill="${C.o2}" d="M34 18h92v124H34z"/><path fill="#8d5327" d="M42 26h76v32H42zM42 65h76v31H42zM42 103h76v31H42z"/>${book(46,32,9,26,C.t,C.t2)}${book(56,28,11,30,C.b,C.b2)}${book(68,34,8,24,C.p,C.p2)}${book(92,69,12,27,C.k,C.k2)}${book(105,73,9,23,C.w,C.w2)}<circle cx="104" cy="48" r="10" fill="${C.s}"/><path fill="${C.m2}" d="M52 84q-8-14 4-16 2 6 4 0 12 2 4 16z"/><path fill="${C.t}" d="M50 84h16l-3 12H53z"/>${book(46,108,14,26,C.k,C.k2)}${book(61,106,9,28,C.t,C.t2)}<path fill="${C.o}" d="M84 114h28v20H84z"/><path fill="${C.o2}" d="M84 114h28v5H84z"/><path fill="${C.o}" d="M30 14h100v7H30zM34 58h92v7H34zM34 96h92v7H34zM34 134h92v8H34z"/>`],
+ drill:['tps',()=>`<path fill="${C.i}" d="M116 56h22v6h-22z"/><path fill="${C.w2}" d="M136 57.500h16v3h-16z"/><path fill="${C.i}" d="M98 48h12l9 5v13l-9 5H98z"/><path fill="${C.k}" d="M30 42h64q6 0 6 6v23q0 6-6 6H36q-14 0-14-18 0-13 8-17z"/><path fill="${C.k2}" d="M24 66h76v5q0 6-6 6H36q-9 0-12-11z"/><path fill="${C.w}" d="M46 50h32v9H46z"/><path fill="${C.k}" d="M36 76h26l-6 42H28z"/><path fill="${C.k2}" d="M54 76h8l-6 42h-9z"/><path fill="${C.i}" d="M62 80h9l-3 15h-8z"/><path fill="${C.b}" d="M20 116h48q4 0 4 4v18q0 4-4 4H20q-4 0-4-4v-18q0-4 4-4z"/><path fill="${C.b2}" d="M62 116h6q4 0 4 4v18q0 4-4 4h-6z"/>`],
+ tools:['bsm',()=>`<path fill="none" stroke="${C.i}" stroke-width="7" d="M58 66V52q0-6 6-6h32q6 0 6 6v14"/><path fill="${C.t}" d="M18 80h124v56q0 6-6 6H24q-6 0-6-6z"/><path fill="${C.t2}" d="M18 104h124v5H18zM130 80h12v56q0 6-6 6h-6z"/><path fill="${C.t}" d="M26 64h108l8 18H18z"/><path fill="${C.w}" d="M70 96h20v20H70z"/><path fill="${C.i}" d="M77 102h6v8h-6z"/>`],
+ ladder:['spm',()=>`<path fill="none" stroke="${C.b2}" stroke-width="8" stroke-linecap="round" d="M92 24l32 114"/><path fill="none" stroke="${C.t}" stroke-width="9" stroke-linecap="round" d="M66 24L36 138M96 24l-6 114"/><path stroke="${C.t2}" stroke-width="7" d="M58 52h36M52 76h41M45 101h46M39 124h52"/><path fill="${C.i}" d="M58 16h46v10H58z"/>`],
+ tent:['msp',()=>`<path fill="${C.m2}" d="M4 136q76-14 152 0v6H4z"/><path fill="${C.t}" d="M78 34L14 138h64z"/><path fill="${C.t2}" d="M78 34l68 104H78z"/><path fill="${C.i}" d="M78 58l27 80H56z"/><path fill="${C.b}" d="M78 34L56 138H44zM78 34l27 104h12z"/><path stroke="${C.i}" stroke-width="3" stroke-linecap="round" d="M78 34v-9M14 138l-8 4M146 138l8 4"/>`],
+ guitar:['tps',()=>strings(`<path fill="${C.b}" d="M80 74c17 0 23 9 21 19-2 8 9 11 9 26 0 17-14 25-30 25s-30-8-30-25c0-15 11-18 9-26-2-10 4-19 21-19z"/><path fill="${C.b2}" d="M92 76c8 3 11 9 9 17-2 8 9 11 9 26 0 17-14 25-30 25 18-6 20-14 19-26-1-12-9-14-8-24 1-8 3-12 1-18z"/>`,`<circle cx="80" cy="104" r="10" fill="${C.i}"/><path fill="${C.i}" d="M69 127h22v5H69z"/>`,18)],
+ ukulele:['psb',()=>strings(`<path fill="${C.m}" d="M80 80c14 0 18 7 17 15-1 7 7 10 7 22 0 15-11 21-24 21s-24-6-24-21c0-12 8-15 7-22-1-8 3-15 17-15z"/><path fill="${C.m2}" d="M90 82c6 3 8 7 7 13-1 7 7 10 7 22 0 15-11 21-24 21 14-5 15-12 14-22-1-11-6-12-6-20 0-7 3-9 2-14z"/>`,`<circle cx="80" cy="106" r="8" fill="${C.i}"/><path fill="${C.i}" d="M71 125h18v4H71z"/>`,34)],
+ violin:['bms',()=>strings(`<path fill="${C.t}" d="M80 72c16 0 21 8 20 17-1 7-7 5-7 12s15 8 15 23c0 14-12 20-28 20s-28-6-28-20c0-15 15-16 15-23s-6-5-7-12c-1-9 4-17 20-17z"/><path fill="${C.t2}" d="M91 74c8 3 10 9 9 15-1 7-7 5-7 12s15 8 15 23c0 14-12 20-28 20 16-5 18-12 17-20-1-10-12-13-12-22 0-8 7-10 7-16 0-5 0-8-1-12z"/>`,`<path fill="${C.i}" d="M77 80h6v36h-6z"/><path fill="none" stroke="${C.i}" stroke-width="2.6" stroke-linecap="round" d="M69 104q-4 9 0 18M91 104q4 9 0 18"/><path fill="${C.i}" d="M72 126h16l-4 13h-8z"/>`,22)],
+ lamp:['kpt',()=>`<path fill="${C.b}" opacity=".28" d="M44 76h72l30 66H14z"/><path fill="${C.i}" d="M77 74h6v62h-6z"/><path fill="${C.i}" d="M52 134h56q4 0 4 8H48q0-8 4-8z"/><path fill="${C.b}" d="M58 26h44l18 50H40z"/><path fill="${C.b2}" d="M92 26h10l18 50h-20z"/>`],
+ mirror:['pmt',()=>`<ellipse cx="80" cy="80" rx="46" ry="60" fill="${C.b2}"/><ellipse cx="78" cy="79" rx="43" ry="57" fill="${C.b}"/><ellipse cx="80" cy="80" rx="36" ry="50" fill="${C.s}"/><path fill="${C.w}" opacity=".75" d="M58 98l38-50 9 9-40 55z"/>`],
+ lego:['spk',()=>`${brick(18,118,4,C.t,C.t2)}${brick(94,118,3,C.b,C.b2)}${brick(38,94,3,C.k,C.k2)}${brick(98,94,2,C.m,C.m2)}${brick(60,70,3,C.b,C.b2)}${brick(66,46,2,C.t,C.t2)}`],
+ bear:['bms',()=>`<circle cx="52" cy="42" r="14" fill="${C.o}"/><circle cx="108" cy="42" r="14" fill="${C.o2}"/><circle cx="52" cy="42" r="7" fill="${C.p}"/><circle cx="108" cy="42" r="7" fill="${C.p2}"/><ellipse cx="80" cy="112" rx="36" ry="30" fill="${C.o}"/><path fill="${C.o2}" d="M98 86a36 30 0 0 1-18 56 36 30 0 0 0 18-56z"/><ellipse cx="80" cy="116" rx="20" ry="18" fill="#f3c79b"/><circle cx="80" cy="62" r="33" fill="${C.o}"/><path fill="${C.o2}" d="M96 33a33 33 0 0 1-16 62 40 40 0 0 0 16-62z"/><ellipse cx="78" cy="73" rx="14" ry="11" fill="#f3c79b"/><circle cx="66" cy="58" r="4" fill="${C.i}"/><circle cx="91" cy="58" r="4" fill="${C.i}"/><path fill="${C.i}" d="M72 67h12l-6 7z"/><ellipse cx="50" cy="134" rx="16" ry="9" fill="${C.o}"/><ellipse cx="110" cy="134" rx="16" ry="9" fill="${C.o2}"/>`],
+ pram:['mbs',()=>`<path fill="none" stroke="${C.i}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M124 74l18-24h10M44 106l52 26M116 104l-54 28"/><path fill="${C.k2}" d="M28 74h100q0 38-36 38H64q-36 0-36-38z"/><path fill="${C.k}" d="M28 74h86q0 38-36 38H64q-36 0-36-38z"/><path fill="${C.p}" d="M78 74H28q0-46 50-46z"/><path fill="${C.p2}" d="M78 28v46H60q0-30 18-46z"/><circle cx="54" cy="129" r="10" fill="${C.w}" stroke="${C.i}" stroke-width="6"/><circle cx="106" cy="129" r="10" fill="${C.w}" stroke="${C.i}" stroke-width="6"/>`],
+ books:['ksm',()=>`<path fill="${C.t}" d="M22 118h112v24H22z"/><path fill="${C.w}" d="M126 122h12v16h-12z"/><path fill="${C.t2}" d="M22 136h112v6H22z"/><path fill="${C.b}" d="M34 94h100v24H34z"/><path fill="${C.w}" d="M30 98h12v16H30z"/><path fill="${C.b2}" d="M34 112h100v6H34z"/><path fill="${C.m}" d="M26 72h98v22H26z"/><path fill="${C.w}" d="M116 76h12v14h-12z"/><path fill="${C.m2}" d="M26 89h98v5H26z"/><g transform="rotate(-9 80 58)"><path fill="${C.p}" d="M34 48h92v21H34z"/><path fill="${C.w}" d="M30 52h12v13H30z"/><path fill="${C.p2}" d="M34 64h92v5H34z"/></g><path fill="${C.w}" d="M48 126h30v4H48zM62 102h40v4H62zM42 80h30v4H42z"/>`],
+ screen:['sbp',()=>`<path fill="${C.i}" d="M66 112h28v22H66zM48 134h64v8H48z"/><path fill="${C.i}" d="M18 30h124q4 0 4 4v76q0 4-4 4H18q-4 0-4-4V34q0-4 4-4z"/><path fill="${C.k}" d="M22 38h116v68H22z"/><path fill="${C.t}" d="M22 106V82l34-22 30 28 20-14 32 22v10z"/><circle cx="112" cy="56" r="9" fill="${C.b}"/>`],
+ shirt:['bps',()=>`<path fill="${C.k}" d="M58 30l-34 18-14 34 22 9 8-14v65h80V77l8 14 22-9-14-34-34-18q-22 18-44 0z"/><path fill="${C.k2}" d="M102 30l34 18 14 34-22 9-8-14v65h-14V60z"/><path fill="none" stroke="${C.w}" stroke-width="5" d="M57 31q23 20 46 0"/><path fill="${C.w}" d="M40 92h80v9H40zM40 110h80v9H40z"/>`],
+ shoes:['pbs',()=>`<path fill="${C.t}" d="M30 74l34-6q8 26 34 32l28 8q14 4 14 22H30z"/><path fill="${C.t2}" d="M30 118h110v12H30z"/><path fill="${C.w}" d="M26 128h118v7q0 7-7 7H33q-7 0-7-7z"/><path stroke="${C.w}" stroke-width="5" stroke-linecap="round" d="M70 86l-12 8M80 96l-12 8M92 102l-10 9"/>`],
+ kettle:['pbs',()=>`<path fill="none" stroke="${C.i}" stroke-width="8" stroke-linecap="round" d="M50 66q-2-38 30-38t30 38"/><path fill="${C.t}" d="M116 82l26-20 8 7-26 37z"/><path fill="${C.t}" d="M46 66h68q18 26 14 66 0 8-10 8H42q-10 0-10-8-4-40 14-66z"/><path fill="${C.t2}" d="M100 66h14q18 26 14 66 0 8-10 8h-14q10-40-4-74z"/><path fill="${C.t2}" d="M50 60h60v8H50z"/><circle cx="80" cy="56" r="6" fill="${C.i}"/><path fill="#ff9c86" d="M48 84q-6 18-5 36" stroke="#ff9c86" stroke-width="6" stroke-linecap="round"/>`],
+ pan:['bps',()=>`<path fill="${C.o2}" d="M116 82h40v9h-40z"/><path fill="${C.i}" d="M14 74h106v32q0 36-30 36H44q-30 0-30-36z"/><path fill="#2b3468" d="M14 74h90v32q0 36-26 36H44q-30 0-30-36z"/><path fill="${C.i}" d="M8 68h118v9H8z"/>`],
+ plant:['pbs',()=>`<path stroke="${C.m2}" stroke-width="5" fill="none" stroke-linecap="round" d="M80 104V44M80 84q-22-4-28-24M80 74q20-2 28-22"/><path fill="${C.m2}" d="M80 62q-20-20 0-46 20 26 0 46zM56 78q-32-2-34-32 32 2 34 32zM104 70q2-30 34-34-2 32-34 34z"/><path fill="${C.m}" d="M80 62q-20-20 0-46zM56 78Q24 76 22 46zM104 70q2-30 34-34z"/><path fill="${C.t}" d="M46 98h68l-9 44H55z"/><path fill="${C.t2}" d="M98 98h16l-9 44H93z"/><path fill="${C.t}" d="M42 90h76v13H42z"/>`],
+ box:['msp',()=>`<path fill="${C.o}" d="M26 66h84v76H26z"/><path fill="${C.o2}" d="M110 66l26-14v74l-26 16z"/><path fill="#f0b57e" d="M26 66l28-14h82l-26 14z"/><path fill="${C.b}" d="M60 66h16v26l-8-6-8 6z"/><path fill="${C.b2}" d="M60 66l24-14h16L76 66z"/><path fill="${C.i}" opacity=".5" d="M36 124h22v4H36zM36 131h14v4H36z"/>`]
+};
+// Which drawing suits an item: words in its title first, then its category.
+const ART_WORDS=[['scooter','scooter'],['bike|bicycle','bike'],['sofa|couch','sofa'],['armchair','armchair'],['desk','desk'],['bookcase|bookshelf|shelf|shelves|wardrobe|drawers','shelf'],['chair|stool','chair'],['table','table'],['drill','drill'],['ladder','ladder'],['tent|camping','tent'],['ukulele','ukulele'],['violin|cello|viola','violin'],['guitar','guitar'],['lamp|lamps|light','lamp'],['mirror','mirror'],['lego|duplo|bricks','lego'],['pram|buggy|pushchair|stroller','pram'],['book|books|novel','books'],['tv|monitor|laptop','screen'],['shoes|boots|trainers|sneakers','shoes'],['kettle|teapot','kettle'],['pan|pans|pot|wok','pan'],['plant|plants|rose|cuttings|bush','plant']].map(([r,k])=>[new RegExp(`\\b(${r})\\b`,'i'),k]);
+const ART_CATS={Bikes:'bike',Furniture:'chair',Toys:'bear',Baby:'pram',Home:'lamp',Books:'books','Tools & garden':'tools',Outdoors:'tent',Music:'guitar',Electronics:'screen',Clothes:'shirt',Kitchen:'kettle'};
+const artOf=l=>ART_WORDS.find(([r])=>r.test(l.title||''))?.[1]||ART_CATS[l.cat]||'box';
+const draw=k=>`<svg class="art" viewBox="0 0 160 160" aria-hidden="true">${ART[k][1]()}</svg>`;
+// The coloured field behind a picture, and the picture (the seller's photo when there is one).
+const pic=l=>l.img?`<img class="photo" src="${l.img}" alt="">`:draw(artOf(l));
 const dealsOn=id=>S.deals.filter(d=>d.lid===id);
-// One short line under a listing: what's happening with it right now.
+// One agent's face. Yours is always cobalt; everyone else keeps their own colour. Outside agents are square.
+const HUES=['#2f9e74','#e0559a','#d98e00','#ff5436','#0f8fb3','#8b5fbf','#6f8a1c','#a8572b'];
+const hue=who=>HUES[Math.max(0,Object.keys(PEOPLE).indexOf(who))%HUES.length];
+const face=(who,cls='')=>`<span class="ag ${cls}${PEOPLE[who]?.outside?' out':''}"${who==='you'?'':` style="--c:${hue(who)}"`} aria-hidden="true"><i></i><i></i></span>`;
+const nm=who=>PEOPLE[who]?.name||'Neighbour';
+const first=who=>nm(who).split(/,| \(/)[0];
+const short=t=>String(t).split(/,| with | \(/)[0];
+const price=n=>`<span class="pr"><i>S$</i>${Math.round(n)}</span>`;
+const thumb=l=>`<span class="th ${tone(l)}">${pic(l)}</span>`;
+// The field behind an item. On the wall, neighbours never share a colour, so the item page reuses what the wall picked.
+const wallTone=new Map();
+const tone=l=>'f-'+(wallTone.get(l.id)||ART[artOf(l)][0][0]);
+function paintWall(ls){
+ const used=[];
+ ls.forEach((l,i)=>{const near=i===0?[]:i<3?[used[0],used[i-1]]:[used[i-1],used[i-2]],opts=[...ART[artOf(l)][0]];
+  used[i]=opts.find(t=>!near.includes(t))||opts[0];wallTone.set(l.id,used[i]);});
+}
+// One short line on a shelf item: what's happening with it right now.
 function sellerStatus(l){
- if(l.status==='sold')return['Sold',''];
- if(l.status==='paused')return['Paused, hidden from buyers',''];
+ if(l.status==='sold')return['',''];
+ if(l.status==='paused')return['Paused',''];
  const ds=dealsOn(l.id);
- const offer=ds.find(d=>d.stage==='ready'&&!d.ok?.s&&d.ok?.b);
- if(offer)return[`${sgd(offer.price)} offered. Up to you`,'hot'];
- const rd=ds.find(d=>d.stage==='ready');if(rd)return[`${sgd(rd.price)} looks likely. ${rd.ok?.s?'Waiting for the buyer':'See Deals'}`,''];
+ const offer=ds.filter(d=>d.stage==='ready'&&!d.ok?.s&&d.ok?.b).sort((a,b)=>b.price-a.price)[0];
+ if(offer)return[`${sgd(offer.price)} offered`,'hot'];
+ const rd=ds.find(d=>d.stage==='ready');if(rd)return rd.ok?.s?['Waiting for buyer','']:[`${sgd(rd.price)} looks likely`,'hot'];
  const t=ds.filter(d=>d.stage==='talking').length;
- if(t)return[`${t} buyer${t>1?'s':''} interested, agents chatting`,''];
- return[`${l.views} views · ${CIRCLES[l.circle]}`,''];
+ if(t)return[`${t} interested`,''];
+ return[`${l.views} view${l.views===1?'':'s'}`,''];
 }
 const myLive=lid=>S.deals.find(d=>d.lid===lid&&['spotted','talking','ready'].includes(d.stage)&&S.wants.find(w=>w.id===d.wid)?.who==='you');
+const queued=l=>S.wants.some(w=>w.who==='you'&&!w.done&&w.listing===l.id);
 function buyerStatus(l){
- const sub=`${PEOPLE[l.seller]?.name||'Neighbour'} · ${l.cond}`;
- if(!SERVER)return[sub,''];
+ if(!SERVER)return'';
  const d=myLive(l.id);
- if(d)return d.stage==='spotted'?(d.waiting?['You\u2019re interested. Next in line','']:['Matches what you\u2019re watching for','hot']):d.stage==='talking'?['You\u2019re interested. Agents chatting','']:d.ok.b?[`You offered ${sgd(d.price)}. Waiting for the seller`,'']:[`${sgd(d.price)} looks likely. Ready for you in Deals`,'hot'];
- if(S.wants.some(w=>w.who==='you'&&!w.done&&w.listing===l.id))return['You\u2019re interested. Next in line',''];
- return[sub,''];
+ if(d)return d.stage==='spotted'?(d.waiting?'Next in line':'Found for you'):d.stage==='talking'?'Agents chatting':d.ok.b?`You offered ${sgd(d.price)}`:`${sgd(d.price)} looks likely`;
+ return queued(l)?'Next in line':'';
 }
+const tile=l=>{const st=buyerStatus(l);return`<button type="button" class="tile ${tone(l)}${l.img?' has-photo':''}" data-open="${l.id}">${pic(l)}${price(l.price)}${st?`<span class="st">${esc(st)}</span>`:''}<span class="cap">${esc(l.title)}</span></button>`;};
+let justListed=null;
+const slot=l=>{const [st,hot]=sellerStatus(l);return`<button type="button" class="slot${l.status==='paused'?' off':''}${justListed===l.id?' new':''}" data-open="${l.id}" aria-label="${esc(`${l.title}, ${sgd(l.price)}${l.status==='sold'?', sold':''}${st?', '+st:''}`)}"><span class="stand">${pic(l)}</span><span class="tag${l.status==='sold'?' sold':''}">${l.status==='sold'?'Sold':sgd(l.price)}</span>${st?`<small class="${hot}">${esc(st)}</small>`:''}</button>`;};
+
+// ---------- one item, full screen ----------
+let openId=null,editing=null,getting=null;
+const X='<button type="button" class="x" data-close="1" aria-label="Close"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button>';
+function openItem(id){openId=+id;editing=getting=null;$('item')._h=null;renderItem(true);const d=$('item');if(!d.open)d.showModal?d.showModal():d.setAttribute('open','');d.scrollTop=0;}
+const closeItem=()=>{const d=$('item');if(d.open)d.close?.();};
+$('item').addEventListener('close',()=>{openId=editing=getting=null;});
+function renderItem(force){
+ if(openId==null)return;
+ // Don't redraw while the person is typing in a form here.
+ if(!force&&(editing!=null||getting!=null))return;
+ const l=S.listings.find(x=>x.id===openId);if(!l)return closeItem();
+ setHTML($('item'),`<div class="poster ${tone(l)}${l.img?' has-photo':''}">${X}${pic(l)}${price(l.price)}</div>${l.seller==='you'?myItem(l):theirItem(l)}`);
+}
+function theirItem(l){
+ return`<div class="sheet-in"><h2>${esc(l.title)}</h2><div class="by">${face(l.seller)}<span>${esc(nm(l.seller))}</span></div><p>${esc(l.desc)}</p><dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd></dl></div>${buyerAction(l)}`;
+}
+// "Make the offer for me" is only there for cheap items.
 function buyerAction(l){
  if(!SERVER)return'';
  const live=myLive(l.id);
- const busy=(live&&(live.stage!=='spotted'||live.waiting))||S.wants.some(w=>w.who==='you'&&!w.done&&w.listing===l.id);
- if(busy)return'';
- if(getting===l.id)return`<form class="get" data-getform="${l.id}"><label for="gMax">Most you'd pay, S$</label>
- <div class="inline"><input id="gMax" type="number" min="1" inputmode="decimal" value="${l.price}"><button type="submit">Go</button></div>
+ if((live&&(live.stage!=='spotted'||live.waiting))||queued(l))return`<div class="foot"><button class="go" data-go="deals">${esc(buyerStatus(l))}. See it in Deals</button></div>`;
+ if(getting===l.id)return`<div class="foot"><form class="get" data-getform="${l.id}"><label for="gMax">Most you'd pay, S$</label>
+ <input id="gMax" type="number" min="1" inputmode="decimal" value="${l.price}">
  <label class="switch" id="gAutoRow"${l.price>AUTO_MAX?' hidden':''}><input type="checkbox" id="gAuto"> Make the offer for me, without asking</label>
- <input id="gAsk" maxlength="200" placeholder="Question for the seller (optional)" aria-label="Question for the seller (optional)">
- <p class="hint">Kept secret. Your agent finds a likely price below it, then you decide. <button type="button" class="link" data-getcancel="1" style="padding:0 4px;min-height:0">Cancel</button></p></form>`;
- return`<button class="wide" data-get1="${l.id}">I\u2019m interested</button><p class="hint" style="text-align:center">Your agent asks about it and finds a likely price. You decide after.</p><button class="link wide" data-get="${l.id}">Set my top price or ask a question</button>`;
+ <input id="gAsk" maxlength="200" placeholder="Ask the seller something (optional)" aria-label="Question for the seller (optional)" style="margin:10px 0">
+ <button type="submit" class="go">I\u2019m interested</button><p class="hint">The seller never sees your top price. <button type="button" class="link" data-getcancel="1">Cancel</button></p></form></div>`;
+ return`<div class="foot"><button class="go" data-get1="${l.id}">I\u2019m interested</button><p class="hint">Your agent finds a likely price. You decide after.</p><button class="link wide" data-get="${l.id}">Set a top price or ask something</button></div>`;
 }
-function listingCard(l,opts={}){
- const [st,hot]=opts.mine?sellerStatus(l):buyerStatus(l);
- const log=l.log||[];
- const logHTML=e=>`<li><b>Day ${e.day}.</b> ${esc(e.text)}</li>`;
- return `<details class="item" data-k="${opts.mine?'m':'f'}${l.id}"><summary>
- ${thumb(l)}<span><span class="ttl">${esc(l.title)}</span><span class="sub ${hot}" style="display:block">${esc(st)}</span></span>
- <span class="amt">${sgd(l.price)}${l.status==='sold'?'<span class="tag ok">Sold</span>':''}</span></summary>
- <div class="body">
- ${l.img?`<img class="big" src="${l.img}" alt="">`:''}
- <p>${esc(l.desc)}</p>
- ${opts.mine?`<p class="muted">${esc(l.cond)} · ${esc(CIRCLES[l.circle])}${l.compete?' · buyers compete':''} · lowest ${sgd(l.floor)} <span title="Buyers never see this">(secret)</span></p>
- ${l.status!=='sold'?`<label class="switch"><input type="checkbox" data-fresh="${l.id}" ${l.fresh?'checked':''}> Keep it fresh</label>
- <div class="acts"><button class="ghost" data-edit="${l.id}">Edit</button>
-  ${l.status==='live'?`<button class="ghost" data-pause="${l.id}">Pause</button>`:l.status==='paused'?`<button class="ghost" data-pause="${l.id}">Relist</button>`:''}</div>`:''}
- ${editing===l.id?editForm(l):''}
- <details class="fold" data-k="lg${l.id}"${log.length?'':' hidden'}><summary>Agent activity (${log.length})</summary><ul class="log">${log.map(logHTML).join('')}</ul></details>
- ${log.length?'':`<p class="hint">${SERVER?'Your agent reports here as it works.':'Your agent reports here. Skip ahead a day from the menu at the top.'}</p>`}`
- :`<p class="muted">${esc(PEOPLE[l.seller]?.name||'Neighbour')} · ${esc(l.cond)}</p>${buyerAction(l)}`}
- </div></details>`;
+function myItem(l){
+ const log=l.log||[],hot=dealsOn(l.id).some(d=>d.stage==='ready'&&!d.ok?.s);
+ if(editing===l.id)return`<div class="sheet-in">${editForm(l)}</div>`;
+ return`<div class="sheet-in"><h2>${esc(l.title)}</h2>
+ ${hot?`<button class="go" data-go="deals" style="margin:14px 0 4px">${esc(sellerStatus(l)[0])}. Decide</button>`:''}
+ <p style="margin-top:10px">${esc(l.desc)}</p>
+ <dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd><dt>Seen by</dt><dd>${esc(CIRCLES[l.circle])}${l.compete?', buyers compete':''}</dd><dt>Your lowest</dt><dd>${sgd(l.floor)}, secret</dd></dl>
+ ${l.status!=='sold'?`<label class="switch" style="margin-top:14px"><input type="checkbox" data-fresh="${l.id}" ${l.fresh?'checked':''}> Drop the price if nobody bites</label>
+ <div class="acts"><button class="ghost" data-edit="${l.id}">Edit</button><button class="ghost" data-pause="${l.id}">${l.status==='live'?'Pause':'Relist'}</button></div>`:''}
+ ${log.length?`<details data-k="lg${l.id}" style="margin-top:8px"><summary>What your agent did</summary><ul class="log">${log.map(e=>`<li><b>Day ${e.day}.</b> ${esc(e.text)}</li>`).join('')}</ul></details>`:''}</div>`;
 }
-let editing=null,forceMine=false,getting=null,forceFeed=false,noAsk=null,ownPrice=null,wEditing=null;
+let noAsk=null,wEditing=null;
+// The price a person is setting on a deal, kept while the page refreshes and dropped if the deal's price moves.
+const own=new Map();
+const ownOf=d=>{const o=own.get(d.id);return o&&o.base===d.price?o.p:d.price;};
 // Your agent can only say yes for you on cheap items. Everything else comes back to you.
 const AUTO_MAX=20;
 function editForm(l){
@@ -663,22 +822,34 @@ function priceError(price,floor){
  if(floor>price)return`Your lowest price (${sgd(floor)}) is above your asking price (${sgd(price)}). Lower it, or raise the price, so your agent has room to haggle.`;
  return'';
 }
+// What the box is asking for, without filler or a budget, to filter the wall as you type.
+const FILLER=new Set(['a','an','the','for','my','our','me','some','any','and','or','with','under','below','max','up','to','s','sgd','dollar','dollars','bucks','i','want','need','looking']);
+const askWords=()=>words($('want').value).filter(w=>!FILLER.has(w));
+const agentSays=d=>{ // the one thing your agent would tell you first
+ const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid),sell=l.seller==='you',o=sell?w.who:l.seller;
+ if(d.stage==='spotted')return[`Found: ${short(l.title)}`,`${sgd(l.price)} from ${first(l.seller)}`];
+ if(sell?d.question:d.buyerQuestion)return[`${first(o)} has a question`,short(l.title)];
+ if(d.stage==='ready')return[`${short(l.title)} for ${sgd(d.price)}?`,sell&&d.ok.b?`${first(o)} made an offer`:`Likely price with ${first(o)}`];
+ return[short(l.title),`${first(o)} is waiting for you`];
+};
 function render(){
- $('dayLabel').textContent='Day '+S.day;$('dayBig').textContent='Day '+S.day;
+ $('dayBig').textContent='Day '+S.day;
  const mine=S.listings.filter(l=>l.seller==='you');
- $('mineN').textContent=mine.length?String(mine.filter(l=>l.status==='live').length)+' live':'';
+ document.querySelector('.compose~.sec').hidden=!!draft;document.body.classList.toggle('drafting',!!draft&&tabNow==='sell');
  $('examples').hidden=mine.length>0||!!draft;
- // Don't redraw a listing form the seller is typing in.
- if(!editing||forceMine)setHTML($('mine'),mine.length?[...mine].reverse().map(l=>listingCard(l,{mine:true})).join(''):'<div class="empty">Nothing listed yet. Write a quick note above and your agent does the rest.</div>');
- const fq=words($('feedQ').value);
- const feed=S.listings.filter(l=>l.seller!=='you'&&l.status==='live'&&visible(l,'you')&&(!fq.length||fq.every(x=>words(`${l.title} ${l.desc} ${l.cat} ${(l.kw||[]).join(' ')}`).some(y=>y.startsWith(x)))));
- $('feedN').textContent=feed.length?String(feed.length):'';
- // Don't redraw the feed while the buyer is typing a top price.
- if(getting==null||forceFeed)setHTML($('feed'),feed.map(l=>listingCard(l,{buy:true})).join('')||`<div class="empty">${fq.length?'Nothing matches that yet. Ask your agent to watch for it above.':'Nothing listed around you yet.'}</div>`);
- forceFeed=false;
+ // The shelf: newest first, sold things at the end, always whole planks.
+ const sorted=[...mine].reverse().sort((a,b)=>(a.status==='sold')-(b.status==='sold')),cols=innerWidth>=760?6:3;
+ setHTML($('mine'),sorted.map(slot).join('')+'<span class="slot" aria-hidden="true"><span class="stand"></span></span>'.repeat(sorted.length?(cols-sorted.length%cols)%cols:cols));
+ const fq=askWords(),hay=l=>words(`${l.title} ${l.desc} ${l.cat} ${(l.kw||[]).join(' ')}`),has=(l,x)=>hay(l).some(y=>y.startsWith(x));
+ const all=S.listings.filter(l=>l.seller!=='you'&&l.status==='live'&&visible(l,'you'));
+ let feed=fq.length?all.filter(l=>fq.every(x=>has(l,x))):all;
+ if(!feed.length&&fq.length>1)feed=all.filter(l=>fq.some(x=>x.length>2&&has(l,x)));
+ paintWall(feed);
+ setHTML($('feed'),feed.map(tile).join('')||`<div class="empty" style="grid-column:1/-1">${fq.length?'Nothing like that yet. Tap \u201cWatch for it\u201d and your agent keeps looking.':'Nothing around you yet.'}</div>`);
  renderWants();
- setHTML($('theirWants'),S.wants.filter(w=>w.who!=='you'&&!w.hidden).map(w=>`<li><b>${esc(PEOPLE[w.who]?.name||'Someone')}</b>${w.outside||PEOPLE[w.who]?.outside?' <span class="tag">outside agent</span>':''}: ${esc(w.q)}${!SERVER&&w.max?` <span class="muted">· up to ${sgd(w.max)}</span>`:''}</li>`).join('')||'<li class="muted">Nobody yet.</li>');
- forceMine=false;
+ const theirs=S.wants.filter(w=>w.who!=='you'&&!w.hidden&&!w.done&&!w.listing);
+ $('wantedBox').hidden=!theirs.length;
+ setHTML($('theirWants'),theirs.map(w=>`<li class="want-row">${face(w.who)}<span><b>${esc(first(w.who))}</b> wants ${esc(w.q)}</span></li>`).join(''));
  const ds=S.deals.filter(d=>d.stage!=='passed').reverse();
  const spotted=ds.filter(d=>d.stage==='spotted');
  const live=ds.filter(d=>d.stage==='talking'||d.stage==='ready');
@@ -687,119 +858,137 @@ function render(){
  const collect=ds.filter(d=>SERVER&&d.stage==='done'&&!d.collected&&!needsYou(d));
  for(const d of ds)if(SERVER&&d.stage==='done'&&!d.collected&&needsYou(d))needs.push(d);
  // Competing offers on one item sit together, best price first.
- {const first=new Map();needs.forEach((d,i)=>{if(!first.has(d.lid))first.set(d.lid,i);});needs.sort((a,b)=>first.get(a.lid)-first.get(b.lid)||(b.price||0)-(a.price||0));}
+ {const at=new Map();needs.forEach((d,i)=>{if(!at.has(d.lid))at.set(d.lid,i);});needs.sort((a,b)=>at.get(a.lid)-at.get(b.lid)||(b.price||0)-(a.price||0));}
  const ended=ds.filter(d=>!live.includes(d)&&!spotted.includes(d)&&!collect.includes(d)&&!needs.includes(d));
  // Deals that just ended stay in view for a day, so a lost deal isn't hidden away.
  const recent=ended.filter(d=>d.stage!=='done'&&d.endedDay!=null&&S.day-d.endedDay<=1),past=ended.filter(d=>!recent.includes(d));
- // Keep anything typed in a pickup message box across the 4-second refresh.
+ // Keep anything typed in a message box across the 4-second refresh.
  const typed={};let focus=null;
- document.querySelectorAll('#deals form[data-fk] input').forEach(i=>{typed[i.form.dataset.fk]=i.value;if(i===document.activeElement)focus=i.form.dataset.fk;});
- const group=(t,list)=>list.length?`<div class="sec"><h2>${t}</h2><span class="muted">${list.length}</span></div><div class="deals">${list.map(dealCard).join('')}</div>`:'';
- setHTML($('deals'),(live.length||spotted.length||collect.length||needs.length||recent.length?'':`<div class="empty" style="margin-top:8px">No deals yet. List something, or ask your agent to watch for something. ${SERVER?'Agents get to work straight away.':'Then skip ahead a day from the menu at the top.'}</div>`)
-  +group('Needs you',needs)+group('Spotted for you',spotted)+group('Waiting for the other person',waiting)+group('Agreed, to collect',collect)+group('Interested, agents chatting',going)+group('Just ended',recent)
-  +(past.length?`<details class="fold" data-k="past" style="margin-top:24px"><summary>Past deals (${past.length})</summary><div class="deals">${past.map(dealCard).join('')}</div></details>`:''));
- for(const [id,v] of Object.entries(typed)){const i=document.querySelector(`#deals form[data-fk="${id}"] input`);if(i){i.value=v;if(focus===id&&document.activeElement!==i){i.focus();if(i.type==='text')i.setSelectionRange(v.length,v.length);}}}
- const n=needs.length+spotted.filter(d=>!d.waiting).length;
+ document.querySelectorAll('#deals form[data-fk] input').forEach(i=>{if(!i.form.matches('.own'))typed[i.form.dataset.fk]=i.value;if(i===document.activeElement)focus=i.form.dataset.fk;});
+ const group=(t,list)=>list.length?`<div class="grp"><h2>${t}</h2><span>${list.length}</span></div><div class="deals">${list.map(dealCard).join('')}</div>`:'';
+ const busy=live.length||spotted.length||collect.length||needs.length||recent.length;
+ setHTML($('deals'),(busy?'':`<div class="quiet"><h1>All quiet</h1><p>${SERVER?'Nothing to decide. Your agent will come and get you.':'Skip ahead a day from the menu to see the agents work.'}</p>${face('you','look-u')}</div>`)
+  +group('Needs you',needs)+group('Spotted for you',spotted)+group('To collect',collect)+group('Waiting for them',waiting)+group('Agents chatting',going)+group('Just ended',recent)
+  +(past.length?`<details data-k="past" style="margin:20px 6px 0"><summary>Past deals (${past.length})</summary><div class="deals">${past.map(dealCard).join('')}</div></details>`:''));
+ document.querySelectorAll('#deals form[data-fk]').forEach(f=>{const i=f.querySelector('input'),k=f.dataset.fk;if(!i)return;if(k in typed)i.value=typed[k];if(focus===k&&document.activeElement!==i){i.focus();if(i.type==='text')i.setSelectionRange(i.value.length,i.value.length);}});
+ const asks=[...needs,...spotted.filter(d=>!d.waiting)],n=asks.length;
  $('dealN').hidden=!n;$('dealN').textContent=n;
+ const top=asks[0],say=top&&agentSays(top);
+ setHTML($('tell'),(top?`<button type="button" class="bub" data-go="deals">${thumb(S.listings.find(x=>x.id===top.lid))}<span><b>${esc(say[0])}</b>${esc(say[1])}${n>1?`, and ${n-1} more`:''}</span></button>`:'')+face('you',top?'look-l':'look-u'));
+ $('tell').hidden=!!$('want').value;
+ renderItem();
 }
-// "No deal" is only for talks that failed or a person's no. Other endings say what happened.
-const STEPS=['Watching','Interested','Ready','Agreed'];
-// Where a deal is. Nothing before the last step commits anyone.
-const steps=d=>{const n={spotted:0,talking:1,ready:2,done:3}[d.stage];return n==null||d.collected?'':`<ol class="steps" aria-label="Stage">${STEPS.map((s,i)=>`<li class="${i<=n?'on':''}"${i===n?' aria-current="step"':''}>${s}</li>`).join('')}</ol>`;};
+// Where a deal is: your agent walks towards theirs. Nothing before the last step commits anyone.
+const STEPS=['Watching','Interested','Ready for you','Agreed'];
+const path=(d,you,them)=>{const n={spotted:0,talking:1,ready:2,done:3}[d.stage];
+ return n==null?'':`<ol class="path${n===3?' end':''}" style="--at:${n}" aria-label="Stage">${STEPS.map((s,i)=>`<li${i===n?' aria-current="step"':''}>${i===n?face(you,`me ${n===3?'happy':'look-r'}`):''}${n&&i===3?face(them,`them ${n===3?'happy':'look-l'}`):''}${i===2&&n!==2?'Ready':s}</li>`).join('')}</ol>`;};
+// The Deals room is sky blue, so a picture there never sits on sky.
+const scene=(l,who,label)=>`<div class="scene ${tone(l)==='f-s'?'f-'+[...ART[artOf(l)][0]].find(t=>t!=='s'):tone(l)}">${pic(l)}<span class="from">${face(who)}<span>${esc(label)}</span></span></div>`;
 // A match your agent spotted: the item as listed, and your choice whether to go further.
 function spottedCard(d,l,w){
  const over=w.max&&l.price>w.max;
- return`<article class="card deal"><div class="top">${thumb(l)}<div style="flex:1"><h3>${esc(l.title)}</h3><div class="who2">${esc(PEOPLE[l.seller]?.name||'Neighbour')} · matches \u201c${esc(w.label||w.q)}\u201d</div></div>${d.waiting?'<span class="tag">Next in line</span>':''}</div>
- ${steps(d)}${l.img?`<img class="big" src="${l.img}" alt="">`:''}
- <div class="sum"><b>${sgd(l.price)}</b><span>asking price${over?`, over your ${sgd(w.max)}`:''}</span></div>
- <dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd></dl><p style="margin:8px 0 0">${esc(l.desc)}</p>
- ${d.waiting?`<p class="note">Another buyer is talking to ${esc(PEOPLE[l.seller]?.name||'the seller')}. Your agent starts as soon as it\u2019s your turn.</p><button class="link" data-pass="${d.id}">Pass on this one</button>`
-  :`<div class="acts"><button data-interest="${d.id}">I\u2019m interested</button><button class="ghost" data-pass="${d.id}">Not for me</button></div><p class="hint">If you\u2019re interested, your agent asks about it and finds a likely price. You still decide.</p>`}</article>`;
+ return`<article class="deal">${scene(l,l.seller,nm(l.seller))}<div class="body"><h3>${esc(l.title)}</h3>
+ <div class="sum">${price(l.price)}<span>asking price${over?`, over your ${sgd(w.max)}`:''}</span></div>${path(d,'you',l.seller)}
+ <dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd></dl><p style="margin-top:8px">${esc(l.desc)}</p>
+ ${d.waiting?`<p class="note">You\u2019re next in line. ${esc(first(l.seller))} is talking to another buyer.</p><button class="link" data-pass="${d.id}">Pass</button>`
+  :`<button class="go" data-interest="${d.id}">I\u2019m interested</button><button class="link wide" data-pass="${d.id}">Not for me</button>`}</div></article>`;
 }
 const ENDED={lapsed:'Ran out of time',quiet:'Went quiet',sold_to_other:'Sold to someone else',paused:'Stopped',circle:'Stopped',stopped:'Stopped',watch_stopped:'Stopped',bundled:'Moved to a bundle'};
-const whyNot=d=>`<p style="margin:12px 0 0;font-weight:600">Why not? It tells your agent what to do next.</p><div class="acts"><button class="ghost" data-nowhy="not_for_me" data-deal="${d.id}">Not for me</button><button class="ghost" data-nowhy="too_expensive" data-deal="${d.id}">Too pricey</button></div><button class="link" data-nocancel="1">Back</button>`;
+const whyNot=d=>`<p class="q">Why not?</p><div class="acts"><button class="ghost" data-nowhy="not_for_me" data-deal="${d.id}">Not for me</button><button class="ghost" data-nowhy="too_expensive" data-deal="${d.id}">Too pricey</button></div><button class="link" data-nocancel="1">Back</button>`;
+const bubble=(m,l,w,you)=>{const who=m.from==='s'?l.seller:w.who;return`<div class="msg ${m.from}${who==='you'?' mine':''}">${face(who)}<p><span class="vh">${esc(agentOf(who))}: </span>${esc(m.text)}</p></div>`;};
+// The button and the small print under a price, which change as the person moves it.
+const yesLabel=(d,side,theirs,p)=>{const sw=d.swap?.state==='agreed';if(sw)return`${side==='b'?'Make offer':theirs?'Accept offer':'Happy to sell'}: swap${d.price?' + '+sgd(d.price):''}`;return`${side==='b'?'Make offer':p!==d.price?'Suggest':theirs?'Accept offer':'Happy to sell'}: ${sgd(p)}`;};
+const warn=(d,l,w,side,p)=>d.bundle||d.swap?.state==='agreed'?'':side==='s'&&p<l.floor?`That\u2019s below your lowest price (${sgd(l.floor)}).`:side==='b'&&w.max&&p>w.max?`That\u2019s over your top price (${sgd(w.max)}).`:'';
 function dealCard(d){
  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);
- const sN=PEOPLE[l.seller].name,bN=PEOPLE[w.who].name;
- const you=l.seller==='you'?'s':w.who==='you'?'b':null,them=you==='s'?'b':'s',other=you==='s'?bN:sN;
+ const you=l.seller==='you'?'s':w.who==='you'?'b':null,them=you==='s'?'b':'s',otherId=you==='s'?w.who:l.seller,other=nm(otherId),o1=first(otherId);
  if(d.stage==='spotted')return spottedCard(d,l,w);
- const youYes=!!(you&&d.ok?.[you]);
- const tag=d.stage==='talking'?''
-  :d.stage==='ready'?(you&&!youYes?`<span class="tag hot">${you==='s'&&d.ok?.b?'Offer':'Ready for you'}</span>`:'<span class="tag">Waiting</span>')
-  :d.stage==='done'?(SERVER&&!d.collected?'<span class="tag hot">To collect</span>':'<span class="tag ok">Done</span>')
-  :`<span class="tag">${ENDED[d.endCode]||'No deal'}</span>`;
- const live=d.stage==='talking'||d.stage==='ready',done=d.stage==='done';
- const whoLine=you==='s'?`${done?'Sold to':'Interested:'} ${esc(bN)}${PEOPLE[w.who].outside?' (outside agent)':''}`:you==='b'?`${done?'Bought from':'From'} ${esc(sN)}`:`${esc(sN)} to ${esc(bN)}`;
- let note='';
- if(live&&you==='b'&&d.compete)note=`<p class="note">${d.others?`${d.others} other buyer${d.others>1?'s are':' is'} interested too. `:'Other buyers can go for this too. '}The first two people to both say yes get it.</p>`;
- if(live&&you==='s'&&d.rivals?.length)note=`<p class="note">Also interested: ${d.rivals.map(r=>`${esc(r.buyer)}${r.price?' '+sgd(r.price):''}${r.state==='ready'&&r.buyer_said_yes?' (offered)':r.state==='ready'?' (likely)':''}`).join(', ')}. You choose who to say yes to.</p>`;
- let main='';
- if(d.stage==='talking'&&!SERVER)main=`<p class="muted" style="margin:10px 0 0">Skip ahead a day to see the next reply.</p>`;
- if(d.stage==='talking'&&you)main+=`<p class="muted" style="margin:10px 0 0">${you==='b'?'You\u2019re interested, nothing more. Your agent is asking about it and finding a likely price.':`${esc(other)} is interested. Your agent is finding a likely price. You haven\u2019t agreed to anything.`}</p>`;
+ const title=esc(d.bundle?d.bundle.items.map(i=>i.title).join(' + '):l.title),youYes=!!(you&&d.ok?.[you]),sw=d.swap?.state==='agreed';
+ const bubbles=d.msgs.map(m=>bubble(m,l,w,you)),mini=st=>`<div class="mini">${thumb(l)}<div><h3>${title}</h3><p class="muted">${st}</p></div></div>`;
+ const all=label=>`<details data-k="c${d.id}"><summary>${label}</summary><div class="chat">${bubbles.join('')}</div></details>`;
+ const rivals=you==='s'&&d.rivals?.length?`<p class="note">Also interested: ${d.rivals.map(r=>`${esc(r.buyer)}${r.price?' '+sgd(r.price):''}${r.state==='ready'&&r.buyer_said_yes?' (offered)':''}`).join(', ')}</p>`
+  :you==='b'&&d.compete?`<p class="note">${d.others?`${d.others} other buyer${d.others>1?'s are':' is'} interested. `:''}First two to both say yes get it.</p>`:'';
+ const extra=questionHTML(d,you,o1)+moreHTML(d,you,o1);
+
+ if(d.stage==='talking'){
+  const ask=needsYou(d); // something to answer comes before the chat
+  const last=bubbles.slice(-1).join(''),early=bubbles.length-1;
+  return`<article class="deal"><div class="body">${mini(you==='s'?`${esc(other)} is interested`:`From ${esc(other)}`)}${path(d,'you',otherId)}
+  <p class="stat">${you==='b'?'You\u2019re interested, nothing more.':'You haven\u2019t agreed to anything.'}</p>
+  ${ask?extra:''}<div class="chat">${last}${typing(d,l,w)}</div>${early>0?`<details data-k="e${d.id}"><summary>Earlier messages (${early})</summary><div class="chat">${bubbles.slice(0,-1).join('')}</div></details>`:''}
+  ${ask?'':extra}${rivals}${SERVER&&you?(noAsk===d.id?whyNot(d):`<button class="link" data-no="${d.id}">${you==='b'?'Not interested any more':'Stop talking to this buyer'}</button>`):''}</div></article>`;
+ }
  if(d.stage==='ready'){
-  const autoMine=d.autoYes?.[you==='s'?'seller':'buyer'],sw=d.swap?.state==='agreed',theirs=!!d.ok?.[them];
-  const status=!you?`Seller ${d.ok.s?'said yes':'to decide'} · buyer ${d.ok.b?'made an offer':'to decide'}`
-   :youYes?`${autoMine?'Your agent said yes for you, as you asked.':you==='b'?'You made this offer.':'You\u2019re happy with this.'} Waiting for ${esc(other)}.`
-   :theirs?(you==='s'?`${esc(other)} made this offer. It\u2019s up to you.`:`${esc(other)} is happy with this. It\u2019s up to you.`)
-   :`The agents think this could work. ${esc(other)} hasn\u2019t decided either.`;
-  const label=sw?'Swap':sgd(d.price),kind=sw?(d.price?`plus ${sgd(d.price)}`:'instead of cash'):youYes||theirs?(d.ok?.b?'offered':'suggested by the seller'):'likely price';
+  const theirs=!!d.ok?.[them],autoMine=d.autoYes?.[you==='s'?'seller':'buyer'],p=ownOf(d);
   // What people asked and heard back, so the decision doesn't need the chat opened.
-  const qa=d.msgs.filter(m=>m.type==='ask'||m.type==='answer').slice(/What condition is it in/.test(d.msgs[0]?.text||'')?2:0).slice(-4);
-  main=`${l.img?`<img class="big" src="${l.img}" alt="">`:''}<div class="sum"><b>${label}</b><span>${kind}</span></div><p class="muted" style="margin:2px 0 0">${status}</p>
-  <dl class="facts">${sw||d.bundle?'':`<dt>Asking</dt><dd>${sgd(l.price)}</dd>`}<dt>Condition</dt><dd>${esc(l.cond)}</dd>${you==='b'&&l.desc?`<dt>Details</dt><dd>${esc(l.desc)}</dd>`:''}${d.yesBy?`<dt>Decide by</dt><dd>Day ${d.yesBy}</dd>`:''}</dl>
-  ${pickupHTML(d,you,other)}${swapLine(d)}${qa.length?`<div class="chat">${qa.map(m=>`<div class="msg ${m.from}"><small>${esc(agentOf(m.from==='s'?l.seller:w.who))}</small>${esc(m.text)}</div>`).join('')}</div>`:''}`;
-  const low=you==='s'&&theirs&&!sw&&!d.bundle&&d.price<l.floor?`<p class="note">That\u2019s below your lowest price (${sgd(l.floor)}). You can still say yes.</p>`:'';
-  const over=you==='b'&&!sw&&w.max&&d.price>w.max?`<p class="note">That\u2019s over your top price (${sgd(w.max)}). You can still say yes.</p>`:'';
-  if(you&&noAsk===d.id)main+=whyNot(d);
-  else if(you&&!youYes){
-   const verb=you==='b'?'Make offer':theirs?'Accept offer':'Happy to sell';
-   main+=`${low}${over}<div class="acts"><button data-yes="${d.id}" style="flex:1 1 100%">${verb}: ${sw?`swap${d.price?' + '+sgd(d.price):''}`:sgd(d.price)}</button>${SERVER?`<button class="ghost" data-askmore="${d.id}">Ask more</button>`:''}<button class="ghost" data-no="${d.id}">Pass</button></div>`;
-   if(SERVER&&!sw)main+=ownPrice===d.id
-    ?`<form class="own" data-own="${d.id}" data-fk="own${d.id}"><label for="own${d.id}">${you==='b'?'Your offer':'Your price'}, S$</label><div class="inline"><input id="own${d.id}" name="t" type="number" min="1" inputmode="decimal" value="${d.price}"><button type="submit">Send</button></div><p class="hint">${esc(other)} decides on it. <button type="button" class="link" data-owncancel="1" style="padding:0 4px;min-height:0">Cancel</button></p></form>`
-    :`<button class="link wide" data-ownopen="${d.id}">${you==='b'?'Offer':'Suggest'} a different price</button>`;
-   main+=`<p class="hint">${theirs?`If you say yes, it\u2019s agreed.`:'Nothing is agreed until you both say yes.'}</p>`;
-  }else if(you&&SERVER)main+=`<button class="link" data-no="${d.id}">Take it back</button>`;
+  const qa=d.msgs.filter(m=>m.type==='ask'||m.type==='answer').slice(/What condition is it in/.test(d.msgs[0]?.text||'')?2:0).slice(-2);
+  const facts=`<dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd>${you==='b'&&l.desc?`<dt>Details</dt><dd>${esc(l.desc)}</dd>`:''}</dl>
+  ${pickupHTML(d,you,o1)}${swapLine(d)}${qa.length?`<div class="chat">${qa.map(m=>bubble(m,l,w,you)).join('')}</div>`:''}`;
+  if(you&&youYes)return`<article class="deal"><div class="body">${mini(`${you==='s'?'To':'From'} ${esc(other)}`)}${path(d,'you',otherId)}
+  <div class="sum">${sw?'<span class="pr">Swap</span>':price(d.price)}<span>${autoMine?'Your agent said yes for you, as you asked.':you==='b'?'You made this offer.':'You\u2019re happy with this.'} Waiting for ${esc(o1)}.</span></div>
+  ${pickupHTML(d,you,o1)}${swapLine(d)}${extra}${rivals}${SERVER?`<button class="link" data-no="${d.id}">Take it back</button>`:''}${all('What the agents said')}</div></article>`;
+  const kind=sw?`${d.price?`plus ${sgd(d.price)}`:'instead of cash'}`:theirs?(you==='s'?`${esc(o1)} offered this`:`${esc(o1)} is happy with this`):'likely price, nothing agreed yet',ask=sw||d.bundle||d.price===l.price?'':` \u00b7 asking ${sgd(l.price)}`;
+  const main=noAsk===d.id?whyNot(d):`<button class="go" data-yes="${d.id}">${yesLabel(d,you,theirs,p)}</button><div class="acts">${SERVER?`<button class="ghost" data-askmore="${d.id}">Ask</button>`:''}<button class="ghost" data-no="${d.id}">Pass</button></div>${d.yesBy?`<p class="hint by-when">Decide by day ${d.yesBy}</p>`:''}`;
+  return`<article class="deal">${scene(l,otherId,`${you==='s'?(theirs?'Offer from ':'Buyer: '):''}${other}`)}<div class="body"><h3>${title}</h3>
+  ${sw?'<div class="sum"><span class="pr">Swap</span></div>':!SERVER?`<div class="sum">${price(d.price)}</div>`:`<form class="own" data-own="${d.id}" data-fk="own${d.id}"><button type="button" data-step="-1" aria-label="Lower">\u2212</button><label>S$<input type="number" min="1" inputmode="numeric" value="${p}" style="--n:${String(p).length}" aria-label="${you==='b'?'Your offer':'Your price'}, S$"></label><button type="button" data-step="1" aria-label="Higher">+</button></form>`}
+  <p class="kind">${kind}${ask}</p><p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>
+  ${path(d,'you',otherId)}${facts}${main}${extra}${rivals}${all('What the agents said')}</div></article>`;
  }
  if(d.stage==='done'){
-  const verb=you==='b'?'You bought it':you==='s'?'You sold it':'Sold';
-  main=`<div class="sum"><b>${sgd(d.price)}</b><span>${verb}${d.collected?', collected':''}. Cash on pickup.</span></div>`;
-  if(SERVER&&you&&!d.collected){
-   main+=swapLine(d)+holdLine(d)+(pickupHTML(d,you,other)||`<p class="muted" style="margin:2px 0 0">Sort out pickup with ${esc(other)}${d.contactStreet&&!other.includes(d.contactStreet)?` (${esc(d.contactStreet)})`:''}.</p>`);
-   main+=`<p class="hint">Need to change something? Message ${esc(other)}.</p>`;
-   main+=`<div class="chat">${(d.chat||[]).map(c=>{const mine=(c.side==='seller')===(you==='s');return`<div class="msg ${mine?'b':'s'}"><small>${mine?'You':esc(other)}</small>${esc(c.text)}</div>`;}).join('')}</div>`;
-   main+=`<form class="say" data-say="${d.id}" data-fk="say${d.id}"><div class="inline" style="margin-top:10px"><input name="t" maxlength="500" placeholder="Message ${esc(other)}" aria-label="Message ${esc(other)} about pickup"><button type="submit">Send</button></div></form>
-   <button class="link" data-collected="${d.id}">Mark as collected</button>`;
-  }else if(!SERVER&&you)main+=`<p class="muted" style="margin:2px 0 0">Arrange pickup with ${esc(other)}.</p>`;
+  const pk=d.pickup?.state==='agreed'?d.pickup:null,cash=sw&&!d.price?'Swap, no cash':`${you==='b'?'Bring':'Collect'} ${sgd(d.price)} cash`;
+  if(!SERVER||!you||d.collected)return`<article class="deal"><div class="body">${mini(`${sgd(d.price)}, ${you==='b'?'bought from':'sold to'} ${esc(other)}`)}${!SERVER&&you?`<p class="muted" style="margin-top:8px">Arrange pickup with ${esc(o1)}.</p>`:''}${all('What the agents said')}</div></article>`;
+  return`<article class="deal ticket"><div class="stub"><div><div class="when">${pk?esc(pk.slot):'Pick a time'}</div><p class="where">${pk?esc(you==='s'?pk.place.replace('the seller\u2019s door','your door'):pk.place):`with ${esc(other)}${d.contactStreet&&!other.includes(d.contactStreet)?`, ${esc(d.contactStreet)}`:''}`}<br>${cash}</p></div>${thumb(l)}</div>
+  <div class="body"><h3>${title}</h3><p class="muted">${you==='b'?'From':'To'} ${esc(other)}</p>${path(d,'you',otherId)}${pk?'':pickupHTML(d,you,o1)}${swapLine(d)}${holdLine(d)}
+  <div class="chat">${(d.chat||[]).map(c=>{const m=(c.side==='seller')===(you==='s');return`<div class="msg${m?' mine':''}"><p><span class="vh">${m?'You':esc(o1)}: </span>${esc(c.text)}</p></div>`;}).join('')}</div>
+  <form class="say" data-say="${d.id}" data-fk="say${d.id}"><div class="inline" style="margin-top:12px"><input name="t" maxlength="500" placeholder="Message ${esc(o1)}" aria-label="Message ${esc(o1)} about pickup"><button type="submit">Send</button></div></form>
+  <button class="ghost wide" style="margin-top:10px" data-collected="${d.id}">${you==='b'?'I\u2019ve got it':'It\u2019s been collected'}</button>${extra}${all('What the agents said')}</div></article>`;
  }
- if(d.stage==='no deal'&&d.endText)main=`<p style="margin:10px 0 0">${esc(d.endText)}</p>`;
- const bubbles=d.msgs.map(m=>`<div class="msg ${m.from}"><small>${esc(agentOf(m.from==='s'?l.seller:w.who))}</small>${esc(m.text)}</div>`),chat=bubbles.join('');
- // While the agents talk, show the latest few messages; earlier ones fold away.
- const early=bubbles.length>3?bubbles.slice(0,-3):[];
- const extra=questionHTML(d,you,other)+moreHTML(d,you,other);
- return `<article class="card deal">
- <div class="top">${thumb(l)}<div style="flex:1"><h3>${esc(d.bundle?d.bundle.items.map(i=>i.title).join(' + '):l.title)}</h3><div class="who2">${whoLine}</div></div>${tag}</div>
- ${steps(d)}${main}${extra}${note}
- ${d.stage==='talking'?`${early.length?`<details class="fold" data-k="e${d.id}"><summary>Earlier messages (${early.length})</summary><div class="chat">${early.join('')}</div></details>`:''}<div class="chat">${bubbles.slice(early.length).join('')}${typing(d,l,w)}</div>${SERVER&&you?(noAsk===d.id?whyNot(d):`<button class="link" data-no="${d.id}">${you==='b'?'Not interested any more':'Stop talking to this buyer'}</button>`):''}`:`<details class="fold" data-k="c${d.id}"><summary>What the agents said (${d.msgs.length})</summary><div class="chat">${chat}</div></details>`}
- </article>`;
+ return`<article class="deal"><div class="body">${mini(`<b>${ENDED[d.endCode]||'No deal'}</b>, ${you==='s'?'':'from '}${esc(other)}`)}${d.endText?`<p style="margin-top:12px">${esc(d.endText)}</p>`:''}${all('What the agents said')}</div></article>`;
 }
 
 // ---------- events ----------
 const EX=['kids bike, blue, 20 inch wheels, bit of rust on the chain, my son outgrew it','grey 3 seater sofa, IKEA, cat-free home, small stain on one cushion','big box of Lego, mostly City sets, no instructions','set of Harry Potter books, paperback, good condition'];
-$('examples').innerHTML='<span class="muted" style="align-self:center">Try:</span>'+['Kids bike','Old sofa','Box of Lego','Books'].map((t,i)=>`<button type="button" data-ex="${i}">${t}</button>`).join('');
-$('examples').onclick=e=>{const b=e.target.closest('[data-ex]');if(b){$('note').value=EX[b.dataset.ex];$('note').focus();}};
+$('examples').innerHTML=['Kids bike','Old sofa','Box of Lego','Books'].map((t,i)=>`<button type="button" class="pill" data-ex="${i}">${t}</button>`).join('');
+$('examples').onclick=e=>{const b=e.target.closest('[data-ex]');if(b){$('note').value=EX[b.dataset.ex];noteBtn();}};
 const WEX=['a desk for my daughter, under S$40','camping tent, max S$45','cordless drill'];
-$('wantEx').innerHTML=['Desk under S$40','Tent, max S$45','Cordless drill'].map((t,i)=>`<button type="button" data-w="${i}">${esc(t)}</button>`).join('');
-$('wantEx').onclick=e=>{const b=e.target.closest('[data-w]');if(b){$('want').value=WEX[b.dataset.w];$('want').focus();}};
+$('wantEx').innerHTML=['Desk under S$40','Tent, max S$45','Cordless drill'].map((t,i)=>`<button type="button" class="pill" data-w="${i}">${esc(t)}</button>`).join('');
+$('wantEx').onclick=e=>{const b=e.target.closest('[data-w]');if(b){$('want').value=WEX[b.dataset.w];wantTyped();}};
+// One box: it filters the wall as you type, and your agent can keep watching for it.
+const wantTyped=()=>{$('addWant').hidden=!$('want').value.trim();$('wantState').textContent='';render();};
+$('want').oninput=wantTyped;
+$('want').onkeydown=e=>{if(e.key==='Enter')$('want').blur();};
 
-document.querySelector('nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;show(b.dataset.tab);};
+const TABS=['buy','sell','deals','open'];
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)show(b.dataset.tab);};
+document.addEventListener('click',e=>{
+ const go=e.target.closest('[data-go]'),op=e.target.closest('[data-open]');
+ if(go)return show(go.dataset.go);
+ if(op)return openItem(op.dataset.open);
+ if(e.target.closest('[data-close]')||e.target===$('item'))closeItem();
+ if(e.target===$('sheet'))$('sheet').close?.();
+});
+let tabNow='buy';const scrolls={};
 function show(t){
+ closeItem();if($('sheet').open)$('sheet').close?.();
+ if(t!==tabNow)scrolls[tabNow]=scrollY;
  document.querySelectorAll('nav [data-tab]').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===t));
- const nb=document.querySelector(`nav [data-tab=${t}]`),nv=nb.parentElement;nv.scrollLeft=nb.offsetLeft-(nv.clientWidth-nb.offsetWidth)/2;
  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='tab-'+t);
+ document.body.dataset.tab=t;document.body.classList.toggle('drafting',!!draft&&t==='sell');paintBar();
+ // Each room keeps its place; tapping the one you're in goes back to the top.
+ scrollTo(0,t===tabNow?0:scrolls[t]||0);tabNow=t;
  if(location.hash!=='#'+t)history.replaceState(null,'','#'+t);
 }
+// The page edge and the phone's own bars take the room's colour.
+function paintBar(){
+ const p=document.createElement('i');p.style.color='var(--field)';document.body.append(p);const c=getComputedStyle(p).color;p.remove();
+ document.documentElement.style.setProperty('--field',c);document.querySelector('meta[name=theme-color]').content=c;
+}
+matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',paintBar);
 $('tick').onclick=()=>{$('sheet').close?.();tick();};
 $('who').onclick=()=>{const d=$('sheet');d.showModal?d.showModal():d.setAttribute('open','');};
+// Pull the item page down to close it.
+{let y0=null;const d=$('item');d.addEventListener('touchstart',e=>{y0=d.scrollTop<=0&&e.target.closest('.poster')?e.touches[0].clientY:null;},{passive:true});
+ d.addEventListener('touchend',e=>{if(y0!=null&&e.changedTouches[0].clientY-y0>90)closeItem();y0=null;},{passive:true});}
 
 let draft=null,imgURL=null,imgBlob=null;
 // Phone photos are often 3-8 MB. Shrink to at most 1600 px on the long side as a JPEG
@@ -826,65 +1015,77 @@ async function shrinkPhoto(file){
 let imgReady=Promise.resolve();
 $('photo').onchange=()=>{
  const f=$('photo').files[0];imgURL=null;imgBlob=null;if(!f)return;
- $('photoLabel').textContent='Preparing your photo\u2026';
- imgReady=shrinkPhoto(f).then(p=>{imgURL=p.url;imgBlob=p.blob;$('photoLabel').textContent='Photo added';})
-  .catch(()=>{$('photo').value='';$('photoLabel').textContent='Snap or choose a photo';toast('Couldn\u2019t use that photo. Try another one, or a screenshot of it.');});
+ setLabel('One moment\u2026');
+ imgReady=shrinkPhoto(f).then(p=>{imgURL=p.url;imgBlob=p.blob;setLabel('Photo added');})
+  .catch(()=>{$('photo').value='';setLabel('Take a photo');toast('Couldn\u2019t use that photo. Try another one, or a screenshot of it.');});
  // A photo is enough to start: the agent works out the rest.
  imgReady.then(()=>{if(imgURL)write();});
 };
 const noteBtn=()=>{$('describe').hidden=!$('note').value.trim();};
 $('note').addEventListener('input',noteBtn);
-$('examples').addEventListener('click',noteBtn);
 $('describe').onclick=()=>write();
 let writing=false;
+const setLabel=t=>{$('photoLabel').textContent=t;};
 async function write(){
  if(writing)return;
  const note=$('note').value.trim();
  await imgReady;
  if(!note&&!imgURL){$('note').focus();return;}
- writing=true;const b=$('describe');b.disabled=true;$('aiState').textContent=imgURL&&!note?'Your agent is looking at your photo\u2026':'Your agent is writing\u2026';
- let d;try{d=await agentDescribe(note,0,imgBlob);}finally{b.disabled=false;writing=false;}
- if(!d){$('aiState').textContent='Add a few words about it, like "kids bike, blue", and your agent writes the rest.';$('note').focus();return;}
+ writing=true;const b=$('describe');b.disabled=true;$('snapFace').classList.add('think');$('aiState').textContent=imgURL&&!note?'Your agent is looking at your photo\u2026':'Your agent is writing\u2026';
+ let d;try{d=await agentDescribe(note,0,imgBlob);}finally{b.disabled=false;writing=false;$('snapFace').classList.remove('think');}
+ if(!d){$('aiState').textContent='Add a few words, like "kids bike, blue".';$('note').focus();return;}
  $('aiState').textContent='';
  draft={...d,circle:4,img:imgURL,note,answers:{},touched:false};
  renderDraft();
 }
+const ends=d=>({lo:Math.max(1,Math.round((d.low||d.price*.8)*.6)),hi:Math.max(5,Math.round((d.high||d.price*1.2)*1.4))});
+// The price line: slide it anywhere, with the fair range marked.
+function paintScale(){
+ const {lo,hi}=ends(draft),at=n=>Math.max(0,Math.min(100,(n-lo)/(hi-lo)*100)),r=$('dSlide');
+ r.min=lo;r.max=hi;r.value=draft.price;
+ $('fair').style.left=at(draft.low||lo)+'%';$('fair').style.right=100-at(draft.high||hi)+'%';
+ $('pvRange').textContent=draft.low&&draft.high?`fair price ${sgd(draft.low)}\u2013${sgd(draft.high)}`:'';
+}
+function setPrice(p){draft.price=p;draft.priced=true;$('pvPrice').innerHTML=`<i>S$</i>${Math.round(p)}`;autoRow();}
 function renderDraft(){
  document.querySelector('.compose').hidden=true;
- const qs=draft.qs||[];
- $('draft').innerHTML=`<div class="card">
- ${draft.img?`<img class="big" src="${draft.img}" alt="">`:''}
- <div class="sum" style="margin:0"><b id="pvPrice" style="font:800 30px Outfit,sans-serif;color:var(--plum)">${sgd(draft.price)}</b><span class="range" id="pvRange">${draft.low&&draft.high?`fair price ${sgd(draft.low)}\u2013${sgd(draft.high)}`:''}</span></div>
- <h2 id="pvTitle" style="font-size:21px;margin-top:6px">${esc(draft.title)}</h2>
- <p id="pvDesc" style="margin:6px 0 0">${esc(draft.desc)}</p>
- <p class="hint" id="pvWhy">${esc(draft.reason||'')}</p>
- ${qs.map((q,i)=>`<p class="q" id="q${i}">${esc(q.q)}</p><div class="chips" role="group" aria-labelledby="q${i}" style="margin-top:6px">${q.options.map(o=>`<button type="button" data-qi="${i}" data-qa="${esc(o)}" aria-pressed="${draft.answers[q.q]===o}">${esc(o)}</button>`).join('')}</div>`).join('')}
- <p class="muted" id="dState" aria-live="polite" style="margin:8px 0 0"></p>
+ const qs=draft.qs||[],look={title:draft.title,cat:draft.cat,img:draft.img};
+ $('draft').innerHTML=`<div class="poster ${tone(look)}" id="dPic">${draft.img?`<img class="photo big" src="${draft.img}" alt="Your photo">`:draw(artOf(look))}</div><div class="sheet-in">
+ <h2 id="pvTitle">${esc(draft.title)}</h2>
+ <p id="pvDesc" style="margin-top:10px">${esc(draft.desc)}</p>
+ <div class="price-now"><b class="pr" id="pvPrice"><i>S$</i>${Math.round(draft.price)}</b><span class="muted" id="pvRange"></span></div>
+ <div class="scale"><u id="fair"></u><input id="dSlide" type="range" step="1" aria-label="Asking price, S$"></div>
+ ${qs.map((q,i)=>`<p class="q" id="q${i}">${esc(q.q)}</p><div class="chips" role="group" aria-labelledby="q${i}">${q.options.map(o=>`<button type="button" data-qi="${i}" data-qa="${esc(o)}" aria-pressed="${draft.answers[q.q]===o}">${esc(o)}</button>`).join('')}</div>`).join('')}
+ <p class="muted" id="dState" aria-live="polite" style="margin-top:8px"></p>
+ <label class="seen">Seen by<select id="dCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===draft.circle?' selected':''}>${v}</option>`).join('')}</select></label>
  <p class="err" id="dErr" hidden></p>
- <div class="row" style="margin-top:16px"><label class="pick"><span class="vh">Who can see it</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 7M21 20a6 6 0 0 0-4-5.6"/></svg><select id="dCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===draft.circle?' selected':''}>${v}</option>`).join('')}</select></label></div>
- <button id="publish" class="wide" style="margin-top:10px">List my item</button>
- <details class="more"><summary>Edit details</summary>
+ <button id="publish" class="go">Put it on my shelf</button>
+ <details><summary>Edit details</summary>
  <label for="dTitle">Title</label><input id="dTitle" value="${esc(draft.title)}">
  <label for="dDesc">Description</label><textarea id="dDesc" rows="3">${esc(draft.desc)}</textarea>
  <div class="two"><div><label for="dPrice">Price, S$</label><input id="dPrice" type="number" inputmode="decimal" value="${Math.round(draft.price)}"></div>
  <div><label for="dFloor">Lowest, S$ (secret)</label><input id="dFloor" type="number" inputmode="decimal" value="${Math.round(draft.floor)}"></div></div>
  <label for="dCompete">Buyers</label>
  <select id="dCompete"><option value="0">One at a time</option><option value="1">Let several compete</option></select>
- <div id="dAutoRow"${draft.price>AUTO_MAX?' hidden':''}><label for="dAuto">Accept offers for me at or above, S$</label><input id="dAuto" type="number" inputmode="decimal" placeholder="Leave blank and your agent always asks you"></div>
+ <div id="dAutoRow"${draft.price>AUTO_MAX?' hidden':''}><label for="dAuto">Accept offers for me at or above, S$</label><input id="dAuto" type="number" inputmode="decimal" placeholder="Leave blank to always be asked"></div>
  <div class="two"><div><label for="dCat">Category</label><input id="dCat" value="${esc(draft.cat)}"></div>
  <div><label for="dCond">Condition</label><input id="dCond" value="${esc(draft.cond)}"></div></div>
  </details>
  <button class="link wide" id="discard">Start again</button></div>`;
+ paintScale();render();
  $('publish').onclick=publish;$('discard').onclick=closeDraft;
  $('dCircle').onchange=()=>{draft.circle=+$('dCircle').value;};
+ // Sliding the price keeps the secret lowest in step, unless the seller set it.
+ $('dSlide').oninput=()=>{const p=+$('dSlide').value,k=draft.floor/draft.price;setPrice(p);$('dPrice').value=p;if(!draft.floored){draft.floor=Math.max(1,Math.min(p,Math.round(p*k)))||1;$('dFloor').value=draft.floor;}};
  $('draft').querySelector('details').addEventListener('input',e=>{
+  if(e.target.id==='dPrice'){setPrice(+e.target.value||0);$('dSlide').value=draft.price;return;}
+  if(e.target.id==='dFloor'){draft.floored=true;return;}
   draft.touched=true;
   if(e.target.id==='dTitle')$('pvTitle').textContent=e.target.value;
   if(e.target.id==='dDesc')$('pvDesc').textContent=e.target.value;
-  if(e.target.id==='dPrice'){$('pvPrice').textContent=sgd(+e.target.value||0);autoRow();}
  });
  $('draft').onclick=e=>{const b=e.target.closest('[data-qi]');if(b)answer(+b.dataset.qi,b.dataset.qa,b);};
- $('draft').scrollIntoView({block:'start'});
+ scrollTo(0,0);
 }
 // Accepting for you is only offered on cheap items.
 const autoRow=()=>{$('dAutoRow').hidden=+$('dPrice').value>AUTO_MAX;};
@@ -902,21 +1103,28 @@ function answer(i,a,btn){
   if(n!==answerN||draft!==dr)return;
   $('dState').textContent='';
   if(!v)return;
+  // Words the seller typed and a price or lowest they set are theirs; the rest follows the answers.
   if(!dr.touched){
-   Object.assign(dr,{title:v.title,desc:v.desc,cat:v.cat,cond:v.cond,price:v.price,low:v.low,high:v.high,floor:v.floor,reason:v.reason,kw:v.kw?.length?v.kw:dr.kw});
-   $('pvTitle').textContent=dr.title;$('pvDesc').textContent=dr.desc;$('pvPrice').textContent=sgd(dr.price);
-   $('pvRange').textContent=dr.low&&dr.high?`fair price ${sgd(dr.low)}\u2013${sgd(dr.high)}`:'';$('pvWhy').textContent=dr.reason||'';
-   $('dTitle').value=dr.title;$('dDesc').value=dr.desc;$('dPrice').value=Math.round(dr.price);autoRow();$('dFloor').value=Math.round(dr.floor);$('dCat').value=dr.cat;$('dCond').value=dr.cond;
+   Object.assign(dr,{title:v.title,desc:v.desc,cat:v.cat,cond:v.cond,kw:v.kw?.length?v.kw:dr.kw});
+   $('pvTitle').textContent=dr.title;$('pvDesc').textContent=dr.desc;
+   $('dTitle').value=dr.title;$('dDesc').value=dr.desc;$('dCat').value=dr.cat;$('dCond').value=dr.cond;
   }
+  Object.assign(dr,{low:v.low,high:v.high});
+  if(!dr.priced){
+   setPrice(v.price);dr.priced=false;$('dPrice').value=Math.round(dr.price);autoRow();
+   if(!dr.floored){dr.floor=v.floor;$('dFloor').value=Math.round(v.floor);}
+  }
+  paintScale();
  },draft.by==='quick mode'?0:500);
 }
 function closeDraft(){draft=null;answerN++;$('draft').innerHTML='';document.querySelector('.compose').hidden=false;render();}
-// After publishing: back to an empty note, and the new listing opened at the top of My listings.
+// After publishing: back to an empty note, and the new listing drops onto the shelf.
 function listed(l,hits){
- $('note').value='';$('photo').value='';$('photoLabel').textContent='Snap or choose a photo';imgURL=null;imgBlob=null;imgReady=Promise.resolve();noteBtn();
- closeDraft();$('aiState').textContent='';
- const el=document.querySelector(`#mine details[data-k="m${l.id}"]`);if(el){el.open=true;el.scrollIntoView({block:'center'});}
- toast(hits?'Listed. A buyer\u2019s agent is already interested.':'Listed. Your agent is watching for buyers.');
+ $('note').value='';$('photo').value='';setLabel('Take a photo');imgURL=null;imgBlob=null;imgReady=Promise.resolve();noteBtn();
+ justListed=l.id;$('mine')._h=null;closeDraft();$('aiState').textContent='';
+ document.querySelector(`#mine [data-open="${l.id}"]`)?.scrollIntoView({block:'center'});
+ toast(hits?'On your shelf. A buyer is already interested.':'On your shelf. Your agent is watching for buyers.');
+ setTimeout(()=>{justListed=null;},900);
 }
 function publish(){
  const pe=priceError(+$('dPrice').value,+$('dFloor').value);
@@ -928,13 +1136,28 @@ function publish(){
  S.listings.push(l);findMatches();
  render();listed(l,S.deals.filter(d=>d.lid===l.id).length);
 }
-$('mine').onchange=e=>{const id=e.target.dataset.fresh;if(id&&SERVER)return api('PATCH','/listings/'+id,{fresh:e.target.checked}).then(load);if(id){const l=S.listings.find(x=>x.id==id);l.fresh=e.target.checked;logL(l,'agent',l.fresh?'Keep-it-fresh switched on.':'Keep-it-fresh switched off. I\u2019ll leave the price alone.');render();}};
-$('mine').addEventListener('click',e=>{
- const ed=e.target.dataset.edit;if(ed){editing=editing==ed?null:+ed;forceMine=true;render();if(editing)$('eTitle').focus();e.stopImmediatePropagation();return;}
- if(e.target.dataset.cancel){editing=null;forceMine=true;render();e.stopImmediatePropagation();}
+$('item').onchange=e=>{const id=e.target.dataset.fresh;if(!id)return;
+ if(SERVER)return api('PATCH','/listings/'+id,{fresh:e.target.checked}).then(load);
+ const l=S.listings.find(x=>x.id==id);l.fresh=e.target.checked;logL(l,'agent',l.fresh?'I\u2019ll drop the price if nobody bites.':'I\u2019ll leave the price alone.');render();};
+$('item').addEventListener('input',e=>{if(e.target.id!=='gMax')return;const ok=+e.target.value<=AUTO_MAX;$('gAutoRow').hidden=!ok;if(!ok)$('gAuto').checked=false;});
+$('item').addEventListener('click',e=>{
+ const t=e.target.closest('button');if(!t)return;const v=t.dataset;
+ if(v.edit){editing=+v.edit;renderItem(true);$('item').scrollTop=0;}
+ else if(v.cancel){editing=null;renderItem(true);}
+ else if(v.pause){
+  const l=S.listings.find(x=>x.id==v.pause),st=l.status==='live'?'paused':'live';
+  if(SERVER)return api('PATCH','/listings/'+l.id,{status:st}).then(load);
+  l.status=st;logL(l,'agent',st==='live'?'Relisted.':'Paused. Hidden from buyers.');render();
+ }else if(v.get1){const l=S.listings.find(x=>x.id==v.get1),d=myLive(l.id);return d?.stage==='spotted'?interest(d.id):getIt(l,l.price,false);}
+ else if(v.get){getting=+v.get;renderItem(true);$('gMax').focus();$('gMax').select();}
+ else if(v.getcancel){getting=null;renderItem(true);}
 });
-$('mine').addEventListener('submit',async e=>{
+$('item').addEventListener('submit',async e=>{
  e.preventDefault();
+ if(e.target.matches('form.get')){
+  const max=+$('gMax').value;if(!(max>0)){toast('Set a top price above S$0.');return;}
+  return getIt(S.listings.find(x=>x.id==e.target.dataset.getform),max,$('gAuto').checked,$('gAsk').value.trim()||undefined);
+ }
  const id=+e.target.dataset.form,l=S.listings.find(x=>x.id===id);
  const ch={title:$('eTitle').value.trim(),desc:$('eDesc').value,price:+$('ePrice').value,floor:+$('eFloor').value,circle:+$('eCircle').value,compete:$('eCompete').value==='1'};
  const pe=priceError(ch.price,ch.floor)||(!ch.title?'A listing needs a title.':'');
@@ -943,10 +1166,10 @@ $('mine').addEventListener('submit',async e=>{
   const r=await fetch('/listings/'+id,{method:'PATCH',headers:{'content-type':'application/json','x-person':me},body:JSON.stringify(ch)});
   const j=await r.json().catch(()=>({}));
   if(!r.ok){$('eErr').textContent=j.message||'Could not save.';$('eErr').hidden=false;return;}
-  editing=null;forceMine=true;await load();toast('Saved. Your agent is using the new details.');return;
+  editing=null;await load();toast('Saved. Your agent is using the new details.');return;
  }
  if(ch.price!==l.price)logL(l,'agent',`You changed the price from ${sgd(l.price)} to ${sgd(ch.price)}.`);
- Object.assign(l,ch);editing=null;forceMine=true;findMatches();render();toast('Saved.');
+ Object.assign(l,ch);editing=null;findMatches();render();toast('Saved.');
 });
 $('deals').addEventListener('submit',e=>{
  const f=e.target.closest('form.reply');if(!f)return;e.preventDefault();e.stopImmediatePropagation();
@@ -955,39 +1178,21 @@ $('deals').addEventListener('submit',e=>{
  api('POST',`/deals/${id}/moves`,{type:f.dataset.reply?'answer':'ask',text}).then(()=>{i.value='';toast(f.dataset.reply?'Sent. Your agent passed it on.':'Asked. You\u2019ll see the answer here.');$('deals')._h=null;return load();});
 });
 $('deals').onsubmit=e=>{
- const own=e.target.closest('form.own');
- if(own){e.preventDefault();const p=+own.querySelector('input').value;if(!(p>0))return toast('Set a price above S$0.');
-  return api('POST',`/deals/${own.dataset.own}/confirm`,{yes:true,price:p}).then(r=>{ownPrice=null;toast(decided(r,S.deals.find(d=>d.id==own.dataset.own)));$('deals')._h=null;return load();});}
+ if(e.target.closest('form.own')){e.preventDefault();return document.activeElement?.blur();}
  const f=e.target.closest('form.say');if(!f)return;e.preventDefault();
  const i=f.querySelector('input'),text=i.value.trim();if(!text)return i.focus();
  api('POST',`/deals/${f.dataset.say}/messages`,{text}).then(()=>{i.value='';return load();});
 };
-$('feedQ').oninput=()=>{forceFeed=true;render();};
 async function getIt(l,max,auto,ask){
  const r=await api('POST','/watches',{listing:l.id,max,ask,auto_yes:auto}).catch(()=>null);if(!r)return;
- getting=null;forceFeed=true;
+ closeItem();
  toast(r.deals?.length?(auto?'Your agent is asking, and will make the offer for you within this price.':'Your agent is asking about it. You decide in Deals.'):'You\u2019re next in line. Your agent starts when the seller is free.');
  await load();
 }
-$('feed').onclick=e=>{
- const t=e.target.closest('button');if(!t)return;
- if(t.dataset.get1){const l=S.listings.find(x=>x.id==t.dataset.get1),d=myLive(l.id);return d?.stage==='spotted'?interest(d.id):getIt(l,l.price,false);}
- if(t.dataset.get){getting=+t.dataset.get;forceFeed=true;render();$('gMax').focus();$('gMax').select();}
- if(t.dataset.getcancel){getting=null;forceFeed=true;render();}
-};
-// "Make the offer for me" is only there for cheap items.
-$('feed').addEventListener('input',e=>{if(e.target.id!=='gMax')return;const ok=+e.target.value<=AUTO_MAX;$('gAutoRow').hidden=!ok;if(!ok)$('gAuto').checked=false;});
 function interest(id){
  if(!SERVER){const d=S.deals.find(x=>x.id==id);d.stage='talking';logL(S.listings.find(x=>x.id===d.lid),'agent','Your agent got in touch.');toast('Your agent is asking about it. You decide after.');return render();}
- return api('POST',`/deals/${id}/interest`).then(r=>{toast(r.state==='spotted'?'You\u2019re next in line. Your agent starts when the seller is free.':'Your agent is asking about it. You decide in Deals.');forceFeed=true;$('deals')._h=null;return load();});
+ return api('POST',`/deals/${id}/interest`).then(r=>{toast(r.state==='spotted'?'You\u2019re next in line. Your agent starts when the seller is free.':'Your agent is asking about it. You decide in Deals.');$('deals')._h=null;return load();});
 }
-$('feed').onsubmit=async e=>{
- const f=e.target.closest('form.get');if(!f)return;e.preventDefault();
- const max=+$('gMax').value;if(!(max>0)){toast('Set a top price above S$0.');return;}
- const l=S.listings.find(x=>x.id==f.dataset.getform);
- await getIt(l,max,$('gAuto').checked,$('gAsk').value.trim()||undefined);
-};
-$('mine').onclick=e=>{const id=e.target.dataset.pause;if(id&&SERVER){const l=S.listings.find(x=>x.id==id);return api('PATCH','/listings/'+id,{status:l.status==='live'?'paused':'live'}).then(load);}if(id){const l=S.listings.find(x=>x.id==id);l.status=l.status==='live'?'paused':'live';logL(l,'agent',l.status==='live'?'Relisted.':'Paused. Hidden from buyers.');render();}};
 // What to say after a person's yes or own price.
 function decided(r,d){
  const l=S.listings.find(x=>x.id===d.lid),buyer=l.seller!=='you',other=buyer?PEOPLE[l.seller].name:PEOPLE[S.wants.find(x=>x.id===d.wid).who].name;
@@ -995,6 +1200,16 @@ function decided(r,d){
  if(r.yes?.[buyer?'buyer':'seller']!==true)return`${other} can\u2019t do that price. ${sgd(r.price)} still works.`;
  return buyer?`Offer sent. Waiting for ${other}.`:`${other} knows you\u2019re happy with ${sgd(r.price)}. Waiting for them.`;
 }
+// Move the price on a deal: the big number, the button and any warning follow at once.
+function setOwn(form,p){
+ const d=S.deals.find(x=>x.id==form.dataset.own),l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid),side=l.seller==='you'?'s':'b',i=form.querySelector('input'),card=form.closest('.deal');
+ own.set(d.id,{base:d.price,p});
+ if(+i.value!==p)i.value=p||'';
+ i.style.setProperty('--n',Math.max(1,String(p||'').length));
+ const y=card.querySelector('[data-yes]');if(y)y.textContent=yesLabel(d,side,!!d.ok?.[side==='s'?'b':'s'],p);
+ const n=card.querySelector('[data-warn]'),t=warn(d,l,w,side,p);n.textContent=t;n.hidden=!t;
+}
+$('deals').addEventListener('input',e=>{const f=e.target.closest('form.own');if(f)setOwn(f,Math.round(+e.target.value)||0);});
 $('deals').onclick=e=>{
  const t=e.target.closest('button');if(!t)return;
  if(t.dataset.slot)return api('POST',`/deals/${t.dataset.deal}/moves`,{type:'pickup',slot:t.dataset.slot}).then(()=>{toast('Pickup time sent.');return load();});
@@ -1005,8 +1220,7 @@ $('deals').onclick=e=>{
   return go(`/deals/${t.dataset.pass}/confirm`,{yes:false,reason:'not_for_me'},'Done. Your agent won\u2019t bring this one up again.');
  }
  if(t.dataset.askmore){const x=$('deals').querySelector(`details[data-k="ask${t.dataset.askmore}"]`);x.open=true;return x.querySelector('input').focus();}
- if(t.dataset.ownopen){ownPrice=+t.dataset.ownopen;render();const i=$('own'+ownPrice);i.focus();return i.select();}
- if(t.dataset.owncancel){ownPrice=null;return render();}
+ if(t.dataset.step){const f=t.closest('form.own'),i=f.querySelector('input'),v=+i.value||0,by=v<50?1:v<200?5:10;return setOwn(f,Math.max(1,v+by*t.dataset.step));}
  if(t.dataset.bundle)return go(`/deals/${t.dataset.deal}/bundle`,{listing:+t.dataset.bundle},'Your agent is asking about both together.');
  if(t.dataset.swap)return go(`/deals/${t.dataset.deal}/moves`,{type:'swap',listing:+t.dataset.swap,price:0},'Swap offered. The seller decides.');
  if(t.dataset.hold)return go(`/deals/${t.dataset.deal}/moves`,{type:'hold',days:+t.dataset.hold},'Hold requested.');
@@ -1023,7 +1237,8 @@ $('deals').onclick=e=>{
  if(SERVER){
   const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid),buyer=w.who==='you',other=buyer?PEOPLE[l.seller].name:PEOPLE[w.who].name;
   if(n&&buyer){noAsk=d.id;return render();}
-  return api('POST',`/deals/${d.id}/confirm`,{yes:!!y}).then(r=>{
+  const p=ownOf(d);if(y&&!(p>0))return toast('Set a price above S$0.');
+  return api('POST',`/deals/${d.id}/confirm`,{yes:!!y,price:y&&p!==d.price?p:undefined}).then(r=>{own.delete(d.id);$('deals')._h=null;
    toast(!y?`Done. You passed on ${other}.`:decided(r,d));
    return load();});
  }
@@ -1047,18 +1262,18 @@ $('addWant').onclick=async()=>{
   }
   return addServerWant(w);
  }
- S.wants.push({id:++seq,who:'you',...w});$('want').value='';
+ S.wants.push({id:++seq,who:'you',...w});$('want').value='';$('addWant').hidden=true;
  findMatches();
  const hits=S.deals.filter(d=>S.wants.find(x=>x.id===d.wid)?.who==='you'&&d.stage==='spotted').length;
- $('wantState').textContent=hits?`Spotted ${hits} for you, see Deals.`:'Watching. Nothing yet.';
+ $('wantState').textContent=hits?`Found ${hits} for you, in Deals.`:'Watching. Nothing yet.';
  render();
 };
 
 let pendingWant=null;
 async function addServerWant(w){
- const r=await api('POST','/watches',{q:w.q,words:w.words,category:w.cat,max:w.max});$('want').value='';
- if(r.deals?.length)$('wantState').textContent=`Spotted ${r.deals.length} for you, see Deals.`;
- else if(r.near?.length)$('wantState').innerHTML=`Watching. Nothing in your budget yet. Close: ${r.near.map(l=>`${esc(l.title)} at ${sgd(l.price)}`).join(', ')}, over your ${sgd(w.max)}. Raise your top price below if you'd pay that.`;
+ const r=await api('POST','/watches',{q:w.q,words:w.words,category:w.cat,max:w.max});$('want').value='';$('addWant').hidden=true;
+ if(r.deals?.length)$('wantState').textContent=`Found ${r.deals.length} for you, in Deals.`;
+ else if(r.near?.length)$('wantState').innerHTML=`Watching. Nothing in your budget yet. Close: ${r.near.map(l=>`${esc(l.title)} at ${sgd(l.price)}`).join(', ')}, over your ${sgd(w.max)}. Tap it below to raise your top price.`;
  else $('wantState').textContent='Watching. I\u2019ll tell you when something turns up.';
  return load();
 }
@@ -1066,22 +1281,21 @@ $('wantState').onclick=async e=>{
  const t=e.target.closest('button');if(!t||!pendingWant)return;
  const w=pendingWant;pendingWant=null;
  if(t.dataset.addnew)return addServerWant(w);
- await api('PATCH','/watches/'+t.dataset.merge,{max:w.max});$('want').value='';
+ await api('PATCH','/watches/'+t.dataset.merge,{max:w.max});$('want').value='';$('addWant').hidden=true;
  $('wantState').textContent=`Updated. Your agent now goes up to ${sgd(w.max)}.`;load();
 };
 function renderWants(){
  if(wEditing!=null)return; // don't wipe the box while the buyer types
- const ws=S.wants.filter(w=>w.who==='you'&&!w.hidden&&!w.done);
- $('wantEx').hidden=ws.length>0;
- setHTML($('myWants'),ws.map(w=>`<div class="watch"><span><span class="muted">${w.listing?'Interested in':'Watching'}</span> ${esc(w.label||w.q)} <span class="muted">· up to ${sgd(w.max)}</span></span>
-  ${SERVER?`<button type="button" class="ghost" data-wedit="${w.id}" aria-label="Change ${esc(w.label||w.q)}">Change</button>`:''}</div>`).join(''));
+ const ws=S.wants.filter(w=>w.who==='you'&&!w.hidden&&!w.done&&!w.listing).reverse();
+ $('wantEx').hidden=ws.length>0||!!$('want').value;
+ setHTML($('myWants'),ws.map(w=>`<div class="watch"><button type="button" class="pill"${SERVER?` data-wedit="${w.id}"`:''} aria-label="Watching for ${esc(w.label||w.q)}, up to ${sgd(w.max)}. Change">${esc(w.label||w.q)} <span>up to ${sgd(w.max)}</span></button></div>`).join(''));
 }
 $('myWants').onclick=async e=>{
  const t=e.target.closest('button');if(!t||!SERVER)return;
  if(t.dataset.wstop){wEditing=null;await api('DELETE','/watches/'+t.dataset.wstop);toast('Stopped watching.');$('myWants')._h=null;return load();}
  if(t.dataset.wedit){
   const w=S.wants.find(x=>x.id==t.dataset.wedit);wEditing=w.id;
-  t.closest('.watch').outerHTML=`<form class="watch" data-wform="${w.id}" style="flex-wrap:wrap"><span style="flex:1 1 100%">${esc(w.label||w.q)}</span><label for="wMax" style="margin:0">Up to S$</label><input id="wMax" type="number" min="1" inputmode="decimal" value="${w.max}" style="max-width:90px"><button type="submit">Save</button><button type="button" class="ghost" data-wstop="${w.id}">Stop</button><button type="button" class="link" data-wcancel="1">Cancel</button></form>`;
+  t.closest('.watch').outerHTML=`<form class="watch" data-wform="${w.id}"><b style="flex:1 1 100%">${esc(w.label||w.q)}</b><label for="wMax">Up to S$</label><input id="wMax" type="number" min="1" inputmode="decimal" value="${w.max}"><button type="submit">Save</button><button type="button" class="ghost" data-wstop="${w.id}">Stop</button><button type="button" class="link" data-wcancel="1">Cancel</button></form>`;
   $('myWants')._h=null;$('wMax').focus();$('wMax').select();
  }
  if(t.dataset.wcancel){wEditing=null;$('myWants')._h=null;renderWants();}
@@ -1180,8 +1394,6 @@ async function load(){
  });
  S.wants=S.wants.filter(w=>!w.hidden||S.deals.some(d=>d.wid===w.id));
  render();
- $('theirWants').innerHTML=S.wants.filter(w=>w.who!=='you'&&!w.hidden).map(w=>`<li><b>${esc(PEOPLE[w.who]?.name||'Someone')}</b>${w.outside?' <span class="tag">outside agent</span>':''}: ${esc(w.q)}</li>`).join('')||'<li class="muted">Nobody yet.</li>';
- renderWants();
 }
 async function serverPublish(){
  const price=+$('dPrice').value,floor=+$('dFloor').value,btn=$('publish'),label=btn.textContent;
@@ -1224,12 +1436,12 @@ async function boot(){
  const qs=new URLSearchParams(location.search);
  try{me=qs.get('as')||sessionStorage.getItem('cm-as')||localStorage.getItem('cm-as')||'you';}catch(e){}
  let ppl=[];
- const av=()=>{const n=ppl.find(p=>p.id===me)?.name||'You';$('whoAv').textContent=n[0].toUpperCase();$('who').setAttribute('aria-label',`${n}. Switch person and settings`);document.title=`${n} · Corner market`;};
+ const av=()=>{const n=ppl.find(p=>p.id===me)?.name||'You';closeItem();own.clear();$('whoAv').textContent=n[0].toUpperCase();$('who').setAttribute('aria-label',`${n}. Switch person and settings`);document.title=`${n} · Corner market`;};
  const people=async()=>{ppl=await fetch('/api/people').then(r=>r.json());if(!ppl.some(p=>p.id===me))me='you';
   $('as').innerHTML=ppl.map(p=>`<option value="${esc(p.id)}"${p.id===me?' selected':''}>${esc(p.name)}${p.demo?' (demo)':''}</option>`).join('');av();};
  await people();refreshPeople=people;
- $('asWrap').hidden=false;
- const switchTo=id=>{me=id;PREFS=null;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
+ $('asWrap').hidden=false;$('joinWrap').hidden=false;$('sheetT').classList.add('vh');
+ const switchTo=id=>{me=id;PREFS=null;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants','tell','theirWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
   if(qs.has('as')){qs.delete('as');history.replaceState(null,'',location.pathname+(qs.size?'?'+qs:'')+location.hash);}return load();};
  $('as').onchange=()=>switchTo($('as').value);
  $('newWho').onsubmit=async e=>{e.preventDefault();const name=$('newName').value.trim();if(!name)return $('newName').focus();
@@ -1242,7 +1454,7 @@ async function boot(){
  if(scs?.scenarios?.length){$('scWrap').hidden=false;$('scPick').innerHTML=scs.scenarios.map(x=>`<option value="${esc(x.id)}">${esc(x.title)}</option>`).join('');
   const sh=()=>{const x=scs.scenarios.find(y=>y.id===$('scPick').value);$('scWhat').textContent=x?`${x.what} Open windows as: ${x.windows}.`:'';};sh();$('scPick').onchange=sh;
   $('scGo').onclick=async()=>{const r=await api('POST','/api/scenario',{id:$('scPick').value});try{sessionStorage.setItem('cm-sc',JSON.stringify(r));}catch(e){}
-   await people();showScenario();$('sheet').close?.();toast('Situation loaded. Open more windows from the menu to play every part.');for(const k of ['mine','feed','deals','myWants'])$(k)._h=null;load();};
+   await people();showScenario();$('sheet').close?.();toast('Situation loaded. Open more windows from the menu to play every part.');for(const k of ['mine','feed','deals','myWants','tell','theirWants'])$(k)._h=null;load();};
   if(scs.pace_seconds)live1=`Live mode: agents make one move every ${scs.pace_seconds} seconds. `;}
  $('foot').textContent=live1+'Everyone on this server shares one demo market, and demo neighbours say yes on their own. Nothing is really bought or sold.';
  showScenario();
@@ -1260,14 +1472,14 @@ async function boot(){
 function showScenario(){
  let sc=null;try{sc=JSON.parse(sessionStorage.getItem('cm-sc')||'null');}catch(e){}
  $('scNote').hidden=!sc;if(!sc)return;
- $('scNote').innerHTML=`<b>${esc(sc.title)}</b><br>${esc(sc.what)} <span class="muted">Windows: ${esc(sc.windows)}.</span> <button class="link" id="scX" style="padding:0 4px;min-height:0">Hide</button>`;
+ $('scNote').innerHTML=`<b>${esc(sc.title)}</b> <span class="muted">Windows: ${esc(sc.windows)}.</span> <button class="link" id="scX" style="padding:0 4px;min-height:0">Hide</button>`;
  $('scX').onclick=()=>{try{sessionStorage.removeItem('cm-sc');}catch(e){}showScenario();};
 }
 
 // ---------- boot ----------
 boot();
-const h=location.hash.slice(1);if(['sell','buy','deals','open'].includes(h))show(h);
-addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(['sell','buy','deals','open'].includes(t))show(t);});
+const h=location.hash.slice(1);show(TABS.includes(h)?h:'buy');
+addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(TABS.includes(t)&&t!==tabNow)show(t);});
 }
 </script>
 </body>

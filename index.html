@@ -83,17 +83,16 @@ header{position:absolute;inset:0 0 auto;z-index:3;padding:calc(10px + env(safe-a
 .who{width:48px;padding:0;background:var(--dark);color:#fff;border-radius:50%;font:800 18px var(--f)}
 body[data-tab=open] header{color:#fff}body.drafting header{color:#141a3c}body[data-tab=open] .brand .ag{--c:#ffb3cf}
 /* the three rooms, each painted its own colour */
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,1fr);background:var(--page);padding-bottom:var(--safe)}
-/* the bar is the page's own colour, and what scrolls under it fades out instead of being cut off */
-nav.tabs::before{content:'';position:absolute;inset:auto 0 100%;height:28px;background:linear-gradient(to top,var(--page),transparent);pointer-events:none}
-nav.tabs button{display:grid;place-items:center;align-content:center;gap:1px;height:var(--navh);padding:0;border-radius:0;background:none;color:color-mix(in srgb,var(--ink) 78%,var(--page));font:700 13px/1.2 var(--f);position:relative;isolation:isolate}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:var(--safe);pointer-events:none}
+/* there is no bar: the page shows through to the bottom edge, and each icon has an outline and each word a small tag, like stickers, so it reads over any picture */
+nav.tabs button{--rim:var(--card);pointer-events:auto}nav.tabs svg{overflow:visible;stroke:var(--rim);stroke-width:9px;stroke-linejoin:round;paint-order:stroke fill}nav.tabs b{font-weight:inherit;background:var(--rim);border-radius:7px;padding:0 6px 1px}
+nav.tabs button{display:grid;place-items:center;align-content:center;gap:1px;height:var(--navh);padding:0;border-radius:0;background:none;color:var(--ink);font:700 13px/1.2 var(--f);position:relative;isolation:isolate}
 nav.tabs button::before{content:'';position:absolute;inset:5px 10px;border-radius:20px;z-index:-1}
-nav.tabs button[aria-selected=true]{color:var(--ink)}nav.tabs button[aria-selected=true]::before{background:var(--mine)}
-body:not(.drafting) nav.tabs [aria-selected=true]::before{background:var(--card)}
+nav.tabs [aria-selected=true]{color:var(--card);--rim:var(--ink)}nav.tabs [aria-selected=true]::before{background:var(--ink);box-shadow:0 0 0 3px var(--card)}
 nav.tabs button:active{transform:none}
 nav.tabs svg{width:28px;height:28px}
 nav .n{position:absolute;top:7px;left:calc(50% + 8px);background:var(--hot);color:#141a3c;border-radius:99px;min-width:22px;padding:0 6px;font:800 14px/22px var(--f)}
-main{padding-bottom:calc(var(--navh) + var(--safe))}#tab-buy{padding-bottom:28px}
+main{padding-bottom:calc(var(--navh) + var(--safe))}
 .field{background:var(--field);position:relative;overflow:hidden;padding:calc(74px + env(safe-area-inset-top)) 18px 22px}
 .in{max-width:1160px;margin:auto;position:relative}
 .sec{padding:26px 18px 0}
@@ -347,11 +346,11 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
 .toast{position:fixed;inset:auto auto calc(var(--navh) + var(--safe) + 14px) 50%;transform:translateX(-50%);margin:0;border:0;background:#141a3c;color:#fff;padding:14px 20px;border-radius:18px;font-weight:650;font-size:16px;width:max-content;max-width:min(92vw,480px);box-shadow:0 6px 24px #0005;z-index:9}
 @media(min-width:760px){
  :root{--navh:0px}
- nav.tabs{position:absolute;inset:14px auto auto 50%;transform:translateX(-50%);width:360px;border-radius:18px;overflow:hidden;background:var(--card)}nav.tabs::before{display:none}
- body:not(.drafting) nav.tabs [aria-selected=true]::before{background:var(--mine)}
+ nav.tabs{position:absolute;inset:14px auto auto 50%;transform:translateX(-50%);width:360px;border-radius:18px;overflow:hidden;background:var(--card);pointer-events:auto}
+ nav.tabs b{background:none;padding:0}nav.tabs [aria-selected=true]{color:var(--ink)}nav.tabs [aria-selected=true]::before{background:var(--mine);box-shadow:none}
  nav.tabs button{height:52px;display:flex;justify-content:center;align-items:center;gap:8px;font-size:16px}nav .n{position:static}
  nav.tabs button::before{inset:4px;border-radius:14px}
- nav.tabs svg{width:24px;height:24px}
+ nav.tabs svg{width:24px;height:24px;stroke:none}
  .field{padding-top:104px}#tab-deals{padding:104px 24px 48px}
  .ask{max-width:620px}.compose .in{max-width:620px}.compose h1{text-align:center}main .sec.in{padding-inline:0}.shelf{margin-inline:0}
  .wall{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.tile:first-child{grid-column:span 2;aspect-ratio:auto}
@@ -375,9 +374,9 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  <button class="who" id="who" aria-haspopup="dialog" aria-label="You and your settings"><span id="whoAv">Y</span></button></div>
 </div></header>
 <nav role="tablist" class="tabs" aria-label="Sections">
- <button role="tab" data-tab="buy" aria-selected="true" style="--mine:var(--pink)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path d="M4 4h12v12H4zM18 4h6v6h-6zM18 12h6v12h-6zM4 18h12v6H4z"/></svg>Around</button>
- <button role="tab" data-tab="sell" aria-selected="false" style="--mine:var(--butter)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 4h8l2 4h5v16H3V8h5zm4 6a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zm0 3a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5z"/></svg>Sell</button>
- <button role="tab" data-tab="deals" aria-selected="false" style="--mine:var(--sky)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M2 23v-7a6 6 0 0 1 12 0 6 6 0 0 1 12 0v7zM6 14v4h2.500v-4zm13.500 0v4H22v-4z"/></svg>Deals<span class="n" id="dealN" hidden>0</span></button>
+ <button role="tab" data-tab="buy" aria-selected="true" style="--mine:var(--pink)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path d="M4 4h12v12H4zM18 4h6v6h-6zM18 12h6v12h-6zM4 18h12v6H4z"/></svg><b>Around</b></button>
+ <button role="tab" data-tab="sell" aria-selected="false" style="--mine:var(--butter)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 4h8l2 4h5v16H3V8h5zm4 6a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zm0 3a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5z"/></svg><b>Sell</b></button>
+ <button role="tab" data-tab="deals" aria-selected="false" style="--mine:var(--sky)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M2 23v-7a6 6 0 0 1 12 0 6 6 0 0 1 12 0v7zM6 14v4h2.500v-4zm13.500 0v4H22v-4z"/></svg><b>Deals</b><span class="n" id="dealN" hidden>0</span></button>
 </nav>
 
 <main>

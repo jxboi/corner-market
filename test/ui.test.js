@@ -711,35 +711,48 @@ test('on a phone: a quiet Deals screen is compact, says what the agent is doing,
   assert.deepEqual(p.errors, []);
 });
 
-test('on a phone: the menu is the page\u2019s own colour, with one rounded pill for the tab you\u2019re on', { skip }, async () => {
+test('on a phone: the menu has no background, pictures show behind it, and its icons stand out over anything', { skip }, async () => {
   const p = await phone('you');
   const look = () => p.evaluate(() => {
-    const css = (e, x) => getComputedStyle(e, x), nav = document.querySelector('nav.tabs'), on = [...nav.querySelectorAll('button')].filter(b => css(b, '::before').backgroundColor !== 'rgba(0, 0, 0, 0)');
-    const pill = on[0] && css(on[0], '::before'), i = document.createElement('i'); i.style.color = 'var(--field)'; document.body.append(i); const room = css(i).color; i.remove();
-    return { nav: css(nav).backgroundColor, page: css(document.body).backgroundColor, room, line: css(nav).boxShadow, fade: css(nav, '::before').backgroundImage, pills: on.map(b => b.dataset.tab), pill: pill?.backgroundColor, round: parseFloat(pill?.borderTopLeftRadius), top: parseFloat(pill?.top) };
+    const css = (e, x) => getComputedStyle(e, x), nav = document.querySelector('nav.tabs'), clear = 'rgba(0, 0, 0, 0)';
+    const cv = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+    const lum = c => { cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const [r, g, b] = [...cv.getImageData(0, 0, 1, 1).data].map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+    const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+    const i = document.createElement('i'); i.style.color = 'var(--field)'; document.body.append(i); const room = css(i).color; i.remove();
+    return { nav: css(nav).backgroundColor === clear && css(nav).backgroundImage === 'none' && css(nav).boxShadow === 'none' && css(nav, '::before').content === 'none', page: css(document.body).backgroundColor, room,
+      tabs: [...nav.querySelectorAll('button')].map(b => { const s = css(b.querySelector('svg')), w = css(b.querySelector('b')), pill = css(b, '::before');
+        return { t: b.dataset.tab, on: b.getAttribute('aria-selected') === 'true', pill: pill.backgroundColor === clear ? 0 : parseFloat(pill.borderTopLeftRadius), ring: pill.boxShadow !== 'none', text: w.backgroundColor === clear ? 0 : contrast(w.color, w.backgroundColor), icon: contrast(s.color, s.stroke), iconRim: parseFloat(s.strokeWidth), order: s.paintOrder }; }) };
   });
+  const check = (s, on, where) => {
+    assert.ok(s.nav, `${where}: nothing is painted behind the menu`);
+    for (const b of s.tabs) {
+      assert.ok(b.text >= 7 && b.icon >= 7 && b.iconRim >= 6, `${where}: ${b.t} stands out from what is behind it`);
+      assert.match(b.order, /^stroke/, 'the outline sits behind the shape');
+      assert.equal(b.on, b.t === on); assert.equal(b.pill >= 14 && b.ring, b.t === on, `${where}: only the tab you're on has a pill`);
+    }
+  };
   for (const colorScheme of ['light', 'dark']) {
     await p.emulateMedia({ colorScheme });
     for (const t of ['buy', 'sell', 'deals', 'open']) {
       await tab(p, t);
       const s = await look();
-      assert.equal(s.nav, s.page, `${t}: the menu matches the page in ${colorScheme}`);
-      assert.equal(s.line, 'none'); assert.match(s.fade, /gradient/);
-      if (t === 'open') { assert.deepEqual(s.pills, []); continue; }
-      assert.equal(s.page, s.room, `${t} is its own colour all the way down`);
-      assert.deepEqual(s.pills, [t]); assert.notEqual(s.pill, s.nav, 'the pill stands out'); assert.ok(s.round >= 14 && s.top > 0);
+      check(s, t, `${t} in ${colorScheme}`);
+      if (t !== 'open') assert.equal(s.page, s.room, `${t} is its own colour all the way down`);
       await shot(p, `menu-${t}-${colorScheme}`);
     }
   }
-  // Checking a listing is a plain page, so the menu is plain there too.
+  // Pictures reach the bottom edge of the screen, and can still be tapped below the icons.
   await p.emulateMedia({ colorScheme: 'light' });
-  await tab(p, 'sell'); await p.fill('#note', 'kids bike, blue'); await p.click('#describe'); await p.waitForSelector('#publish');
-  const s = await look();
-  assert.equal(s.nav, s.page); assert.notEqual(s.page, s.room); assert.deepEqual(s.pills, ['sell']); assert.notEqual(s.pill, s.nav);
-  // The last row of the wall can be scrolled clear of the fade.
-  await tab(p, 'buy'); await p.evaluate(() => scrollTo(0, 1e6));
+  await p.addStyleTag({ content: ':root{--safe:34px!important}' });
+  await tab(p, 'buy'); await p.evaluate(() => scrollTo(0, 0));
+  const at = await p.evaluate(() => ({ low: !!document.elementFromPoint(20, innerHeight - 4)?.closest('.tile'), icon: document.elementFromPoint(innerWidth / 2, innerHeight - 34 - 30)?.closest('button')?.dataset.tab }));
+  assert.deepEqual(at, { low: true, icon: 'sell' });
+  // The last row can be scrolled clear of the icons.
+  await p.evaluate(() => scrollTo(0, 1e6));
   const gap = await p.evaluate(() => document.querySelector('nav.tabs').getBoundingClientRect().top - document.querySelector('#feed').getBoundingClientRect().bottom);
-  assert.ok(gap >= 27, `the last row clears the fade: ${gap}`);
+  assert.ok(gap >= -1, `the last row clears the icons: ${gap}`);
+  await tab(p, 'sell'); await p.fill('#note', 'kids bike, blue'); await p.click('#describe'); await p.waitForSelector('#publish');
+  check(await look(), 'sell', 'checking a listing');
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });

@@ -16,7 +16,7 @@ let server, base, telegram, log, app;
 test.before(async () => {
   const api = await tg.start();
   Object.assign(process.env, { MARKET_DATA: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cm-tg-')), 'market.json'), MARKET_TIMER: 'off', MARKET_LOG: 'off', MARKET_LOG_FILE: 'off', MARKET_ENV_FILE: 'off',
-    TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_API_BASE: api, ALERT_BUNDLE_SECONDS: '0', MARKET_URL: 'http://192.168.1.20:8787' });
+    CORNER_MARKET_TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_API_BASE: api, ALERT_BUNDLE_SECONDS: '0', MARKET_URL: 'http://192.168.1.20:8787' });
   delete process.env.OPENROUTER_API_KEY;
   app = require('../server/server'); ({ server, telegram, log } = app);
   await new Promise(ok => server.listen(0, ok));
@@ -119,7 +119,7 @@ test('only a resident can connect, and only their own', async () => {
 test('the token, chat ids and connect codes never reach the log or the app', async () => {
   const c = await code('you');
   // An unreachable Telegram is the case most likely to print a URL.
-  const lines = [], t = createTelegram({ market: () => app.market, onChange() {}, appUrl: () => 'http://x', retryMs: 1, log: (...a) => lines.push(JSON.stringify(a)), env: { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_API_BASE: 'http://127.0.0.1:1' } });
+  const lines = [], t = createTelegram({ market: () => app.market, onChange() {}, appUrl: () => 'http://x', retryMs: 1, log: (...a) => lines.push(JSON.stringify(a)), env: { CORNER_MARKET_TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_API_BASE: 'http://127.0.0.1:1' } });
   t.start(); await until(() => lines.length); t.stop();
   const all = log.lines.join('\n') + lines.join('\n') + JSON.stringify((await call('GET', '/api/view', 'you')).body) + JSON.stringify((await call('GET', '/api/health', 'you')).body);
   assert.match(all, /telegram connected who=you/);
@@ -129,9 +129,10 @@ test('the token, chat ids and connect codes never reach the log or the app', asy
 test('no token, or a bad one, just leaves Telegram off', async () => {
   const make = env => { const lines = []; const t = createTelegram({ market: () => app.market, onChange() {}, appUrl: () => '', env, log: (...a) => lines.push(a.join(' ')) }); return { t, lines }; };
   assert.equal(make({}).t.on, false); assert.equal(make({}).t.link('you'), null);
-  const bad = make({ TELEGRAM_BOT_TOKEN: 'paste-me-here' });
+  assert.equal(make({ TELEGRAM_BOT_TOKEN: TOKEN }).t.on, false, 'another project\u2019s token, copied over with its .env, is never used');
+  const bad = make({ CORNER_MARKET_TELEGRAM_BOT_TOKEN: 'paste-me-here' });
   assert.equal(bad.t.on, false); assert.match(bad.lines[0], /look like a bot token/); assert.ok(!bad.lines[0].includes('paste-me-here'));
-  const wrong = make({ TELEGRAM_BOT_TOKEN: '999:' + 'z'.repeat(35), TELEGRAM_API_BASE: process.env.TELEGRAM_API_BASE });
+  const wrong = make({ CORNER_MARKET_TELEGRAM_BOT_TOKEN: '999:' + 'z'.repeat(35), TELEGRAM_API_BASE: process.env.TELEGRAM_API_BASE });
   wrong.t.start(); await until(() => wrong.lines.length);
   assert.match(wrong.lines[0], /refused the bot token/); assert.equal(wrong.t.status('you').on, false);
 });

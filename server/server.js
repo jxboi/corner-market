@@ -368,7 +368,7 @@ const scheduler = createScheduler({
   replyAll: m => { if (!llm.on) return m.replyAll(); kickAgents(); return 0; }
 });
 
-// Alerts outside the app: a Telegram bot each person connects themselves. Off without TELEGRAM_BOT_TOKEN.
+// Alerts outside the app: a Telegram bot each person connects themselves. Off without CORNER_MARKET_TELEGRAM_BOT_TOKEN.
 // It only ever calls out to Telegram, so the market needs no public web address.
 const telegram = createTelegram({
   market: () => market, onChange: save,
@@ -389,7 +389,7 @@ if (PACE > 0 && !llm.on) setInterval(paceStep, PACE * 1000).unref?.();
 if (require.main === module) server.listen(PORT, () => {
   log.info(`Corner market on http://localhost:${PORT}`, { data: DATA, log: log.file || 'terminal only', day: market.s.day });
   log.info(llm.on ? `AI on: agents use ${llm.model} through OpenRouter` : 'AI off (no OPENROUTER_API_KEY): agents use their scripted logic');
-  if (telegram.on) telegram.start(); else log.info('Telegram alerts off (no TELEGRAM_BOT_TOKEN)');
+  if (telegram.on) telegram.start(); else log.info('Telegram alerts off (no CORNER_MARKET_TELEGRAM_BOT_TOKEN)');
   if (PACE > 0) log.info(`live pace: agents make one move every ${PACE} s`);
   if (TIMER_ON) { scheduler.start(); log.info(`timer on: a market day every ${DAY_MINUTES} min, checking every ${CHECK_SECONDS} s`); }
   else log.info('timer off: days only move with "Skip ahead a day"');

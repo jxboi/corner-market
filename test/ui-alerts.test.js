@@ -18,7 +18,7 @@ test.before(async () => {
   if (skip) return;
   const api = await tg.start();
   Object.assign(process.env, { MARKET_DATA: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cm-uial-')), 'market.json'), MARKET_TIMER: 'off', MARKET_LOG: 'off', MARKET_LOG_FILE: 'off', MARKET_ENV_FILE: 'off',
-    TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_API_BASE: api, ALERT_BUNDLE_SECONDS: '0' });
+    CORNER_MARKET_TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_API_BASE: api, ALERT_BUNDLE_SECONDS: '0' });
   delete process.env.OPENROUTER_API_KEY; delete process.env.MARKET_URL;
   app = require('../server/server'); server = app.server;
   await new Promise(ok => server.listen(0, ok));

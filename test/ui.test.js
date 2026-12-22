@@ -437,6 +437,27 @@ test('bundle, swap and hold: one tap each from the deal\u2019s More options, and
   await p.context().close(); await r.context().close();
 });
 
+test('swap with no cash: the buyer\u2019s one tap on "Make offer: swap" agrees it', { skip }, async () => {
+  const post = (who, path, body) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-person': who }, body: JSON.stringify(body) }).then(r => r.json());
+  const l = await post('you', '/listings', { title: 'Bird table', desc: 'Wooden.', price: 24, floor: 16, cat: 'Other', circle: 4 });
+  const mine = await post('alex', '/listings', { title: 'Fern cuttings', desc: 'Six.', price: 12, floor: 8, cat: 'Home', circle: 4 });
+  await post('alex', '/watches', { listing: l.id, max: 17 });
+  const [a, r] = [await phone('alex'), await phone('you')];
+  await tab(a, 'deals'); await tab(r, 'deals');
+  const card = p => p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: 'Bird table' }) });
+  await card(a).locator('summary', { hasText: 'More options' }).click();
+  await card(a).locator(`[data-swap="${mine.id}"]`).click();
+  await card(r).locator('[data-swapok]').click();
+  await card(a).locator('[data-yes]', { hasText: 'Make offer: swap' }).click();
+  await card(a).locator('form.say').waitFor();
+  assert.match(await card(a).innerText(), /Swap, no cash/);
+  await card(a).locator('[data-collected]').click();
+  await a.waitForFunction(() => /Swapped with Robin/.test(document.querySelector('#deals').textContent));
+  assert.doesNotMatch(await card(a).innerText(), /S\$0/);
+  assert.deepEqual([...a.errors, ...r.errors], []);
+  await a.context().close(); await r.context().close();
+});
+
 test('Agents tab: a ready-to-paste Claude setup and HTTP snippet for this server, and a watch that lets the market haggle', { skip }, async () => {
   const H = { 'content-type': 'application/json', 'x-person': 'you' };
   await fetch(base + '/listings', { method: 'POST', headers: H, body: JSON.stringify({ title: 'Pine desk', desc: 'Small pine desk.', price: 30, floor: 22, cat: 'Furniture', circle: 4, compete: true }) });

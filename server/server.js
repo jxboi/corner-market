@@ -63,14 +63,14 @@ const kickAgents = () => { if (llm.on) { runner.kick().catch(e => log.error('age
 function answerPending() {
   for (const d of market.s.deals) {
     if (!d.question || d.question.tried || !['talking', 'ready'].includes(d.state)) continue;
-    const l = market.listing(d.lid);
+    const l = market.effL(d); // for a bundle, every item in it
     if (market.s.people[l.seller]?.outside) continue;
     d.question.tried = true;
     const m = market, q = d.question.text;
     ai.answerQuestion(llm, l, q).then(a => {
       if (!a || market !== m || d.question?.text !== q) return;
       m.record(d, 'seller', 'answer', null, a, false); d.question = null;
-      m.log(l, 'I answered a buyer\u2019s question from your listing.');
+      m.log(m.listing(d.lid), 'I answered a buyer\u2019s question from your listing.');
       save(); flush();
     }).catch(e => log.warn('ai answer failed', { deal: d.id, err: e.message }));
   }

@@ -481,7 +481,7 @@ async function agentDescribe(note,floor,imgBlob,answers=[]){
    if(note||opts.images){
    const v=await sample.json(
 `You are a friendly personal selling agent for a neighbourhood second-hand marketplace in Singapore. Work out what the item is from the seller's ${opts.images?'photo and ':''}note and write the listing.
-Be honest: mention any faults they mention or that are visible, invent no facts. Keep the description to 2-3 short sentences, warm and plain.
+Be honest: mention any faults they mention or that are visible, invent no facts: don't say it works, powers on or is well looked after unless they say so. If something makes it unsafe (say, broken brakes), say it must be fixed before use and never suggest who could use it as it is. Keep the description to 2-3 short sentences, warm and plain.
 Suggest a fair second-hand price in SGD for selling locally, a realistic range, and a lowest acceptable price around 70-80% of it.
 Pick a category from: ${CATS().join(', ')}, Other. Write 3-6 lowercase search keywords.
 ${answers.length?'The seller answered: '+answers.map(a=>a.q+' '+a.a).join('; ')+'. Ask no more questions.':'If the answers would really change the listing or price, ask at most 3 quick questions with 2-4 short tap-able answers each.'}
@@ -740,9 +740,10 @@ function sellerStatus(l){
  if(l.status==='sold')return['',''];
  if(l.status==='paused')return['Paused',''];
  const ds=dealsOn(l.id);
+ const swp=d=>d.swap?.state==='agreed';
  const offer=ds.filter(d=>d.stage==='ready'&&!d.ok?.s&&d.ok?.b).sort((a,b)=>b.price-a.price)[0];
- if(offer)return[`${sgd(offer.price)} offered`,'hot'];
- const rd=ds.find(d=>d.stage==='ready');if(rd)return rd.ok?.s?['Waiting for buyer','']:[`${sgd(rd.price)} looks likely`,'hot'];
+ if(offer)return[swp(offer)?'Swap offered':`${sgd(offer.price)} offered`,'hot'];
+ const rd=ds.find(d=>d.stage==='ready');if(rd)return rd.ok?.s?['Waiting for buyer','']:[swp(rd)?'Swap looks likely':`${sgd(rd.price)} looks likely`,'hot'];
  const t=ds.filter(d=>d.stage==='talking').length;
  if(t)return[`${t} interested`,''];
  return[`${l.views} view${l.views===1?'':'s'}`,''];
@@ -752,7 +753,7 @@ const queued=l=>S.wants.some(w=>w.who==='you'&&!w.done&&w.listing===l.id);
 function buyerStatus(l){
  if(!SERVER)return'';
  const d=myLive(l.id);
- if(d)return d.stage==='spotted'?(d.waiting?'Next in line':'Found for you'):d.stage==='talking'?'Agents chatting':d.ok.b?`You offered ${sgd(d.price)}`:`${sgd(d.price)} looks likely`;
+ if(d)return d.stage==='spotted'?(d.waiting?'Next in line':'Found for you'):d.stage==='talking'?'Agents chatting':d.swap?.state==='agreed'?(d.ok.b?'You offered a swap':'Swap looks likely'):d.ok.b?`You offered ${sgd(d.price)}`:`${sgd(d.price)} looks likely`;
  return queued(l)?'Next in line':'';
 }
 const tile=l=>{const st=buyerStatus(l);return`<button type="button" class="tile ${tone(l)}${l.img?' has-photo':''}" data-open="${l.id}">${pic(l)}${price(l.price)}${st?`<span class="st">${esc(st)}</span>`:''}<span class="cap">${esc(l.title)}</span></button>`;};
@@ -922,7 +923,8 @@ function dealCard(d){
   const theirs=!!d.ok?.[them],autoMine=d.autoYes?.[you==='s'?'seller':'buyer'],p=ownOf(d);
   // What people asked and heard back, so the decision doesn't need the chat opened.
   const qa=d.msgs.filter(m=>m.type==='ask'||m.type==='answer').slice(/What condition is it in/.test(d.msgs[0]?.text||'')?2:0).slice(-2);
-  const facts=`<dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd>${you==='b'&&l.desc?`<dt>Details</dt><dd>${esc(l.desc)}</dd>`:''}</dl>
+  const facts=d.bundle?.items[0]?.condition?`<dl class="facts">${d.bundle.items.map(i=>`<dt>${esc(i.title)}</dt><dd>${esc(i.condition)}${you==='b'&&i.description?`. ${esc(i.description)}`:''}</dd>`).join('')}</dl>
+  ${pickupHTML(d,you,o1)}${swapLine(d)}${qa.length?`<div class="chat">${qa.map(m=>bubble(m,l,w,you)).join('')}</div>`:''}`:`<dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd>${you==='b'&&l.desc?`<dt>Details</dt><dd>${esc(l.desc)}</dd>`:''}</dl>
   ${pickupHTML(d,you,o1)}${swapLine(d)}${qa.length?`<div class="chat">${qa.map(m=>bubble(m,l,w,you)).join('')}</div>`:''}`;
   if(you&&youYes)return`<article class="deal"><div class="body">${mini(`${you==='s'?'To':'From'} ${esc(other)}`)}${path(d,'you',otherId)}
   <div class="sum">${sw?'<span class="pr">Swap</span>':price(d.price)}<span>${autoMine?'Your agent said yes for you, as you asked.':you==='b'?'You made this offer.':'You\u2019re happy with this.'} Waiting for ${esc(o1)}.</span></div>
@@ -936,7 +938,7 @@ function dealCard(d){
  }
  if(d.stage==='done'){
   const pk=d.pickup?.state==='agreed'?d.pickup:null,cash=sw&&!d.price?'Swap, no cash':`${you==='b'?'Bring':'Collect'} ${sgd(d.price)} cash`;
-  if(!SERVER||!you||d.collected)return`<article class="deal"><div class="body">${mini(`${sgd(d.price)}, ${you==='b'?'bought from':'sold to'} ${esc(other)}`)}${!SERVER&&you?`<p class="muted" style="margin-top:8px">Arrange pickup with ${esc(o1)}.</p>`:''}${all('What the agents said')}</div></article>`;
+  if(!SERVER||!you||d.collected)return`<article class="deal"><div class="body">${mini(sw?`Swapped with ${esc(other)}${d.price?`, plus ${sgd(d.price)}`:''}`:`${sgd(d.price)}, ${you==='b'?'bought from':'sold to'} ${esc(other)}`)}${!SERVER&&you?`<p class="muted" style="margin-top:8px">Arrange pickup with ${esc(o1)}.</p>`:''}${all('What the agents said')}</div></article>`;
   return`<article class="deal ticket"><div class="stub"><div><div class="when">${pk?esc(pk.slot):'Pick a time'}</div><p class="where">${pk?esc(you==='s'?pk.place.replace('the seller\u2019s door','your door'):pk.place):`with ${esc(other)}${d.contactStreet&&!other.includes(d.contactStreet)?`, ${esc(d.contactStreet)}`:''}`}<br>${cash}</p></div>${thumb(l)}</div>
   <div class="body"><h3>${title}</h3><p class="muted">${you==='b'?'From':'To'} ${esc(other)}</p>${path(d,'you',otherId)}${pk?'':pickupHTML(d,you,o1)}${swapLine(d)}${holdLine(d)}
   <div class="chat">${(d.chat||[]).map(c=>{const m=(c.side==='seller')===(you==='s');return`<div class="msg${m?' mine':''}"><p><span class="vh">${m?'You':esc(o1)}: </span>${esc(c.text)}</p></div>`;}).join('')}</div>
@@ -1069,7 +1071,7 @@ function renderDraft(){
  <select id="dCompete"><option value="0">One at a time</option><option value="1">Let several compete</option></select>
  <div id="dAutoRow"${draft.price>AUTO_MAX?' hidden':''}><label for="dAuto">Accept offers for me at or above, S$</label><input id="dAuto" type="number" inputmode="decimal" placeholder="Leave blank to always be asked"></div>
  <div class="two"><div><label for="dCat">Category</label><input id="dCat" value="${esc(draft.cat)}"></div>
- <div><label for="dCond">Condition</label><input id="dCond" value="${esc(draft.cond)}"></div></div>
+ <div><label for="dCond">Condition</label><input id="dCond" maxlength="60" value="${esc(draft.cond)}"></div></div>
  </details>
  <button class="link wide" id="discard">Start again</button></div>`;
  paintScale();render();
@@ -1198,6 +1200,7 @@ function decided(r,d){
  const l=S.listings.find(x=>x.id===d.lid),buyer=l.seller!=='you',other=buyer?PEOPLE[l.seller].name:PEOPLE[S.wants.find(x=>x.id===d.wid).who].name;
  if(r.state==='confirmed')return'Agreed! You both said yes. Sort out pickup in Deals.';
  if(r.yes?.[buyer?'buyer':'seller']!==true)return`${other} can\u2019t do that price. ${sgd(r.price)} still works.`;
+ if(r.swap?.state==='agreed')return buyer?`Swap offered. Waiting for ${other}.`:`${other} knows you\u2019re happy to swap. Waiting for them.`;
  return buyer?`Offer sent. Waiting for ${other}.`:`${other} knows you\u2019re happy with ${sgd(r.price)}. Waiting for them.`;
 }
 // Move the price on a deal: the big number, the button and any warning follow at once.
@@ -1237,7 +1240,7 @@ $('deals').onclick=e=>{
  if(SERVER){
   const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid),buyer=w.who==='you',other=buyer?PEOPLE[l.seller].name:PEOPLE[w.who].name;
   if(n&&buyer){noAsk=d.id;return render();}
-  const p=ownOf(d);if(y&&!(p>0))return toast('Set a price above S$0.');
+  const sw=d.swap?.state==='agreed',p=sw?d.price:ownOf(d);if(y&&!sw&&!(p>0))return toast('Set a price above S$0.'); // a swap may have no cash in it
   return api('POST',`/deals/${d.id}/confirm`,{yes:!!y,price:y&&p!==d.price?p:undefined}).then(r=>{own.delete(d.id);$('deals')._h=null;
    toast(!y?`Done. You passed on ${other}.`:decided(r,d));
    return load();});

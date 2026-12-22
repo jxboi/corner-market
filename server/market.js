@@ -28,6 +28,7 @@ class MarketError extends Error {
 }
 const fail = (status, code, msg) => { throw new MarketError(status, code, msg); };
 
+const COND_MAX = 60;          // characters of condition text
 const PHOTO_MAX = 1_500_000; // characters of data URL, about 1.1 MB of image
 // A photo must be a data:image URL under the size cap. Refuse instead of quietly dropping it.
 const photo = img => {
@@ -35,6 +36,13 @@ const photo = img => {
   if (typeof img !== 'string' || !/^data:image\/(jpeg|png|webp|gif);base64,/.test(img)) fail(422, 'bad_photo', 'The photo must be a JPEG, PNG, WebP or GIF.');
   if (img.length > PHOTO_MAX) fail(413, 'photo_too_large', 'That photo is too large. Try a smaller one.');
   return img;
+};
+// Short labels (condition) are cut at a natural break, never mid-word: "Used - good, with a small crac" -> "Used - good".
+const clipPhrase = (s, n) => {
+  s = String(s ?? '').replace(/\s+/g, ' ').trim();
+  if (s.length <= n) return s;
+  const cut = s.slice(0, n + 1), at = Math.max(...[...cut.matchAll(/[,;:.(\u2013\u2014]|\s-\s/g)].map(m => m.index), 0);
+  return (at >= 4 ? cut.slice(0, at) : cut.slice(0, Math.max(cut.lastIndexOf(' '), 0)) || s.slice(0, n)).replace(/[\s,;:.(-]+$/, '');
 };
 const words = s => String(s ?? '').toLowerCase().match(/[a-z]+/g) || [];
 // Every price in the market is in Singapore dollars.
@@ -135,7 +143,7 @@ class Market {
       title: String(b.title || '').trim().slice(0, 100) || fail(422, 'bad_title', 'A listing needs a title.'),
       desc: String(b.desc ?? b.description ?? '').slice(0, 1000),
       cat: String(b.cat ?? b.category ?? 'Other').slice(0, 40),
-      cond: String(b.cond ?? b.condition ?? 'Used').slice(0, 60),
+      cond: clipPhrase(b.cond ?? b.condition ?? 'Used', COND_MAX),
       kw: Array.isArray(b.kw ?? b.keywords) ? (b.kw ?? b.keywords).slice(0, 8).map(x => String(x).toLowerCase().slice(0, 30)) : [],
       img: photo(b.img),
       price, floor, circle, compete: !!b.compete, autoYes: autoPrice(b.auto_yes, floor, price), status: 'live', fresh: !p.outside && b.fresh !== false,
@@ -177,10 +185,12 @@ class Market {
     if ('title' in b) l.title = String(b.title).trim().slice(0, 100);
     if ('desc' in b || 'description' in b) l.desc = String(b.desc ?? b.description).slice(0, 1000);
     if ('cat' in b || 'category' in b) l.cat = String(b.cat ?? b.category).slice(0, 40);
-    if ('cond' in b || 'condition' in b) l.cond = String(b.cond ?? b.condition).slice(0, 60);
+    if ('cond' in b || 'condition' in b) l.cond = clipPhrase(b.cond ?? b.condition, COND_MAX);
     if (price !== l.price) this.log(l, `You changed the price from ${sgd(l.price)} to ${sgd(price)}.`);
     if (floor !== l.floor) this.log(l, `You changed your lowest price to ${sgd(floor)}.`);
+    const cut = price < l.price;
     l.price = price; l.floor = floor;
+    if (cut) for (const d of this.dealsFor(l.id)) this.followCut(d);
     if ('circle' in b && +b.circle !== l.circle && !this.person(l.seller).outside) {
       l.circle = +b.circle;
       this.log(l, `Now shown to ${CIRCLES[l.circle].toLowerCase()}.`);
@@ -189,6 +199,20 @@ class Market {
     }
     this.matchListing(l);
     return l;
+  }
+
+  // The seller lowered the asking price while a deal was ready: nobody is left on an older, higher price.
+  // The buyer's yes still counts (it only got cheaper). The seller's yes was to the old price, so they decide again.
+  followCut(d) {
+    if (d.state !== 'ready' || d.swap?.state === 'agreed') return;
+    const ask = this.askOf(d);
+    if (!(d.price > ask)) return;
+    d.price = ask; d.readyDay = this.s.day; delete d.autoYes;
+    d.yes = { seller: null, buyer: d.yes?.buyer === true ? true : null };
+    this.record(d, 'seller', 'counter', ask, `The asking price has come down, so ${sgd(ask)} is the likely price now.`, false);
+    this.notify(d, 'ready', `The asking price dropped, so the likely price is now ${sgd(ask)}, subject to both people's OK.`);
+    for (const side of ['seller', 'buyer']) this.answerForPerson(d, side);
+    this.maybeConfirm(d);
   }
 
   // A watch is what a buyer's agent hunts for. Matches are only shown to the buyer, who taps "I'm interested"
@@ -417,6 +441,13 @@ class Market {
     return side === 'seller' ? this.askOf(d) : null;
   }
 
+  // The price an accept would settle on: what the other side last named, but never more than the asking
+  // price now. So a cut mid-chat reaches a buyer whose offer (or the seller's counter) was made before it.
+  settles(d, by) {
+    const p = this.standing(d, by === 'seller' ? 'buyer' : 'seller');
+    return p == null ? null : Math.min(p, this.askOf(d));
+  }
+
   // Every move from every agent, built-in or outside, goes through here.
   move(dealId, actor, b) {
     const d = this.deal(dealId);
@@ -458,7 +489,7 @@ class Market {
       return this.record(d, side, type, price, text || (side === 'buyer' ? `We can do ${sgd(price)}.` : `Could you do ${sgd(price)}?`), true, !!b.final);
     }
     if (type === 'accept') {
-      const p = this.standing(d, other);
+      const p = this.settles(d, side);
       if (p == null) fail(409, 'nothing_to_accept', 'There is no price on the table yet.');
       if (side === 'seller' && p < this.floorOf(d)) fail(422, 'below_floor', 'That offer is below your lowest price.');
       if (side === 'buyer' && p > this.maxOf(d)) fail(422, 'above_max', 'That price is above your top price.');
@@ -479,6 +510,12 @@ class Market {
     return d;
   }
 
+  // What the two people are deciding on, in words: a price, or a swap with any cash top-up.
+  terms(d) {
+    if (d.swap?.state !== 'agreed') return sgd(d.price);
+    return `a swap for ${this.listing(d.swap.lid).title}${d.price ? ` plus ${sgd(d.price)}` : ''}`;
+  }
+
   // Ready for you: the agents have a likely price and pickup. Nobody has committed; each person now decides.
   ready(d, price) {
     const l = this.listing(d.lid), w = this.watch(d.wid);
@@ -486,8 +523,8 @@ class Market {
     d.yes = { seller: null, buyer: null };
     d.tokens = { seller: token(), buyer: token() };
     this.trace('deal ready', { deal: d.id, listing: l.id });
-    this.log(l, `${sgd(price)} looks likely with ${this.name(w.buyer)}'s agent. Nothing is agreed until you both say yes.`);
-    this.notify(d, 'ready', `Likely price ${sgd(price)}, subject to both people's OK. Send your person the link to look it over and decide.`);
+    this.log(l, `${this.terms(d)} looks likely with ${this.name(w.buyer)}'s agent. Nothing is agreed until you both say yes.`);
+    this.notify(d, 'ready', `${d.swap?.state === 'agreed' ? `Likely: ${this.terms(d)}` : `Likely price ${sgd(price)}`}, subject to both people's OK. Send your person the link to look it over and decide.`);
     this.settlePickup(d);
     for (const side of ['seller', 'buyer']) this.answerForPerson(d, side);
     return this.maybeConfirm(d);
@@ -562,8 +599,8 @@ class Market {
 
   tellOffer(d, side) {
     const l = this.listing(d.lid), w = this.watch(d.wid);
-    if (side === 'buyer') this.log(l, `${this.name(w.buyer)} offers ${sgd(d.price)}. It's up to you now.`);
-    this.notify(d, 'offer', side === 'buyer' ? `The buyer offers ${sgd(d.price)}. Your person can accept with the link.` : `The seller is happy with ${sgd(d.price)}. Your person can make the offer with the link.`, side === 'seller' ? 'buyer' : 'seller');
+    if (side === 'buyer') this.log(l, `${this.name(w.buyer)} offers ${this.terms(d)}. It's up to you now.`);
+    this.notify(d, 'offer', side === 'buyer' ? `The buyer offers ${this.terms(d)}. Your person can accept with the link.` : `The seller is happy with ${this.terms(d)}. Your person can make the offer with the link.`, side === 'seller' ? 'buyer' : 'seller');
   }
 
   maybeConfirm(d) {
@@ -573,8 +610,8 @@ class Market {
     for (const x of this.items(d)) x.status = 'sold';
     if (d.swap?.state === 'agreed') { const sw = this.listing(d.swap.lid); sw.status = 'sold'; this.log(sw, `Swapped for ${l.title}.`); this.endAll(sw, 'no_deal', 'sold_to_other'); }
     this.trace('deal confirmed', { deal: d.id, listing: l.id });
-    this.log(l, `Sold to ${this.name(w.buyer)} for ${sgd(d.price)}. Cash on pickup.`);
-    this.notify(d, 'confirmed', `Agreed: both people said yes at ${sgd(d.price)}. Arrange pickup, cash on collection.`);
+    this.log(l, d.swap?.state === 'agreed' ? `Agreed with ${this.name(w.buyer)}: ${this.terms(d)}.${d.price ? ' Cash on pickup.' : ' No cash needed.'}` : `Sold to ${this.name(w.buyer)} for ${sgd(d.price)}. Cash on pickup.`);
+    this.notify(d, 'confirmed', `Agreed: both people said yes to ${this.terms(d)}. Arrange pickup${d.price ? ', cash on collection' : ''}.`);
     // First to two yeses wins: close any competing deals.
     for (const x of this.items(d)) this.endAll(x, 'no_deal', 'sold_to_other', o => o !== d);
     this.dropSpotted(w);
@@ -610,9 +647,14 @@ class Market {
   effL(d) {
     if (!d.extra?.length) return this.listing(d.lid);
     const ls = this.items(d);
-    return { ...ls[0], title: ls.map(l => l.title).join(' + '), desc: ls.map(l => `${l.title}: ${l.desc}`).join(' '), price: this.askOf(d), floor: this.floorOf(d) };
+    return { ...ls[0], title: ls.map(l => l.title).join(' + '), items: ls.map(l => l.title), cond: ls.map(l => `${l.title}: ${l.cond}`).join('; '), desc: ls.map(l => `${l.title}: ${l.desc}`).join(' '), price: this.askOf(d), floor: this.floorOf(d) };
   }
-  effW(d) { const w = this.watch(d.wid); return d.maxAdd ? { ...w, max: this.maxOf(d) } : w; }
+  effW(d) {
+    const w = this.watch(d.wid);
+    if (!d.extra?.length) return w;
+    const q = this.items(d).map(l => l.title).join(' + '); // the buyer wants all of it, not just the first item
+    return { ...w, q, label: q, max: this.maxOf(d) };
+  }
 
   // "Both for S$30": the buyer adds another listing from the same seller. The current talks close and a
   // bundle deal opens with both items, so the haggle starts fresh on the total.
@@ -796,13 +838,13 @@ class Market {
 
   // ---------- questions about the item: the seller's agent answers from the listing, or asks its person ----------
   answerQuestion(d, q) {
-    const l = this.listing(d.lid);
+    const l = this.effL(d), main = this.listing(d.lid);
     if (this.person(l.seller).outside) { d.question = { text: q, day: this.s.day }; return; }
     const a = agents.answer(l, q, { slots: this.slotsOf(l.seller), place: this.placeFor(l, this.watch(d.wid).buyer) });
     if (a) this.record(d, 'seller', 'answer', null, a, false);
     else {
       d.question = { text: q, day: this.s.day };
-      this.log(l, `${this.name(this.watch(d.wid).buyer)}'s agent asked: "${q}" I didn't know, so I've asked you.`);
+      this.log(main, `${this.name(this.watch(d.wid).buyer)}'s agent asked: "${q}" I didn't know, so I've asked you.`);
     }
   }
 
@@ -961,7 +1003,7 @@ class Market {
     if (d.endDay != null) out.ended_day = d.endDay;
     if (d.autoYes) out.auto_yes = { ...d.autoYes };
     if (d.pickup) out.pickup = { ...d.pickup, by: d.pickup.by };
-    if (d.extra?.length) out.bundle = { items: this.items(d).map(x => ({ id: x.id, title: x.title, price: x.price, img: x.img || undefined, category: x.cat })), asking: this.askOf(d) };
+    if (d.extra?.length) out.bundle = { items: this.items(d).map(x => ({ id: x.id, title: x.title, price: x.price, img: x.img || undefined, category: x.cat, condition: x.cond, description: x.desc })), asking: this.askOf(d) };
     if (d.hold) out.hold = { ...d.hold };
     if (d.swap) { const sw = this.listing(d.swap.lid); out.swap = { state: d.swap.state, top_up: d.swap.topUp, listing: { id: sw.id, title: sw.title, price: sw.price, img: sw.img || undefined, category: sw.cat } }; }
     if (d.question && ACTIVE.includes(d.state)) out.question = { text: d.question.text, waiting_for: 'seller' };
@@ -969,7 +1011,7 @@ class Market {
     if (side === 'buyer') {
       out.watch.q = w.q;
     } else {
-      out.watch = { q: w.label ?? cleanQ(w.q) };
+      out.watch = { q: d.extra?.length ? this.effW(d).label : w.label ?? cleanQ(w.q) };
     }
     // Competing buyers: the buyer learns how many others are talking; the seller sees each of them.
     const rivals = this.dealsFor(l.id).filter(o => o !== d && ACTIVE.includes(o.state));
@@ -999,4 +1041,4 @@ class Market {
   }
 }
 
-module.exports = { Market, MarketError, CIRCLES, words, sgd, cleanQ, CURRENCY, ACTIVE, MAX_MOVES, QUIET_DAYS, YES_DAYS, AUTO_YES_MAX, DAILY_MATCHES, COMPETE_MAX, SLOTS, MEET_PLACE };
+module.exports = { Market, MarketError, clipPhrase, COND_MAX, CIRCLES, words, sgd, cleanQ, CURRENCY, ACTIVE, MAX_MOVES, QUIET_DAYS, YES_DAYS, AUTO_YES_MAX, DAILY_MATCHES, COMPETE_MAX, SLOTS, MEET_PLACE };

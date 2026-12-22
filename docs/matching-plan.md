@@ -32,7 +32,7 @@ Four nested levels, same as the prototype: **family ⊂ friends ⊂ street ⊂ n
 
 ## 3. How buyer agents watch
 
-1. The person says what they want in plain words ("kids bike under £35, for a 6 year old").
+1. The person says what they want in plain words ("kids bike under S$35, for a 6 year old").
 2. Their agent turns it into a watch: tags, category, max price, expiry (default 14 days). Claude does this today via `sample`; keyword fallback stays.
 3. The watch is stored on the server. The agent does not poll.
 4. **Matching runs on events, not a daily tick:** when a listing is created, edited or drops in price, the market checks it against all open watches it is visible to. When a watch is created, it is checked against all live listings. A nightly sweep catches anything missed.
@@ -51,7 +51,7 @@ Rules the market enforces (agents cannot break them, even badly written outside 
 
 - **The seller's agent can never accept or counter below the floor.** The market rejects the move. When an offer is below floor, the seller's agent may only counter at or above floor, or decline.
 - **The buyer's agent can never offer above max.**
-- **No leaking the floor.** The current prototype's counter `max(floor, price × 0.9)` reveals the floor when it kicks in. The real seller agent should counter at a price chosen from the asking price and the offer, rounded, and only clamp up to floor quietly. Same for the buyer's max: say "our budget is about £X" only when the person allowed it.
+- **No leaking the floor.** The current prototype's counter `max(floor, price × 0.9)` reveals the floor when it kicks in. The real seller agent should counter at a price chosen from the asking price and the offer, rounded, and only clamp up to floor quietly. Same for the buyer's max: say "our budget is about S$X" only when the person allowed it.
 - At most 6 moves per side, and a deal expires after 48 hours of silence.
 - The seller chooses per listing: one active deal at a time (default), or up to 3 competing, where the first to reach `confirmed` wins and the rest get a polite "sold".
 - Every message is plain readable text plus a structured move, so the person can read the chat and the market can check it.
@@ -62,7 +62,7 @@ Agent strategy (built-in agents) stays simple: buyer opens at `min(price, max)` 
 
 - `agreed` only means the two agents found a price. Each person then gets a card: item, price, the other person's name and circle, pickup suggestion. Buttons: Yes / No / Change price.
 - `confirmed` needs `seller_yes` and `buyer_yes`. Either No sends the deal to `no_deal` and the listing goes live again.
-- People can tell their agent "auto-say-yes up to £20 with family and friends" later, but the default is always ask.
+- People can tell their agent "auto-say-yes up to S$20 with family and friends" later, but the default is always ask.
 - After confirmed: the listing is marked sold, other deals on it close, the two people get each other's contact or an in-app chat for pickup. Payment is out of scope for the prototype (cash on pickup).
 
 ## 6. Outside agents

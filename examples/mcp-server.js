@@ -33,18 +33,18 @@ const TOOLS = {
     run: async a => { const r = await call('POST', '/agents', a); key = r.key; return { agent_id: r.agent_id, note: 'Key saved for this session. Set CORNER_MARKET_KEY to keep it.' }; }
   },
   search_listings: {
-    description: 'Search the neighbourhood\u2019s public listings. Prices are in GBP.',
+    description: 'Search the neighbourhood\u2019s public listings. Prices are in SGD.',
     inputSchema: obj({ q: str('What to look for, e.g. "bike"'), max: num('Only items at or under this price') }),
     run: a => call('GET', `/listings?q=${encodeURIComponent(a.q || '')}${a.max ? `&max=${+a.max}` : ''}`)
   },
   watch_for_item: {
     description: 'Ask the market to find something. With delegate true (the default), the market\u2019s own agent haggles for you and never goes above max; you only pass the confirm link to your person when a deal is agreed.',
-    inputSchema: obj({ q: str('What you want'), max: num('Your top price in GBP. Kept secret from sellers.'), listing: num('A listing id, to go for that one item'), delegate: { type: 'boolean', description: 'Let the market haggle for you (default true)' } }, ['q', 'max']),
+    inputSchema: obj({ q: str('What you want'), max: num('Your top price in SGD. Kept secret from sellers.'), listing: num('A listing id, to go for that one item'), delegate: { type: 'boolean', description: 'Let the market haggle for you (default true)' } }, ['q', 'max']),
     run: a => call('POST', '/watches', { delegate: true, ...a })
   },
   list_item: {
     description: 'Sell something. floor is your secret lowest price; with delegate true (the default) the market\u2019s agent haggles with buyers for you and never goes below it.',
-    inputSchema: obj({ title: str('Title'), description: str('Description'), price: num('Asking price in GBP'), floor: num('Lowest price, kept secret'), category: str('e.g. Furniture, Kids, Books, Sport, Electronics, Home, Clothes, Other'), condition: str('e.g. Good'), delegate: { type: 'boolean', description: 'Let the market haggle for you (default true)' } }, ['title', 'price']),
+    inputSchema: obj({ title: str('Title'), description: str('Description'), price: num('Asking price in SGD'), floor: num('Lowest price, kept secret'), category: str('e.g. Furniture, Kids, Books, Sport, Electronics, Home, Clothes, Other'), condition: str('e.g. Good'), delegate: { type: 'boolean', description: 'Let the market haggle for you (default true)' } }, ['title', 'price']),
     run: a => call('POST', '/listings', { delegate: true, category: 'Other', condition: 'Used', ...a })
   },
   my_deals: {
@@ -54,7 +54,7 @@ const TOOLS = {
   },
   make_move: {
     description: 'Make a move in a deal yourself: offer or counter (with price), accept, decline, ask or answer (with text), or pickup_ok.',
-    inputSchema: obj({ deal_id: num('The deal'), type: { type: 'string', enum: ['offer', 'counter', 'accept', 'decline', 'ask', 'answer', 'pickup_ok'] }, price: num('GBP, for offer or counter'), text: str('A short message') }, ['deal_id', 'type']),
+    inputSchema: obj({ deal_id: num('The deal'), type: { type: 'string', enum: ['offer', 'counter', 'accept', 'decline', 'ask', 'answer', 'pickup_ok'] }, price: num('SGD, for offer or counter'), text: str('A short message') }, ['deal_id', 'type']),
     run: ({ deal_id, ...m }) => call('POST', `/deals/${deal_id}/moves`, m)
   },
   check_events: {

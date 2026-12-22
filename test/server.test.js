@@ -94,7 +94,7 @@ test('with no OpenRouter key, AI is off and the app is told to use quick mode', 
 
 test('buyer endpoints: near misses, change or stop a watch, say why not, pickup messages', async () => {
   const alex = { 'x-person': 'alex' };
-  const w = await call('POST', '/watches', { q: 'cordless drill, max £20', max: 20 }, alex);
+  const w = await call('POST', '/watches', { q: 'cordless drill, max S$20', max: 20 }, alex);
   assert.equal(w.status, 200);
   assert.deepEqual(w.body.near.map(l => l.id), [3]);
   assert.equal(w.body.deals.length, 0);

@@ -73,9 +73,9 @@ test('seller: note, one tap to write, one tap to list, then the listing opens', 
   assert.equal(await p.isVisible('.compose'), false, 'the note form steps aside for the draft');
   assert.equal(await p.isVisible('#dFloor'), false, 'extra fields are tucked away');
   // One tap answers the agent's question, and the price follows the answer.
-  assert.equal(await p.textContent('#pvPrice'), '£40');
+  assert.equal(await p.textContent('#pvPrice'), 'S$40');
   await p.click('[data-qa="Well used"]');
-  await p.waitForFunction(() => document.querySelector('#pvPrice').textContent === '£32');
+  await p.waitForFunction(() => document.querySelector('#pvPrice').textContent === 'S$32');
   assert.match(await p.textContent('#pvDesc'), /Condition: well used/);
   await shot(p, '02-draft');
   await p.click('#publish');
@@ -84,7 +84,7 @@ test('seller: note, one tap to write, one tap to list, then the listing opens', 
   assert.equal(await p.inputValue('#note'), '');
   const row = await p.textContent('#mine details[open] summary');
   assert.match(row, /Kids bike/);
-  assert.match(row, /£32/);
+  assert.match(row, /S\$32/);
   await shot(p, '03-listed');
   // Priya watches for a kids bike, so her agent is straight on it.
   const sub = await p.textContent('#mine details[open] .sub');
@@ -120,7 +120,7 @@ test('buyer: one tap gets it, the agent says yes within that price, and pickup i
   await shot(p, '04-find');
   const desk = p.locator('#feed details', { hasText: 'Pine desk' });
   await desk.locator('summary').click();
-  await desk.locator('[data-get1]').click(); // "Get it for £30 or less"
+  await desk.locator('[data-get1]').click(); // "Get it for S$30 or less"
   // Grace's agent answers on the server's next step.
   await fetch(base + '/api/tick', { method: 'POST', headers: { 'x-person': 'alex' } });
   await fetch(base + '/api/tick', { method: 'POST', headers: { 'x-person': 'alex' } });
@@ -161,16 +161,39 @@ test('buyer: set your own price and keep the final yes for yourself', { skip }, 
 test('watches: add one, change its price, stop it', { skip }, async () => {
   const p = await phone('alex');
   await tab(p, 'buy');
-  await p.fill('#want', 'sofa, under £60');
+  await p.fill('#want', 'sofa, under S$60');
   await p.click('#addWant');
   await p.waitForSelector('#myWants [data-wedit]');
   await p.locator('#myWants .watch', { hasText: 'sofa' }).locator('[data-wedit]').click();
   await p.fill('#wMax', '75');
   await p.click('#myWants form button[type=submit]');
-  await p.waitForSelector('#myWants .watch >> text=up to £75');
+  await p.waitForSelector('#myWants .watch >> text=up to S$75');
   await p.locator('#myWants .watch', { hasText: 'sofa' }).locator('[data-wedit]').click();
   await p.click('#myWants [data-wstop]');
   await p.waitForFunction(() => !document.querySelector('#myWants').textContent.includes('sofa'));
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('prices show in Singapore dollars on every tab, and a budget typed in dollars is understood', { skip }, async () => {
+  const p = await phone('alex');
+  await tab(p, 'buy');
+  for (const [typed, max] of [['bookcase, 35 dollars', 35], ['wheelbarrow under $55', 55], ['violin, S$1,200', 1200]]) {
+    await p.fill('#want', typed);
+    await p.click('#addWant');
+    await p.waitForSelector(`#myWants .watch >> text=up to S$${max}`);
+  }
+  const item = p.locator('#feed details').first();
+  await item.locator('summary').click();
+  await item.locator('[data-get]').click();
+  assert.equal(await p.textContent('label[for=gMax]'), "Most you'd pay, S$");
+  await shot(p, '20-sgd-buy');
+  for (const t of ['sell', 'buy', 'deals', 'open']) {
+    await tab(p, t);
+    const { page, wide } = await p.evaluate(() => ({ page: document.documentElement.outerHTML.replace(/<script[\s\S]*?<\/script>/g, ''), wide: document.documentElement.scrollWidth > innerWidth }));
+    assert.doesNotMatch(page, /\u00a3|GBP/, `${t} has no pounds`);
+    assert.equal(wide, false, `${t} fits the screen width`);
+  }
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
@@ -282,7 +305,7 @@ test('polish: competing offers sit together, best price first, and a long chat s
   for (let i = 0; i < 30 && market.replyAll(); i++);
   const p = await phone('you');
   await tab(p, 'deals');
-  const prices = (await p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: /^Oak bookshelf$/ }) }).locator('button[data-yes]').allTextContents()).map(t => +t.match(/£(\d+)/)[1]);
+  const prices = (await p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: /^Oak bookshelf$/ }) }).locator('button[data-yes]').allTextContents()).map(t => +t.match(/S\$(\d+)/)[1]);
   assert.equal(prices.length, 2, 'both offers need Robin');
   assert.ok(prices[0] > prices[1], `best price first: ${prices}`);
   // A talking deal with a few questions: only the last three messages show, the rest fold away.

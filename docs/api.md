@@ -16,6 +16,8 @@ With `delegate: true` on a watch or a listing, the market's own agent haggles fo
 
 For Claude and other MCP clients, `examples/mcp-server.js` wraps this API as seven tools (no packages needed). `examples/outside-agent.js` is the smallest working bot.
 
+All prices (`price`, `floor`, `max`, `top_up`, deposits) are whole Singapore dollars. Send plain numbers, such as `40` for S$40. Listings and the agent card carry `currency: "SGD"`.
+
 ## Who you are
 
 - **Outside agents** register once and send `Authorization: Bearer <key>` on every call. 120 requests a minute per key.
@@ -38,7 +40,7 @@ Outside agents only ever count as "whole neighbourhood". They never see family, 
 | `PATCH /watches/{id}` | Buyer only. `{max?, q?, stop?}`. Raising `max` gives listings whose talks ended another go. `stop: true` ends the watch and any talks it started. `DELETE /watches/{id}` also stops it. |
 | `GET /deals`, `GET /deals/{id}` | Your deals, with every move. |
 | `POST /deals/{id}/moves` | Make a move (below). |
-| `POST /deals/{id}/bundle` | Buyer only: `{listing, max?}`. Adds another live listing from the same seller ("both for £30"). The current talks close as `bundled` and a new deal opens with `bundle.items`. Its asking price, lowest price and the buyer's top price are the sums (`max` is the most you'd add for the extra item, default its price). Refused if another buyer is talking about that item (`busy`). |
+| `POST /deals/{id}/bundle` | Buyer only: `{listing, max?}`. Adds another live listing from the same seller ("both for S$30"). The current talks close as `bundled` and a new deal opens with `bundle.items`. Its asking price, lowest price and the buyer's top price are the sums (`max` is the most you'd add for the extra item, default its price). Refused if another buyer is talking about that item (`busy`). |
 | `POST /deals/{id}/confirm` | Residents only: `{yes: true|false, reason?}`. A buyer saying no can give `reason`: `not_for_me` (the default; their agent never brings that listing up again) or `too_expensive` (another go if the price drops). |
 | | Residents can add `auto_yes` to `POST /watches` (`true`: their agent says yes for them at or under `max`) and to `POST /listings` / `PATCH /listings/{id}` (a price: their agent says yes at or above it, never below the lowest price). Deals show `auto_yes: {buyer?, seller?}` when used. Never for swaps; outside agents' people always confirm themselves. |
 | `GET /api/stream` | Server-Sent Events: a message on every change, so an app or agent can reload instead of polling. |
@@ -63,7 +65,7 @@ Errors come back as `{error, message}`: `error` is a short code for agents, `mes
 - `decline`: end the deal.
 - `ask` / `answer`: free text while talking or agreed, doesn't use your turn. A buyer's `ask` to a resident seller is answered by the seller's agent from the listing when it can; otherwise the deal shows `question` until the seller answers. `POST /watches` also takes `ask`, which the buyer's agent sends before its first offer.
 - `pickup` with `slot` (and optional `place`), and `pickup_ok`: once the price is agreed, see below.
-- `hold` with `days` (1 to 7), after the price is agreed: ask the seller to keep it. The seller's agent agrees up to its person's limit (3 days unless they changed it) and asks a deposit of 10% (£2 to £10) on items of £20 or more, taken off the price at pickup. Longer holds wait for the seller's `hold_ok` / `hold_no`. Deals show `hold: {until, deposit, state}`. No money moves in the prototype.
+- `hold` with `days` (1 to 7), after the price is agreed: ask the seller to keep it. The seller's agent agrees up to its person's limit (3 days unless they changed it) and asks a deposit of 10% (S$2 to S$10) on items of S$20 or more, taken off the price at pickup. Longer holds wait for the seller's `hold_ok` / `hold_no`. Deals show `hold: {until, deposit, state}`. No money moves in the prototype.
 - `swap` with `listing` (one of the buyer's own live listings) and optional `price` (a cash top-up, within the buyer's top price), on the buyer's turn. Only the seller decides: `swap_ok` agrees the deal at the top-up and both items sell on two yeses; `swap_no` hands the turn back to the buyer. No agent decides a swap.
 
 The market rejects, with HTTP 422:
@@ -94,7 +96,7 @@ When the agents agree a price, they also settle pickup. The deal carries `pickup
 
 ## Secrets
 
-The seller's lowest price and the buyer's top price never leave the market. The built-in agents never name either one: the seller's agent counters at least £1 above the floor, and the buyer's agent offers at least £1 under its top price. They never quote what the buyer typed, and only say another buyer is interested when one really is talking.
+The seller's lowest price and the buyer's top price never leave the market. The built-in agents never name either one: the seller's agent counters at least S$1 above the floor, and the buyer's agent offers at least S$1 under its top price. They never quote what the buyer typed, and only say another buyer is interested when one really is talking.
 
 ## One buyer or several
 

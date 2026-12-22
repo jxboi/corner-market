@@ -69,12 +69,12 @@ const SCENARIOS = [
   {
     id: 'lowball', title: 'A lowball offer that can\u2019t work',
     windows: 'Robin (seller), Alex',
-    what: 'Alex will pay at most £60 for a sofa Robin won\u2019t sell under £60. The agents try, then stop. Neither secret price is said.',
+    what: 'Alex will pay at most S$60 for a sofa Robin won\u2019t sell under S$60. The agents try, then stop. Neither secret price is said.',
     setup(m) { const l = L(m, 'you', { title: 'Grey 3-seater sofa', desc: 'Cat-free home.', cat: 'Furniture', price: 80, floor: 61, compete: true, kw: ['sofa'] });
       m.createWatch('alex', { q: 'sofa', max: 60 }); return { l }; },
     check(m, { l }) {
       const d = deal(m, l.id, 'alex'); assert.equal(d.state, 'no_deal');
-      for (const mv of d.moves) { assert.doesNotMatch(mv.text, /£61\b/); assert.doesNotMatch(mv.text, /£60\b/); }
+      for (const mv of d.moves) { assert.doesNotMatch(mv.text, /S\$61\b/); assert.doesNotMatch(mv.text, /S\$60\b/); }
     }
   },
   {
@@ -96,7 +96,7 @@ const SCENARIOS = [
     check(m, { l }) { const d = deal(m, l.id, 'jordan'); assert.equal(d.question, null); assert.ok(d.moves.some(x => x.type === 'answer' && /folds flat/.test(x.text))); }
   },
   {
-    id: 'bundle', title: '"Both for £40?"',
+    id: 'bundle', title: '"Both for S$40?"',
     windows: 'Robin (seller), Alex',
     what: 'Alex is getting Robin\u2019s garden chair and adds the matching table. The agents haggle once on the total.',
     setup(m) { const c = L(m, 'you', { title: 'Garden chair', cat: 'Furniture', price: 20, floor: 14 }), t = L(m, 'you', { title: 'Garden table', cat: 'Furniture', price: 30, floor: 22 });

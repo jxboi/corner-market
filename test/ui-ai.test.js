@@ -26,8 +26,8 @@ const fake = http.createServer((req, res) => {
     let out = {};
     if (/selling agent/.test(b.messages[0].content)) {
       out = /answered/.test(text)
-        ? { title: 'Blue kids bike, 20 inch, needs a tune-up', description: 'Blue kids bike with 20 inch wheels. Rides, but needs a tune-up.', category: 'Bikes', condition: 'Needs a tune-up', price: 30, priceLow: 25, priceHigh: 35, floor: 22, priceReason: 'Kids bikes needing work go for £25-£35 locally.', keywords: ['bike', 'kids'], questions: [] }
-        : { title: 'Blue kids bike, 20 inch', description: 'Blue kids bike with 20 inch wheels.', category: 'Bikes', condition: 'Used', price: 40, priceLow: 35, priceHigh: 50, floor: 30, priceReason: 'Similar kids bikes sell for £35-£50 round here.', keywords: ['bike', 'kids'],
+        ? { title: 'Blue kids bike, 20 inch, needs a tune-up', description: 'Blue kids bike with 20 inch wheels. Rides, but needs a tune-up.', category: 'Bikes', condition: 'Needs a tune-up', price: 30, priceLow: 25, priceHigh: 35, floor: 22, priceReason: 'Kids bikes needing work go for S$25-S$35 locally.', keywords: ['bike', 'kids'], questions: [] }
+        : { title: 'Blue kids bike, 20 inch', description: 'Blue kids bike with 20 inch wheels.', category: 'Bikes', condition: 'Used', price: 40, priceLow: 35, priceHigh: 50, floor: 30, priceReason: 'Similar kids bikes sell for S$35-S$50 round here.', keywords: ['bike', 'kids'],
           questions: [{ q: 'Does it ride well?', options: ['Yes', 'Needs a tune-up'] }, { q: 'Stabilisers included?', options: ['Yes', 'No'] }] };
     }
     res.setHeader('content-type', 'application/json');
@@ -69,12 +69,12 @@ test('photo first: one photo, two taps to answer, one tap to list', { skip }, as
   assert.ok(calls[0].hasImage, 'the photo went to the model');
   assert.match(calls[0].text, /only sent a photo/);
   assert.equal(await p.textContent('#pvTitle'), 'Blue kids bike, 20 inch');
-  assert.match(await p.textContent('#pvRange'), /£35.£50/);
+  assert.match(await p.textContent('#pvRange'), /S\$35.S\$50/);
   assert.equal(await p.locator('.q').count(), 2);
   if (process.env.UI_SHOTS) await p.screenshot({ path: path.join(process.env.UI_SHOTS, 'ai-01-photo-draft.png') });
   await p.click('[data-qa="Needs a tune-up"]');
   await p.click('[data-qa="No"]');
-  await p.waitForFunction(() => document.querySelector('#pvPrice').textContent === '£30');
+  await p.waitForFunction(() => document.querySelector('#pvPrice').textContent === 'S$30');
   const last = calls[calls.length - 1].text;
   assert.match(last, /Does it ride well\? Needs a tune-up/);
   assert.match(last, /Stabilisers included\? No/);
@@ -82,7 +82,7 @@ test('photo first: one photo, two taps to answer, one tap to list', { skip }, as
   if (process.env.UI_SHOTS) await p.screenshot({ path: path.join(process.env.UI_SHOTS, 'ai-02-answered.png') });
   await p.click('#publish');
   await p.waitForSelector('#mine details[open]');
-  assert.match(await p.textContent('#mine details[open] summary'), /needs a tune-up.*£30/s);
+  assert.match(await p.textContent('#mine details[open] summary'), /needs a tune-up.*S\$30/s);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

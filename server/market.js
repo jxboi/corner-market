@@ -3,6 +3,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const agents = require('./agents');
+const { SLOTS, DEFAULT_SLOTS, SLOT_HOURS, MEET_PLACE, suggestTime, timeIn, sayWhen, sayPlace, cleanSpot } = require('./pickup');
 const alerts = require('./alerts');
 
 const CIRCLES = { 1: 'Family only', 2: 'Friends and family', 3: 'My street', 4: 'Whole neighbourhood' };
@@ -20,9 +21,6 @@ const WATCH_DAYS = 14;
 //   confirmed  Agreed: both people said yes.
 const ACTIVE = ['talking', 'ready'];
 const COMPETE_MAX = 3;        // buyers haggling at once when the seller lets several compete
-// Pickup times people tick once in their agent's settings. Agents agree the first one both have.
-const SLOTS = ['Weekday evening', 'Saturday morning', 'Saturday afternoon', 'Sunday morning', 'Sunday afternoon'];
-const MEET_PLACE = 'Outside Ada\u2019s corner shop';
 
 class MarketError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
@@ -458,7 +456,7 @@ class Market {
     const l = this.listing(d.lid), w = this.watch(d.wid);
     const type = String(b.type || '');
     const text = String(b.text || '').trim().slice(0, 500);
-    if (type === 'pickup' || type === 'pickup_ok') return this.pickup(d.id, actor, { slot: b.slot, place: b.place, ok: type === 'pickup_ok', text });
+    if (type === 'pickup' || type === 'pickup_ok') return this.pickup(d.id, actor, { slot: b.slot, place: b.place, ok: type === 'pickup_ok', time: b.time, text });
     if (type === 'hold') return this.hold(d, side, { days: b.days, text });
     if (type === 'swap') return this.swap(d, side, { listing: b.listing, price: b.price, text });
     if (['hold_ok', 'hold_no', 'swap_ok', 'swap_no'].includes(type)) {
@@ -767,11 +765,15 @@ class Market {
   }
 
   // ---------- pickup: agents find a time and place that suits both, people only step in when their times don't meet ----------
-  slotsOf(id) { const p = this.s.people[id]; const s = (p?.slots || []).filter(x => SLOTS.includes(x)); return s.length ? s : SLOTS; }
+  slotsOf(id) { const p = this.s.people[id]; const s = (p?.slots || []).filter(x => SLOTS.includes(x)); return s.length ? s : DEFAULT_SLOTS; }
+  // Strangers meet in public unless a resident chose their door. An outside agent has no say either way.
+  placePref(id) { const p = this.s.people[id] || {}; return p.outside ? null : p.place || 'meet'; }
   placeFor(l, buyer) {
-    const sp = this.s.people[l.seller] || {}, bp = this.s.people[buyer] || {};
-    if (sp.place === 'meet' || bp.place === 'meet' || !sp.street) return MEET_PLACE;
-    return `${sp.street}, at the seller\u2019s door`;
+    const { street } = this.s.people[l.seller] || {};
+    const meet = [l.seller, buyer].filter(id => this.placePref(id) === 'meet');
+    if (!meet.length && street) return `${street}, at the seller\u2019s door`;
+    // The seller has the item to carry, so their spot comes first.
+    return meet.map(id => this.s.people[id].spot).find(Boolean) || MEET_PLACE;
   }
   // A new resident for the live simulation: anyone can join as a new person in their own window.
   addPerson(b = {}) {
@@ -783,7 +785,7 @@ class Market {
     return { id, name, street };
   }
 
-  // Each person's own agent settings: the pickup times that suit them, and door or meet somewhere public.
+  // Each person's own agent settings: the pickup times that suit them, their door or a public spot, and which spot.
   setPrefs(id, b) {
     const p = this.person(id);
     if (p.outside) fail(403, 'person_only', 'Only residents have pickup settings.');
@@ -792,10 +794,12 @@ class Market {
       if (!s.length) fail(422, 'bad_slots', 'Pick at least one pickup time.');
       p.slots = SLOTS.filter(x => s.includes(x));
     }
-    if ('place' in b) p.place = b.place === 'meet' ? 'meet' : 'door';
+    if ('place' in b) { if (!['door', 'meet'].includes(b.place)) fail(422, 'bad_place', 'place must be door or meet.'); p.place = b.place; }
+    if ('spot' in b) p.spot = cleanSpot(b.spot);
     if ('holdDays' in b) { const h = Math.round(+b.holdDays); if (!(h >= 0 && h <= 7)) fail(422, 'bad_hold', 'holdDays is 0 to 7.'); p.holdDays = h; }
-    return { slots: this.slotsOf(id), place: p.place || 'door', holdDays: p.holdDays ?? 3 };
+    return this.prefs(id);
   }
+  prefs(id) { const p = this.person(id); return { slots: this.slotsOf(id), place: this.placePref(id), spot: p.spot || '', holdDays: p.holdDays ?? 3 }; }
 
   settlePickup(d) {
     const l = this.listing(d.lid), w = this.watch(d.wid);
@@ -804,28 +808,29 @@ class Market {
     if (sIn && bIn) {
       const both = SLOTS.filter(x => this.slotsOf(s).includes(x) && this.slotsOf(b).includes(x));
       if (both.length) {
-        d.pickup = { slot: both[0], place, state: 'agreed' };
-        this.record(d, 'seller', 'pickup', null, `If our people go ahead, pickup could be ${both[0].toLowerCase()}, ${place.replace(/^./, c => c.toLowerCase())}?`, false);
-        this.record(d, 'buyer', 'pickup_ok', null, `${both[0]} would suit us.`, false);
+        d.pickup = { slot: both[0], time: suggestTime(both[0]), place, state: 'agreed' };
+        this.record(d, 'seller', 'pickup', null, `If our people go ahead, pickup could be ${sayWhen(d.pickup)}, ${sayPlace(place)}?`, false);
+        this.record(d, 'buyer', 'pickup_ok', null, `${sayWhen(d.pickup)} would suit us.`, false);
       } else {
         d.pickup = { state: 'needs_buyer', options: this.slotsOf(s), place };
-        this.record(d, 'seller', 'pickup', null, `My person can do ${this.slotsOf(s).join(', ').toLowerCase()}. I'll ask yours which suits.`, false);
+        this.record(d, 'seller', 'pickup', null, `My person can do ${this.slotsOf(s).map(x => `${x} (${SLOT_HOURS[x]})`).join(', ')}. I'll ask yours which suits.`, false);
       }
     } else if (sIn || bIn) {
       const side = sIn ? 'seller' : 'buyer', slot = this.slotsOf(sIn ? s : b)[0];
-      d.pickup = { slot, place, state: 'proposed', by: side };
-      this.record(d, side, 'pickup', null, `If our people go ahead, could pickup be ${slot.toLowerCase()}, ${place.replace(/^./, c => c.toLowerCase())}?`, false);
+      d.pickup = { slot, time: suggestTime(slot), place, state: 'proposed', by: side };
+      const when = sayWhen(d.pickup);
+      this.record(d, side, 'pickup', null, `If our people go ahead, could pickup be ${when}, ${sayPlace(place)}?`, false);
       const otherSide = side === 'seller' ? 'buyer' : 'seller';
       if ((otherSide === 'seller' ? l : w).delegate) {
         d.pickup.state = 'agreed'; delete d.pickup.by;
-        this.record(d, otherSide, 'pickup_ok', null, `${slot} suits us.`, false);
-        this.notify(d, 'pickup', `Pickup agreed for you: ${slot}, ${place}. Send a pickup move to change it.`, otherSide);
-      } else this.notify(d, 'pickup', `Pickup suggested: ${slot}, ${place}. Reply with a pickup_ok move, or a pickup move with another slot.`, otherSide);
+        this.record(d, otherSide, 'pickup_ok', null, `${when} suits us.`, false);
+        this.notify(d, 'pickup', `Pickup agreed for you: ${when}, ${place}. Send a pickup move to change it.`, otherSide);
+      } else this.notify(d, 'pickup', `Pickup suggested: ${when}, ${place}. Reply with a pickup_ok move, or a pickup move with another slot or time.`, otherSide);
     } else d.pickup = { state: 'open', place };
   }
 
   // A person or an outside agent agrees the suggested pickup (ok) or suggests another time.
-  pickup(dealId, actor, { slot, place, ok, text } = {}) {
+  pickup(dealId, actor, { slot, time, place, ok, text } = {}) {
     const d = this.deal(dealId), side = this.side(d, actor);
     if (!['ready', 'confirmed'].includes(d.state)) fail(409, 'not_ready', 'Pickup is sorted once the agents have a likely price.');
     const pk = d.pickup || (d.pickup = { state: 'open', place: this.placeFor(this.listing(d.lid), this.watch(d.wid).buyer) });
@@ -833,25 +838,29 @@ class Market {
       if (pk.state !== 'proposed' || pk.by === side) fail(409, 'nothing_to_accept', 'There is no pickup suggestion from the other side to agree.');
       pk.state = 'agreed'; delete pk.by;
       this.datePickup(d);
-      this.record(d, side, 'pickup_ok', null, text || `${pk.slot} suits us.`, false);
-      this.notify(d, 'pickup', `Pickup agreed: ${pk.slot}, ${pk.place}.`, side === 'seller' ? 'buyer' : 'seller');
+      this.record(d, side, 'pickup_ok', null, text || `${sayWhen(pk)} suits us.`, false);
+      this.notify(d, 'pickup', `Pickup agreed: ${sayWhen(pk)}, ${pk.place}.`, side === 'seller' ? 'buyer' : 'seller');
       return d;
     }
     if (!SLOTS.includes(slot)) fail(422, 'bad_slot', `slot must be one of: ${SLOTS.join(', ')}.`);
+    const at = time == null || time === '' ? suggestTime(slot) : timeIn(slot, time) || fail(422, 'bad_time', `time must be like 10:30, within ${SLOT_HOURS[slot]} for ${slot}.`);
     const l = this.listing(d.lid), w = this.watch(d.wid);
     const other = side === 'seller' ? w.buyer : l.seller, otherSide = side === 'seller' ? 'buyer' : 'seller';
     if (place) pk.place = String(place).trim().slice(0, 80) || pk.place;
-    pk.slot = slot; delete pk.options;
-    this.record(d, side, 'pickup', null, text || `For pickup, how about ${slot.toLowerCase()}, ${pk.place.replace(/^./, c => c.toLowerCase())}?`, false);
-    // The other side's own agent says yes on its person's behalf when the time is one they ticked.
-    if ((!this.person(other).outside && this.slotsOf(other).includes(slot)) || (otherSide === 'seller' ? l : w).delegate) {
+    if (pk.date) pk.was = { slot: pk.slot, date: pk.date }; // moving the time on a day already agreed keeps the day
+    pk.slot = slot; pk.time = at; delete pk.options;
+    this.record(d, side, 'pickup', null, text || `For pickup, how about ${sayWhen(pk)}, ${sayPlace(pk.place)}?`, false);
+    // The other side's own agent says yes on its person's behalf when the time is one they ticked. Once both
+    // people have a date in their heads, a change is theirs to agree, so nobody turns up at the old time.
+    const op = this.person(other), theirCall = !!pk.was && !op.outside && !op.demo;
+    if ((!op.outside && !theirCall && this.slotsOf(other).includes(slot)) || (otherSide === 'seller' ? l : w).delegate) {
       pk.state = 'agreed'; delete pk.by;
       this.datePickup(d);
-      this.record(d, otherSide, 'pickup_ok', null, `${slot} suits us.`, false);
+      this.record(d, otherSide, 'pickup_ok', null, `${sayWhen(pk)} suits us.`, false);
     } else {
       pk.state = 'proposed'; pk.by = side; delete pk.date;
       this.alert(d, otherSide, 'question');
-      this.notify(d, 'pickup', `Pickup suggested: ${slot}, ${pk.place}.`, otherSide);
+      this.notify(d, 'pickup', `Pickup suggested: ${sayWhen(pk)}, ${pk.place}.`, otherSide);
     }
     return d;
   }
@@ -1011,7 +1020,7 @@ class Market {
       watch: side === 'buyer' ? { id: w.id, q: w.q, max: this.maxOf(d) } : { q: w.q },
       buyer: this.publicPerson(w.buyer, viewer), seller: this.publicPerson(l.seller, viewer),
       moves: d.moves.map(m => ({ side: m.side, type: m.type, price: m.price, text: m.text, day: m.day })),
-      slots: SLOTS,
+      slots: SLOTS, slot_hours: SLOT_HOURS,
       price: d.price, yes: d.yes, day: d.day,
       yes_by_day: d.state === 'ready' ? (d.readyDay ?? d.lastDay) + YES_DAYS : null,
       contact: d.state === 'confirmed' ? (side === 'seller' ? this.publicPerson(w.buyer, viewer) : this.publicPerson(l.seller, viewer)).name : null
@@ -1062,7 +1071,7 @@ class Market {
       news: this.news(viewer), today: this.today(),
       deals: this.s.deals.filter(d => { if (d.quiet && d.why === 'buyer_said_no') return false; try { this.side(d, viewer); return true; } catch { return false; } }).map(d => this.publicDeal(d, viewer)),
       outside: !!me.outside,
-      prefs: me.outside ? null : { slots: this.slotsOf(viewer), place: me.place || 'door', holdDays: me.holdDays ?? 3 }, slot_options: SLOTS
+      prefs: me.outside ? null : this.prefs(viewer), slot_options: SLOTS, slot_hours: SLOT_HOURS, default_spot: MEET_PLACE
     };
   }
 }

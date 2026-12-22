@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Market, MarketError, MAX_MOVES, QUIET_DAYS, DAILY_MATCHES, YES_DAYS } = require('./market');
 const seed = require('./seed');
+const { sayWhen } = require('./pickup');
 const { SCENARIOS, cast } = require('./scenarios');
 const { createScheduler } = require('./scheduler');
 const { createLogger, safePath, size } = require('./log');
@@ -186,7 +187,7 @@ function confirmPage(d, side, done) {
     : `The agents think <b>${what}</b> could work. Nothing is agreed until you both say yes.`);
   const yes = side === 'buyer' ? 'Make offer' : theirs ? 'Accept offer' : 'Happy to sell';
   const qa = d.moves.filter(m => m.type === 'ask' || m.type === 'answer').slice(-6);
-  const facts = open ? `<dl>${items.map(x => `<dt>${esc(x.title)}</dt><dd>${esc(x.cond)}. ${esc(x.desc)}</dd>`).join('')}<dt>Asking price</dt><dd>S$${market.askOf(d)}</dd>${d.pickup?.slot ? `<dt>Pickup, if you go ahead</dt><dd>${esc(d.pickup.slot)}, ${esc(d.pickup.place)}. Cash on pickup.</dd>` : ''}</dl>
+  const facts = open ? `<dl>${items.map(x => `<dt>${esc(x.title)}</dt><dd>${esc(x.cond)}. ${esc(x.desc)}</dd>`).join('')}<dt>Asking price</dt><dd>S$${market.askOf(d)}</dd>${d.pickup?.slot ? `<dt>Pickup, if you go ahead</dt><dd>${esc(sayWhen(d.pickup))}, ${esc(d.pickup.place)}. Cash on pickup.</dd>` : ''}</dl>
 ${qa.length ? `<h2>Questions so far</h2>${qa.map(m => `<p><b>${m.side === side ? 'Your side' : `The ${other}\u2019s side`}:</b> ${esc(m.text)}</p>`).join('')}` : ''}` : '';
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your decision on Corner market</title>
 <meta name="theme-color" content="#a9d5ff"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@900&family=Sofia+Sans:wght@400..800&display=swap">

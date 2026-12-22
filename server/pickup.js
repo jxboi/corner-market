@@ -1,0 +1,35 @@
+// Pickup times and places: the pills people tick, the hours each one means, and how they're said.
+'use strict';
+
+// The hours each part of the day covers, and the time an agent suggests inside it (an hour in, so nobody
+// has to be there the moment it starts).
+const PARTS = {
+  morning: { from: 9, to: 12, suggest: '10:00' },
+  afternoon: { from: 13, to: 17, suggest: '14:00' },
+  evening: { from: 19, to: 22, suggest: '20:00' }
+};
+const SLOTS = ['Weekday morning', 'Weekday afternoon', 'Weekday evening', 'Saturday morning', 'Saturday afternoon', 'Sunday morning', 'Sunday afternoon'];
+// Someone who never ticked anything isn't assumed to be free on a working day.
+const DEFAULT_SLOTS = SLOTS.filter(s => !/^Weekday (morning|afternoon)$/.test(s));
+// Used when someone wants to meet in public and neither person has named a spot.
+const MEET_PLACE = 'Outside Ada\u2019s corner shop';
+const SPOT_MAX = 60;
+
+const partOf = slot => PARTS[slot.split(' ')[1]];
+// "19:30" -> "7.30pm", "10:00" -> "10am"
+const sayTime = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? '.' + String(m).padStart(2, '0') : ''}${h < 12 ? 'am' : 'pm'}`; };
+const hoursOf = slot => { const { from, to } = partOf(slot), a = sayTime(`${from}:00`), b = sayTime(`${to}:00`); return `${a.slice(-2) === b.slice(-2) ? a.slice(0, -2) : a} to ${b}`; };
+const SLOT_HOURS = Object.fromEntries(SLOTS.map(s => [s, hoursOf(s)]));
+const suggestTime = slot => partOf(slot).suggest;
+// A time someone asked for, if it falls inside the slot's hours. Null otherwise.
+const timeIn = (slot, t) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t)), { from, to } = partOf(slot);
+  return m && +m[2] < 60 && +m[1] >= from && +m[1] < to ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
+};
+// "Saturday morning, 10am". Deals agreed before times existed only have the slot.
+const sayWhen = pk => pk.time ? `${pk.slot}, ${sayTime(pk.time)}` : pk.slot;
+// Mid-sentence, only our own fallback loses its capital. "Bishan MRT" and "Elm Road" keep theirs.
+const sayPlace = place => place === MEET_PLACE ? place.replace(/^O/, 'o') : place;
+const cleanSpot = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, SPOT_MAX).trim();
+
+module.exports = { PARTS, SLOTS, DEFAULT_SLOTS, SLOT_HOURS, MEET_PLACE, SPOT_MAX, partOf, sayTime, suggestTime, timeIn, sayWhen, sayPlace, cleanSpot };

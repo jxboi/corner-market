@@ -2,6 +2,7 @@
 // through the same deal room as outside agents, so the market's rules apply to them too.
 // They only show interest and find a likely price. They never say a deal is done: that's for their people.
 'use strict';
+const { SLOT_HOURS, sayPlace } = require('./pickup');
 
 const sgd = n => 'S$' + Math.round(n);
 const lastBy = (d, side) => [...d.moves].reverse().find(m => m.side === side && m.price != null);
@@ -111,7 +112,7 @@ function answer(l, q, { slots = [], place = '' } = {}) {
   if (/(lowest|least|minimum|bottom|floor|best price|cheapest)/.test(t)) return 'The price is in the listing, and I can talk numbers in the offers.';
   if (/condition/.test(t)) return `Condition: ${l.cond}.${l.desc ? ` ${l.desc}` : ''}`.slice(0, 400);
   if (/(available|still for sale|still got|sold yet)/.test(t)) return 'Yes, it\u2019s still available.';
-  if (/(collect|pick ?up|pickup|when can|where (?:can|do|should|would|will|are|to)\b|where is it\b)/.test(t)) return `Pickup is usually ${slots.slice(0, 3).join(', ').toLowerCase()}, ${place.replace(/^./, c => c.toLowerCase())}. We'll fix a time once you've both said yes.`;
+  if (/(collect|pick ?up|pickup|when can|where (?:can|do|should|would|will|are|to)\b|where is it\b)/.test(t)) return `Pickup is usually ${slots.slice(0, 3).map(s => SLOT_HOURS[s] ? `${s} (${SLOT_HOURS[s]})` : s).join(', ')}. The place would be ${sayPlace(place)}. We'll fix a time once you've both said yes.`;
   const ws = (t.match(/[a-z]+/g) || []).filter(w => w.length > 3 && !QSTOP.has(w));
   if (!ws.length || WHICH.test(t)) return null;
   const text = `${l.desc} Condition: ${l.cond}.`;

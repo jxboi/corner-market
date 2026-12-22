@@ -10,7 +10,7 @@ function cast(m) {
   m.s.people.jordan ||= { name: 'Jordan, no. 21', street: 'Elm Road', slots: ['Saturday morning', 'Sunday morning'] };
   m.s.people.casey ||= { name: 'Casey, Oak Street', street: 'Oak Street', slots: ['Weekday evening', 'Saturday afternoon'] };
 }
-const L = (m, seller, b) => m.createListing(seller, { cat: 'Other', cond: 'Used, good', circle: 4, desc: '', ...b });
+const L = (m, seller, b) => m.createListing(seller, { cat: 'Other', cond: 'Lightly used', circle: 4, desc: '', ...b });
 // A real buyer who has already tapped "I'm interested" on what their agent spotted.
 const keen = (m, who, b) => { const w = m.createWatch(who, b); for (const d of m.s.deals.filter(x => x.wid === w.id && x.state === 'spotted')) m.interested(d.id, who); return w; };
 const deal = (m, lid, buyer) => m.s.deals.filter(d => d.lid === lid && m.watch(d.wid).buyer === buyer).at(-1);

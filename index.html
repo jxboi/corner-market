@@ -176,14 +176,16 @@ form.watch label{margin:0}form.watch input{width:86px}
 .scale u{top:16px;height:16px;background:var(--t-m)}
 .scale s{top:21px;height:6px;background:var(--key)}
 .scale input{position:absolute;inset:0 auto 0 0;background:none;padding:0;margin:0;-webkit-appearance:none;appearance:none;height:48px;width:calc(100% - 34px);pointer-events:none}
-.scale #dSlide{left:34px}
+.scale input:last-child{left:34px}
 .scale input:focus-visible{outline:0}
 .scale input:focus-visible::-webkit-slider-thumb{outline:3px solid var(--key);outline-offset:2px}
 .scale input:focus-visible::-moz-range-thumb{outline:3px solid var(--key);outline-offset:2px}
 .scale ::-webkit-slider-thumb{pointer-events:auto;cursor:grab;touch-action:none}
 .scale ::-moz-range-thumb{pointer-events:auto;cursor:grab;touch-action:none}
-.minmax{display:flex;justify-content:space-between;gap:16px;line-height:1.25}.minmax span:last-child{text-align:right}
-.minmax b{display:block;font-size:19px}.minmax small{font-size:15px;color:var(--mute)}
+.minmax{display:grid;grid-template-columns:1fr 1fr;gap:10px}.minmax label{margin:0;font-size:15px;font-weight:500;color:var(--mute);white-space:nowrap}
+.minmax b{font-size:17px;font-weight:700;color:var(--ink)}
+.amt{display:flex;align-items:center;margin-top:4px;padding-left:14px;border-radius:14px;background:var(--soft);color:var(--ink);font-size:17px;font-weight:650}.amt input{flex:1;min-width:0;padding-left:5px;background:none;font-weight:650}
+.amt:focus-within{outline:3px solid var(--key);outline-offset:2px}.amt input:focus-visible{outline:0}
 .scale input::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;border-radius:50%;background:var(--key);border:5px solid var(--card);box-shadow:0 1px 6px #141a3c66}
 .scale input::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--key);border:5px solid var(--card)}
 .q{font-weight:750;font-size:18px;margin:20px 0 0}
@@ -409,9 +411,9 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  #wantedBox{margin-top:16px;padding-bottom:20px}
  /* checking a listing: a short picture, and the price straight under the words */
  .drafting .brand{visibility:hidden}
- #dPic{height:160px}#dPic:has(.photo){height:min(34dvh,230px)}#dPhotos{bottom:10px}#dPhotos button{width:48px;height:48px}
+ #dPic{height:120px}#dPic:has(.photo){height:min(34dvh,230px)}#dPhotos{bottom:10px}#dPhotos button{width:48px;height:48px}
  #draft .sheet-in{padding-top:14px}#pvTitle{font-size:32px}#pvDesc{margin-top:6px;font-size:16px;line-height:1.35}
- .price-now{margin:0;flex:none;display:grid;gap:0;justify-items:end}.price-now .pr{font-size:46px}.price-now .muted{font-size:14px}.scale{margin-top:0}.minmax{margin-top:-4px}.minmax b{font-size:17px}.minmax small{font-size:14px}
+ .price-now{margin:0;flex:none;display:grid;gap:0;justify-items:end}.price-now .pr{font-size:46px}.price-now .muted{font-size:14px}.scale{margin-top:0}.minmax{margin-top:-4px}.minmax label,.edit .minmax label{margin:0;font-size:14px}.amt,.amt input{height:44px;min-height:0}
  .q{margin-top:12px;font-size:17px}#draft .chips{margin-top:8px}#draft .chips button{padding-inline:14px}
  .seen{margin:10px 0 4px}
  /* Deals */
@@ -584,29 +586,29 @@ const PEOPLE={
  shop:{name:'Ada\u2019s Corner Shop agent',rel:4,outside:true}
 };
 const CATALOG=[
- {k:['bike','bicycle','scooter'],cat:'Bikes',price:40,cond:'Used, works well'},
- {k:['sofa','couch','armchair'],cat:'Furniture',price:80,cond:'Used, some wear'},
- {k:['desk','table','chair','shelf','shelves','drawers','wardrobe'],cat:'Furniture',price:35,cond:'Used, good'},
- {k:['lego','toy','toys','game','puzzle','doll'],cat:'Toys',price:20,cond:'Complete, played with'},
- {k:['pram','buggy','pushchair','cot','high chair','car seat'],cat:'Baby',price:45,cond:'Used, clean'},
- {k:['lamp','light','mirror','rug','curtains'],cat:'Home',price:15,cond:'Used, good'},
- {k:['book','books','novel'],cat:'Books',price:8,cond:'Read once'},
- {k:['drill','tools','ladder','mower','strimmer'],cat:'Tools & garden',price:30,cond:'Used, works'},
- {k:['tent','sleeping bag','camping','kayak'],cat:'Outdoors',price:35,cond:'Used a few times'},
- {k:['guitar','keyboard','piano','drum'],cat:'Music',price:60,cond:'Used, plays well'},
- {k:['tv','monitor','speaker','laptop','phone','console'],cat:'Electronics',price:70,cond:'Used, working'},
- {k:['jacket','coat','dress','shoes','boots','clothes'],cat:'Clothes',price:15,cond:'Worn a few times'},
- {k:['kettle','toaster','microwave','blender','pan','pans'],cat:'Kitchen',price:12,cond:'Used, working'}
+ {k:['bike','bicycle','scooter'],cat:'Bikes',price:40},
+ {k:['sofa','couch','armchair'],cat:'Furniture',price:80},
+ {k:['desk','table','chair','shelf','shelves','drawers','wardrobe'],cat:'Furniture',price:35},
+ {k:['lego','toy','toys','game','puzzle','doll'],cat:'Toys',price:20},
+ {k:['pram','buggy','pushchair','cot','high chair','car seat'],cat:'Baby',price:45},
+ {k:['lamp','light','mirror','rug','curtains'],cat:'Home',price:15},
+ {k:['book','books','novel'],cat:'Books',price:8},
+ {k:['drill','tools','ladder','mower','strimmer'],cat:'Tools & garden',price:30},
+ {k:['tent','sleeping bag','camping','kayak'],cat:'Outdoors',price:35},
+ {k:['guitar','keyboard','piano','drum'],cat:'Music',price:60},
+ {k:['tv','monitor','speaker','laptop','phone','console'],cat:'Electronics',price:70},
+ {k:['jacket','coat','dress','shoes','boots','clothes'],cat:'Clothes',price:15},
+ {k:['kettle','toaster','microwave','blender','pan','pans'],cat:'Kitchen',price:12}
 ];
 let seq=100;
 const S={
  day:1,
  listings:[
-  {id:1,seller:'grace',title:'Pine desk with two drawers',desc:'Solid pine desk, 110 cm wide. A few marks on top, drawers run smoothly. Collection from Elm Road.',price:30,floor:22,cat:'Furniture',cond:'Used, good',circle:4,day:1,views:12,fresh:true,status:'live',log:[]},
-  {id:2,seller:'mum',title:'Box of Duplo, about 120 pieces',desc:'Big tub of Duplo bricks, animals and a train base. Washed and ready.',price:15,floor:10,cat:'Toys',cond:'Complete, played with',circle:1,day:1,views:3,fresh:true,status:'live',log:[]},
-  {id:3,seller:'tom',title:'Bosch cordless drill with two batteries',desc:'18V drill, both batteries hold charge, comes with charger and case.',price:45,floor:35,cat:'Tools & garden',cond:'Used, works',circle:3,day:1,views:7,fresh:true,status:'live',log:[]},
-  {id:4,seller:'shop',title:'Reading lamps, brand new (shop stock)',desc:'Ada\u2019s Corner Shop has 6 of these warm-white reading lamps in stock. Listed by the shop\u2019s own agent.',price:12,floor:12,cat:'Home',cond:'New',circle:4,day:1,views:20,fresh:true,status:'live',log:[]},
-  {id:5,seller:'priya',title:'Two-person tent, used twice',desc:'Lightweight dome tent with footprint. Packed dry, no holes.',price:40,floor:30,cat:'Outdoors',cond:'Used a few times',circle:2,day:1,views:5,fresh:true,status:'live',log:[]}
+  {id:1,seller:'grace',title:'Pine desk with two drawers',desc:'Solid pine desk, 110 cm wide. A few marks on top, drawers run smoothly. Collection from Elm Road.',price:30,floor:22,cat:'Furniture',cond:'Lightly used',circle:4,day:1,views:12,fresh:true,status:'live',log:[]},
+  {id:2,seller:'mum',title:'Box of Duplo, about 120 pieces',desc:'Big tub of Duplo bricks, animals and a train base. Complete, washed and ready.',price:15,floor:10,cat:'Toys',cond:'Well used',circle:1,day:1,views:3,fresh:true,status:'live',log:[]},
+  {id:3,seller:'tom',title:'Bosch cordless drill with two batteries',desc:'18V drill, both batteries hold charge, comes with charger and case.',price:45,floor:35,cat:'Tools & garden',cond:'Well used',circle:3,day:1,views:7,fresh:true,status:'live',log:[]},
+  {id:4,seller:'shop',title:'Reading lamps, brand new (shop stock)',desc:'Ada\u2019s Corner Shop has 6 of these warm-white reading lamps in stock. Listed by the shop\u2019s own agent.',price:12,floor:12,cat:'Home',cond:'Brand new',circle:4,day:1,views:20,fresh:true,status:'live',log:[]},
+  {id:5,seller:'priya',title:'Two-person tent, used twice',desc:'Lightweight dome tent with footprint. Packed dry, no holes.',price:40,floor:30,cat:'Outdoors',cond:'Lightly used',circle:2,day:1,views:5,fresh:true,status:'live',log:[]}
  ],
  wants:[
   {id:11,who:'priya',q:'kids bike',words:['bike','bicycle','kids'],cat:'Bikes',max:35},
@@ -623,7 +625,7 @@ const agentOf=who=>who==='you'?'Your agent':PEOPLE[who].name+'\u2019s agent';
 const words=s=>String(s).toLowerCase().match(/[a-z]+/g)||[];
 function guess(note){
  const t=note.toLowerCase();
- return CATALOG.find(c=>c.k.some(k=>t.includes(k)))||{cat:'Other',price:20,cond:'Used'};
+ return CATALOG.find(c=>c.k.some(k=>t.includes(k)))||{cat:'Other',price:20};
 }
 function visible(listing,viewer){
  if(listing.seller===viewer)return true;
@@ -655,16 +657,17 @@ async function serverAI(path,body){
  try{const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json','x-person':me},body:JSON.stringify(body)});return r.ok?await r.json():null;}catch(e){return null;}
 }
 
-// The quick-mode question when no AI is on: condition changes the price the most.
-const COND_Q={q:'What condition is it in?',options:['Like new','Good, light wear','Well used','Has a fault']};
-const COND_K={'Like new':[1.2,'Like new'],'Good, light wear':[1,'Good, light wear'],'Well used':[.8,'Well used'],'Has a fault':[.6,'Has a fault']};
+// Condition is one of these five, the same list Carousell uses and the server keeps to. The number is what
+// it does to the price in quick mode, when no AI is on.
+const COND_K={'Brand new':1.4,'Like new':1.2,'Lightly used':1,'Well used':.8,'Heavily used':.6},CONDS=Object.keys(COND_K);
+const COND_Q={q:'What condition is it in?',options:CONDS};
 const CATS=()=>[...new Set(CATALOG.map(c=>c.cat))];
 // Photo first: a photo, a note, or both. Returns a draft with a price range and up to 3 one-tap questions,
 // or null if there's nothing to go on (a photo alone with no AI on this view).
 async function agentDescribe(note,floor,imgBlob,answers=[]){
  const g=guess(note);
  const sv=await serverAI('/api/agent/describe',{note,floor:floor||undefined,img:imgBlob?imgURL:undefined,categories:CATS(),answers:answers.length?answers:undefined});
- if(sv&&sv.title)return{title:sv.title,desc:sv.description,cat:sv.category||g.cat,cond:sv.condition||g.cond,price:sv.price,low:sv.priceLow,high:sv.priceHigh,floor:sv.floor,reason:sv.priceReason||'',kw:sv.keywords||[],qs:sv.questions||[],by:'AI'};
+ if(sv&&sv.title)return{title:sv.title,desc:sv.description,cat:sv.category||g.cat,cond:sv.condition,price:sv.price,low:sv.priceLow,high:sv.priceHigh,floor:sv.floor,reason:sv.priceReason||'',kw:sv.keywords||[],qs:sv.questions||[],by:'AI'};
  if(sample){
   try{
    const opts={modelTier:'default'};
@@ -675,10 +678,10 @@ async function agentDescribe(note,floor,imgBlob,answers=[]){
 Be honest: mention any faults they mention or that are visible, invent no facts: don't say it works, powers on or is well looked after unless they say so. If something makes it unsafe (say, broken brakes), say it must be fixed before use and never suggest who could use it as it is. Keep the description to 2-3 short sentences, warm and plain.
 Suggest a fair second-hand price in SGD for selling locally, a realistic range, and a lowest acceptable price around 70-80% of it.
 Pick a category from: ${CATS().join(', ')}, Other. Write 3-6 lowercase search keywords.
-${answers.length?'The seller answered: '+answers.map(a=>a.q+' '+a.a).join('; ')+'. Ask no more questions.':'If the answers would really change the listing or price, ask at most 3 quick questions with 2-4 short tap-able answers each.'}
+${answers.length?'The seller answered: '+answers.map(a=>a.q+' '+a.a).join('; ')+'. Ask no more questions.':'If the answers would really change the listing or price, ask at most 3 quick questions with 2-4 short tap-able answers each. The app asks about overall condition itself, so don\u2019t.'}
 Seller's note: """${note||'(photo only)'}"""
-Reply with JSON only: {"title":string,"description":string,"category":string,"condition":string,"price":number,"priceLow":number,"priceHigh":number,"floor":number,"priceReason":string,"keywords":[string],"questions":[{"q":string,"options":[string]}]}`,opts);
-   if(v&&v.title){const price=+v.price||g.price;return{title:v.title,desc:v.description,cat:v.category||g.cat,cond:v.condition||g.cond,price,low:+v.priceLow||Math.round(price*.85),high:+v.priceHigh||Math.round(price*1.15),floor:floor||+v.floor||Math.round(price*.75),reason:v.priceReason||'',kw:v.keywords||[],
+Reply with JSON only: {"title":string,"description":string,"category":string,"condition":one of ${JSON.stringify(CONDS)},"price":number,"priceLow":number,"priceHigh":number,"floor":number,"priceReason":string,"keywords":[string],"questions":[{"q":string,"options":[string]}]}`,opts);
+   if(v&&v.title){const price=+v.price||g.price;return{title:v.title,desc:v.description,cat:v.category||g.cat,cond:CONDS.includes(v.condition)?v.condition:'Lightly used',price,low:+v.priceLow||Math.round(price*.85),high:+v.priceHigh||Math.round(price*1.15),floor:floor||+v.floor||Math.round(price*.75),reason:v.priceReason||'',kw:v.keywords||[],
     qs:answers.length?[]:(Array.isArray(v.questions)?v.questions:[]).filter(q=>q&&q.q&&Array.isArray(q.options)&&q.options.length>1).slice(0,3).map(q=>({q:String(q.q).slice(0,90),options:q.options.slice(0,4).map(o=>String(o).slice(0,32))})),by:'Claude'};}
    }
   }catch(e){if(e&&e.code==='rate_limited')toast('Your agent is busy, using its quick mode.');}
@@ -692,10 +695,11 @@ Reply with JSON only: {"title":string,"description":string,"category":string,"co
  const rest=parts.slice(head.length).join(', ');
  const STOP=new Set(['the','and','with','from','that','this','some','very','bit','for','has','have','inch','inches','person','used','twice','once','good','condition','outgrew','grew','only','been','still','works','just','about','size','my'].filter(w=>!g.k?.includes(w)));
  const kw=[...new Set(words(note).filter(w=>w.length>2&&!STOP.has(w)))].slice(0,5);
- const c=answers.find(a=>a.q===COND_Q.q),[k,cond]=c?COND_K[c.a]||[1,g.cond]:[1,g.cond];
- const price=Math.max(1,Math.round(g.price*k));
+ // What the seller tapped, or said in the note. Lightly used is the starting point, shown so they can change it.
+ const c=answers.find(a=>a.q===COND_Q.q),cond=c?.a||CONDS.find(x=>note.toLowerCase().includes(x.toLowerCase()))||'Lightly used';
+ const price=Math.max(1,Math.round(g.price*COND_K[cond]));
  const desc=`${title}${rest?', '+rest:''}.${c?' Condition: '+cond.toLowerCase()+'.':''} Ready to collect locally, message me with any questions.`;
- return{title,desc,cat:g.cat,cond,price,low:Math.round(price*.8),high:Math.round(price*1.2),floor:floor||Math.round(price*.75),reason:`Similar ${g.cat.toLowerCase()} go for about ${sgd(price)} round here.`,kw,qs:answers.length?[]:[COND_Q],by:'quick mode'};
+ return{title,desc,cat:g.cat,cond,price,low:Math.round(price*.8),high:Math.round(price*1.2),floor:floor||Math.round(price*.75),reason:`Similar ${g.cat.toLowerCase()} go for about ${sgd(price)} round here.`,kw,qs:[],by:'quick mode'};
 }
 
 async function agentParseWant(text){
@@ -985,7 +989,7 @@ async function startEdit(id){
  if(SERVER&&photosOf(l).length<l.photoIds.length)await loadPhotos(id);
  if(openId!==id)return;
  if(SERVER&&photosOf(l).length<l.photoIds.length)return toast('Couldn\u2019t load the photos. Try again in a moment.');
- editing=id;ePhotos=photosOf(l);renderItem(true);photoBox($('ePics'),ePhotos);$('item').scrollTop=0;
+ editing=id;ePhotos=photosOf(l);renderItem(true);photoBox($('ePics'),ePhotos);wireLine('e',{price:l.price,floor:l.floor});$('item').scrollTop=0;
 }
 function renderItem(force){
  if(openId==null)return;
@@ -1035,7 +1039,7 @@ function myItem(l){
  if(editing===l.id)return`<div class="sheet-in">${editForm(l)}</div>`;
  return`<div class="sheet-in">${headOf(l)}
  ${hot?`<button class="go" data-go="deals" style="margin:14px 0 4px">${esc(sellerStatus(l)[0])}. Decide</button>`:''}
- ${dets([['Condition',l.cond],['Listed',`${listedAgo(l)}, ${l.views} view${l.views===1?'':'s'}`],['Seen by',CIRCLES[l.circle]+(l.compete?', buyers compete':'')],['Your lowest',`${sgd(l.floor)}, secret`]])}
+ ${dets([['Condition',l.cond],['Listed',`${listedAgo(l)}, ${l.views} view${l.views===1?'':'s'}`],['Seen by',CIRCLES[l.circle]+(l.compete?', buyers compete':'')],['Your min',`${sgd(l.floor)}, secret`]])}
  ${l.desc?`<p class="says">${esc(l.desc)}</p>`:''}
  ${l.status!=='sold'?`<label class="switch" style="margin-top:14px"><input type="checkbox" data-fresh="${l.id}" ${l.fresh?'checked':''}> Drop the price if nobody bites</label>
 `:''}
@@ -1052,18 +1056,17 @@ function editForm(l){
  return `<form class="edit" data-form="${l.id}"><h2>Edit listing</h2><div class="strip set" id="ePics" role="group" aria-label="Photos"></div>
  <label for="eTitle">Title</label><input id="eTitle" value="${esc(l.title)}">
  <label for="eDesc">Description</label><textarea id="eDesc" rows="3">${esc(l.desc)}</textarea>
- <div class="two"><div><label for="ePrice">Price, S$</label><input id="ePrice" type="number" min="1" inputmode="decimal" value="${l.price}"></div>
- <div><label for="eFloor">Lowest, S$</label><input id="eFloor" type="number" min="1" inputmode="decimal" value="${l.floor}"></div>
- <div><label for="eCond">Condition</label><input id="eCond" maxlength="60" value="${esc(l.cond)}"></div>
+ ${lineHTML('e')}
+ <div class="two"><div><label for="eCond">Condition</label><select id="eCond">${CONDS.map(c=>`<option${c===l.cond?' selected':''}>${c}</option>`).join('')}</select></div>
  <div><label for="eCircle">Who can see it</label><select id="eCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===l.circle?' selected':''}>${v}</option>`).join('')}</select></div></div>
  <label for="eCompete">Buyers</label><select id="eCompete"><option value="0">One at a time</option><option value="1"${l.compete?' selected':''}>Several compete</option></select>
  <div class="save"><p class="err" id="eErr" hidden></p><div class="acts"><button type="submit">Save</button><button type="button" class="ghost" data-cancel="1">Cancel</button></div></div></form>`;
 }
-// Lowest price can't be above the asking price: say so instead of quietly changing it.
+// The min (their secret lowest) can't be above the max (the price buyers see): say so instead of quietly changing it.
 function priceError(price,floor){
- if(!(price>0))return'Set a price above S$0.';
- if(!(floor>0))return'Set a lowest price above S$0.';
- if(floor>price)return`Your lowest price (${sgd(floor)}) is above your asking price (${sgd(price)}). Lower it, or raise the price, so your agent has room to haggle.`;
+ if(!(price>0))return'Set a max above S$0.';
+ if(!(floor>0))return'Set a min above S$0.';
+ if(floor>price)return`Your min (${sgd(floor)}) is above your max (${sgd(price)}). Lower the min or raise the max.`;
  return'';
 }
 // What the box is asking for, without filler or a budget, to filter the wall as you type.
@@ -1331,57 +1334,67 @@ async function write(){
  let d;try{d=await agentDescribe(note,0,imgBlob);}finally{b.disabled=false;writing=false;$('snapFace').classList.remove('think');}
  if(!d){$('aiState').textContent='Add a few words, like "kids bike, blue".';$('note').focus();return;}
  $('aiState').textContent='';
- draft={...d,circle:4,img:imgURL,photos:imgURL?[{url:imgURL,blob:imgBlob}]:[],note,answers:{},touched:false};
+ draft={...d,qs:[COND_Q,...d.qs.filter(q=>!/\bcondition\b/i.test(q.q))],circle:4,img:imgURL,photos:imgURL?[{url:imgURL,blob:imgBlob}]:[],note,answers:{},touched:false};
  renderDraft();
 }
 const ends=d=>({lo:Math.max(1,Math.round(Math.min((d.low||d.price*.8)*.6,d.floor))),hi:Math.max(5,Math.round(Math.max((d.high||d.price*1.2)*1.4,d.price)))});
-// The price line: one dot for the lowest the seller takes, one for the price buyers see, with the fair range marked.
-function paintScale(){
- const {lo,hi}=ends(draft),at=n=>Math.max(0,Math.min(100,(n-lo)/(hi-lo)*100)),band=(el,a,b)=>{el.style.left=at(a)+'%';el.style.right=100-at(b)+'%';};
- for(const id of['dLow','dSlide']){$(id).min=lo;$(id).max=hi;}
- $('dLow').value=draft.floor;$('dSlide').value=draft.price;
- band($('fair'),draft.low||lo,draft.high||hi);band($('span'),draft.floor,draft.price);
- $('pvMin').textContent=`Min ${sgd(Math.round(draft.floor))}`;$('pvMax').textContent=`Max ${sgd(Math.round(draft.price))}`;
- $('pvRange').textContent=draft.low&&draft.high?`fair price ${sgd(draft.low)}\u2013${sgd(draft.high)}`:'';
+// The price line, the same on a new listing and when editing one: a dot and a box for the lowest the seller
+// takes (min), and a dot and a box for the price buyers see (max), with the fair range marked when it's known.
+const lineHTML=k=>`<div class="scale"><div><u id="${k}Fair"></u><s id="${k}Span"></s></div><input id="${k}Low" type="range" step="1" aria-label="Min, S$, your secret limit"><input id="${k}Slide" type="range" step="1" aria-label="Max, S$, buyers see this"></div>
+ <div class="minmax"><label for="${k}Floor"><b>Min</b> your secret limit<span class="amt">S$<input id="${k}Floor" type="number" min="1" inputmode="decimal"></span></label>
+ <label for="${k}Price"><b>Max</b> buyers see this<span class="amt">S$<input id="${k}Price" type="number" min="1" inputmode="decimal"></span></label></div>`;
+// typing: the box being typed in, left alone so the cursor doesn't jump.
+function paintLine(k,o,typing){
+ const at=n=>Math.max(0,Math.min(100,(n-o.lo)/(o.hi-o.lo)*100)),band=(el,a,b)=>{el.style.left=at(a)+'%';el.style.right=100-at(b)+'%';};
+ for(const id of['Low','Slide']){$(k+id).min=o.lo;$(k+id).max=o.hi;}
+ $(k+'Low').value=o.floor;$(k+'Slide').value=o.price;
+ for(const[id,v]of[['Floor',o.floor],['Price',o.price]])if(id!==typing)$(k+id).value=v;
+ $(k+'Fair').hidden=!(o.low&&o.high);band($(k+'Fair'),o.low||o.lo,o.high||o.hi);band($(k+'Span'),o.floor,o.price);
 }
-function setPrice(p){draft.price=p;draft.priced=true;$('pvPrice').innerHTML=`<i>S$</i>${Math.round(p)}`;autoRow();}
+// The ends of the line stay put while a dot moves, and make room for a typed amount once it's finished.
+function fitLine(k,o){Object.assign(o,ends(o));paintLine(k,o);}
+function wireLine(k,o,moved=()=>{}){
+ const set=(what,v,typing)=>{o[what]=v;moved(what);paintLine(k,o,typing);};
+ // Each dot moves on its own and stops at the other.
+ $(k+'Slide').oninput=e=>set('price',Math.max(+e.target.value,o.floor));
+ $(k+'Low').oninput=e=>set('floor',Math.min(+e.target.value,o.price));
+ $(k+'Price').oninput=e=>set('price',+e.target.value||0,'Price');
+ $(k+'Floor').oninput=e=>set('floor',+e.target.value||0,'Floor');
+ $(k+'Price').onchange=$(k+'Floor').onchange=()=>{if(o.price>0&&o.floor>0)fitLine(k,o);};
+ fitLine(k,o);
+}
+const paintFair=()=>{$('pvRange').textContent=draft.low&&draft.high?`fair price ${sgd(draft.low)}\u2013${sgd(draft.high)}`:'';};
+function showPrice(){$('pvPrice').innerHTML=`<i>S$</i>${Math.round(draft.price)}`;$('dAutoRow').hidden=draft.price>AUTO_MAX;}
 function renderDraft(){
  document.querySelector('.compose').hidden=true;$('edge').className=tone(draft);
+ draft.price=Math.round(draft.price);draft.floor=Math.round(draft.floor);
  const qs=draft.qs||[],look={title:draft.title,cat:draft.cat,img:draft.img};
  $('draft').innerHTML=`<div class="pics-d"><div class="poster ${tone(look)}" id="dPic">${draft.img?`<img class="photo big" src="${draft.img}" alt="Your photo">`:draw(artOf(look))}</div><div class="strip set" id="dPhotos"></div></div><div class="sheet-in">
  <div class="name"><h2 id="pvTitle">${esc(draft.title)}</h2><div class="price-now"><b class="pr" id="pvPrice"><i>S$</i>${Math.round(draft.price)}</b><span class="muted" id="pvRange"></span></div></div>
  <p id="pvDesc">${esc(draft.desc)}</p>
- <div class="scale"><div><u id="fair"></u><s id="span"></s></div><input id="dLow" type="range" step="1" aria-label="Min price, S$, only you see it"><input id="dSlide" type="range" step="1" aria-label="Max price, S$, what buyers see"></div>
- <div class="minmax"><span><b id="pvMin"></b><small>Only you see this</small></span><span><b id="pvMax"></b><small>The price buyers see</small></span></div>
- ${qs.map((q,i)=>`<p class="q" id="q${i}">${esc(q.q)}</p><div class="chips" role="group" aria-labelledby="q${i}">${q.options.map(o=>`<button type="button" data-qi="${i}" data-qa="${esc(o)}" aria-pressed="${draft.answers[q.q]===o}">${esc(o)}</button>`).join('')}</div>`).join('')}
+ ${lineHTML('d')}
+ ${qs.map((q,i)=>`<p class="q" id="q${i}">${esc(q.q)}</p><div class="chips" role="group" aria-labelledby="q${i}">${q.options.map(o=>`<button type="button" data-qi="${i}" data-qa="${esc(o)}" aria-pressed="${(q===COND_Q?draft.cond:draft.answers[q.q])===o}">${esc(o)}</button>`).join('')}</div>`).join('')}
  <p class="muted" id="dState" aria-live="polite" style="margin-top:8px"></p>
  <label class="seen">Seen by<select id="dCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===draft.circle?' selected':''}>${v}</option>`).join('')}</select></label>
  <div class="pub"><p class="err" id="dErr" hidden></p><button id="publish" class="go">Put it on my shelf</button></div>
  <details><summary>Edit details</summary>
  <label for="dTitle">Title</label><input id="dTitle" value="${esc(draft.title)}">
  <label for="dDesc">Description</label><textarea id="dDesc" rows="3">${esc(draft.desc)}</textarea>
- <div class="two"><div><label for="dPrice">Max, S$ (buyers see it)</label><input id="dPrice" type="number" inputmode="decimal" value="${Math.round(draft.price)}"></div>
- <div><label for="dFloor">Min, S$ (secret)</label><input id="dFloor" type="number" inputmode="decimal" value="${Math.round(draft.floor)}"></div></div>
  <label for="dCompete">Buyers</label>
  <select id="dCompete"><option value="0">One at a time</option><option value="1">Let several compete</option></select>
  <div id="dAutoRow"${draft.price>AUTO_MAX?' hidden':''}><label for="dAuto">Accept offers for me at or above, S$</label><input id="dAuto" type="number" inputmode="decimal" placeholder="Leave blank to always be asked"></div>
- <div class="two"><div><label for="dCat">Category</label><input id="dCat" value="${esc(draft.cat)}"></div>
- <div><label for="dCond">Condition</label><input id="dCond" maxlength="60" value="${esc(draft.cond)}"></div></div>
+ <label for="dCat">Category</label><input id="dCat" value="${esc(draft.cat)}">
  </details>
  <button class="link wide" id="discard">Start again</button></div>`;
  photoBox($('dPhotos'),draft.photos,()=>{
   draft.img=draft.photos[0]?.url||null;imgBlob=draft.photos[0]?.blob||null;
   $('dPic').innerHTML=draft.img?`<img class="photo big" src="${draft.img}" alt="Your photo">`:draw(artOf(draft));
  });
- paintScale();render();
+ wireLine('d',draft,what=>{if(what==='price'){draft.priced=true;showPrice();}else draft.floored=true;});
+ paintFair();render();
  $('publish').onclick=publish;$('discard').onclick=closeDraft;
  $('dCircle').onchange=()=>{draft.circle=+$('dCircle').value;};
- // Each dot moves on its own and stops at the other.
- $('dSlide').oninput=()=>{setPrice(Math.max(+$('dSlide').value,Math.round(draft.floor)));$('dPrice').value=draft.price;autoRow();paintScale();};
- $('dLow').oninput=()=>{draft.floor=Math.min(+$('dLow').value,Math.round(draft.price));draft.floored=true;$('dFloor').value=draft.floor;paintScale();};
  $('draft').querySelector('details').addEventListener('input',e=>{
-  if(e.target.id==='dPrice'){setPrice(+e.target.value||0);paintScale();return;}
-  if(e.target.id==='dFloor'){draft.floor=+e.target.value||0;draft.floored=true;paintScale();return;}
   draft.touched=true;
   if(e.target.id==='dTitle')$('pvTitle').textContent=e.target.value;
   if(e.target.id==='dDesc')$('pvDesc').textContent=e.target.value;
@@ -1389,12 +1402,10 @@ function renderDraft(){
  $('draft').onclick=e=>{const b=e.target.closest('[data-qi]');if(b)answer(+b.dataset.qi,b.dataset.qa,b);};
  scrollTo(0,0);
 }
-// Accepting for you is only offered on cheap items.
-const autoRow=()=>{$('dAutoRow').hidden=+$('dPrice').value>AUTO_MAX;};
 // One tap per question. The agent rewrites the listing with the answers (or quick mode adjusts the price).
 let answerT=null,answerN=0;
 function answer(i,a,btn){
- const q=draft.qs[i];draft.answers[q.q]=a;
+ const q=draft.qs[i];draft.answers[q.q]=a;if(q===COND_Q)draft.cond=a;
  btn.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===btn));
  clearTimeout(answerT);
  answerT=setTimeout(async()=>{
@@ -1407,17 +1418,19 @@ function answer(i,a,btn){
   if(!v)return;
   // Words the seller typed and a price or lowest they set are theirs; the rest follows the answers.
   if(!dr.touched){
-   Object.assign(dr,{title:v.title,desc:v.desc,cat:v.cat,cond:v.cond,kw:v.kw?.length?v.kw:dr.kw});
+   Object.assign(dr,{title:v.title,desc:v.desc,cat:v.cat,kw:v.kw?.length?v.kw:dr.kw});
    $('pvTitle').textContent=dr.title;$('pvDesc').textContent=dr.desc;
-   $('dTitle').value=dr.title;$('dDesc').value=dr.desc;$('dCat').value=dr.cat;$('dCond').value=dr.cond;
+   $('dTitle').value=dr.title;$('dDesc').value=dr.desc;$('dCat').value=dr.cat;
   }
+  dr.cond=dr.answers[COND_Q.q]||v.cond;
+  document.querySelectorAll('#draft [data-qi="0"]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.qa===dr.cond));
   Object.assign(dr,{low:v.low,high:v.high});
   if(!dr.priced){
    // A new price never lands under a lowest the seller set.
-   setPrice(dr.floored?Math.max(v.price,dr.floor):v.price);dr.priced=false;$('dPrice').value=Math.round(dr.price);autoRow();
-   if(!dr.floored){dr.floor=v.floor;$('dFloor').value=Math.round(v.floor);}
+   if(!dr.floored)dr.floor=Math.round(v.floor);
+   dr.price=Math.round(dr.floored?Math.max(v.price,dr.floor):v.price);showPrice();
   }
-  paintScale();
+  fitLine('d',dr);paintFair();
  },draft.by==='quick mode'?0:500);
 }
 function closeDraft(){draft=null;answerN++;$('draft').innerHTML='';document.querySelector('.compose').hidden=false;render();}
@@ -1431,10 +1444,10 @@ function listed(l,hits){
 }
 function publish(){
  const pe=priceError(+$('dPrice').value,+$('dFloor').value);
- if(pe){$('dErr').textContent=pe;$('dErr').hidden=false;$('dFloor').closest('details').open=true;$('dFloor').focus();return;}
+ if(pe){$('dErr').textContent=pe;$('dErr').hidden=false;$('dFloor').focus();return;}
  if(SERVER)return serverPublish();
  const price=+$('dPrice').value||draft.price,floor=+$('dFloor').value||draft.floor;
- const l={id:++seq,seller:'you',title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,day:S.day,views:0,fresh:true,status:'live',kw:draft.kw,img:draft.img,more:draft.photos.slice(1).map(p=>p.url),log:[]};
+ const l={id:++seq,seller:'you',title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:draft.cond,circle:draft.circle,day:S.day,views:0,fresh:true,status:'live',kw:draft.kw,img:draft.img,more:draft.photos.slice(1).map(p=>p.url),log:[]};
  logL(l,'agent',`Listed to ${CIRCLES[l.circle].toLowerCase()}. I'll keep an eye on it.`);
  S.listings.push(l);findMatches();
  render();listed(l,S.deals.filter(d=>d.lid===l.id).length);
@@ -1463,7 +1476,7 @@ $('item').addEventListener('submit',async e=>{
   return getIt(S.listings.find(x=>x.id==e.target.dataset.getform),max,$('gAuto').checked,$('gAsk').value.trim()||undefined);
  }
  const id=+e.target.dataset.form,l=S.listings.find(x=>x.id===id);
- const ch={title:$('eTitle').value.trim(),desc:$('eDesc').value,cond:$('eCond').value.trim()||l.cond,price:+$('ePrice').value,floor:+$('eFloor').value,circle:+$('eCircle').value,compete:$('eCompete').value==='1'};
+ const ch={title:$('eTitle').value.trim(),desc:$('eDesc').value,cond:$('eCond').value,price:+$('ePrice').value,floor:+$('eFloor').value,circle:+$('eCircle').value,compete:$('eCompete').value==='1'};
  const pe=priceError(ch.price,ch.floor)||(!ch.title?'A listing needs a title.':'');
  if(pe){$('eErr').textContent=pe;$('eErr').hidden=false;return;}
  if(SERVER){
@@ -1715,7 +1728,7 @@ $('send').onclick=()=>{
    logL(l,'agent',`Outside agent ${ag} offered ${sgd(p)}: ${out.status}.`);}
  }else if(r.action==='list'){
   const it=r.item||{};const id=++seq;PEOPLE['ext'+id]={name:ag,rel:4,outside:true};
-  S.listings.push({id,seller:'ext'+id,title:String(it.title||'Item').slice(0,80),desc:`Listed by outside agent ${ag}.`,price:+it.price||1,floor:+it.price||1,cat:String(it.category||'Other'),cond:'New',circle:4,day:S.day,views:0,fresh:false,status:'live',log:[]});
+  S.listings.push({id,seller:'ext'+id,title:String(it.title||'Item').slice(0,80),desc:`Listed by outside agent ${ag}.`,price:+it.price||1,floor:+it.price||1,cat:String(it.category||'Other'),cond:CONDS.find(c=>c===it.condition)||'Well used',circle:4,day:S.day,views:0,fresh:false,status:'live',log:[]});
   findMatches();out={ok:true,listing_id:id,visible_to:'whole neighbourhood'};
  }else out={error:'Unknown action. Use search, watch, offer or list.'};
  $('resp').textContent=JSON.stringify(out,null,2);render();
@@ -1808,7 +1821,7 @@ async function serverPublish(){
  const price=+$('dPrice').value,floor=+$('dFloor').value,btn=$('publish'),label=btn.textContent;
  btn.disabled=true;btn.textContent='Publishing\u2026';$('dErr').hidden=true;
  let l;
- try{l=await api('POST','/listings',{title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:$('dCond').value.trim()||'Used',circle:draft.circle,compete:$('dCompete').value==='1',auto_yes:$('dAutoRow').hidden?undefined:+$('dAuto').value||undefined,kw:draft.kw,img:draft.img});}
+ try{l=await api('POST','/listings',{title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:draft.cond,circle:draft.circle,compete:$('dCompete').value==='1',auto_yes:$('dAutoRow').hidden?undefined:+$('dAuto').value||undefined,kw:draft.kw,img:draft.img});}
  catch(e){
   // Keep the draft so nothing typed is lost, and say what went wrong next to the button.
   btn.disabled=false;btn.textContent=label;
@@ -1825,7 +1838,7 @@ const SREQ={
  'Watch':{method:'POST',path:'/watches',body:{q:'pine desk',words:['desk','table'],max:28,delegate:true}},
  'My deals':{method:'GET',path:'/deals'},
  'Offer':{method:'POST',path:'/deals/DEAL_ID/moves',body:{type:'offer',price:24,text:'Would you take S$24?'}},
- 'List shop stock':{method:'POST',path:'/listings',body:{title:'Reading lamp, brand new',description:'Warm-white reading lamp, shop stock.',price:12,category:'Home',condition:'New'}},
+ 'List shop stock':{method:'POST',path:'/listings',body:{title:'Reading lamp, brand new',description:'Warm-white reading lamp, shop stock.',price:12,category:'Home',condition:'Brand new'}},
  'Events':{method:'GET',path:'/events'}
 };
 async function serverSend(){

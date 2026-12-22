@@ -9,7 +9,7 @@
 // Agents show interest, people commit: checkMove() also refuses text that sounds like a done deal,
 // and an accept always says it's subject to the agent's person.
 'use strict';
-const { MAX_MOVES, MarketError, clipPhrase, COND_MAX } = require('./market');
+const { MAX_MOVES, MarketError, CONDITIONS, toCondition, withDetail } = require('./market');
 
 const sgd = n => 'S$' + Math.round(n);
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -68,10 +68,11 @@ they mention or that are clearly visible, and invent no facts you can't see or w
 Never say that it works, powers on, runs, or has been well looked after unless the seller says so: a photo can't show that. If it matters, ask it as a question.
 It is for sale at the price you suggest, so never call it free.
 If a fault makes it unsafe (broken brakes, damaged wiring, a crashed helmet or car seat), say plainly it must be repaired or checked before anyone uses it, and never suggest who could use it as it is.
-"condition" is a short label of 2 to 6 words, at most 40 characters, like "Used, light wear". Put the details of any fault in the description.
+"condition" is exactly one of: ${CONDITIONS.map(c => `"${c}"`).join(', ')}. Use "Brand new" or "Like new" only if the seller says so. Put any fault or detail in the description.
+The app always asks the seller to confirm the condition, so never ask about overall condition yourself.
 Keep the description to 2-3 short sentences, warm and plain. Suggest a fair second-hand price in SGD for selling locally to
 neighbours, a realistic range around it, and a lowest acceptable price around 70-80% of the price. Write 3-6 lowercase search keywords.
-If the answers to a few quick questions would really change the listing or the price (condition, what's included, size, does it work),
+If the answers to a few quick questions would really change the listing or the price (what's included, size, does it work, a fault you can see),
 ask at most 3 of them, each with 2-4 short tap-able answers. Ask none if you already know enough, and none once answers are given.
 Reply with JSON only: {"title":string,"description":string,"category":string,"condition":string,"price":number,"priceLow":number,"priceHigh":number,"floor":number,"priceReason":string,"keywords":[string],"questions":[{"q":string,"options":[string]}]}`;
 
@@ -82,7 +83,7 @@ const NO_BRAKES = /\bbrakes?\b[^.!?\n]{0,30}\b(?:don['\u2019]?t|doesn['\u2019]?t
 const SUITS = /\b(?:suits?|suitable|ideal|perfect|great|good|fine|handy) (?:for|as|to)\b|\bwho (?:can|could|is|will|knows)\b|\bwith care\b|\bcareful(?:ly)? rid/i;
 const FIX_FIRST = /\b(?:before (?:it['\u2019]?s |it is |anyone |riding|it can |being |use|using|next)|not safe|unsafe|must be (?:fixed|repaired|replaced))/i;
 function listingProblem(v, told, { praise = true } = {}) {
-  const said = `${v.title}. ${v.condition}. ${v.description}`;
+  const said = `${v.title}. ${v.description}`;
   if (WORKS.test(said) && !TOLD_WORKS.test(told)) return 'it says the item works or powers on, but the seller never said so';
   if (/\bfree (?:to|for)\b/i.test(said) && !/\bfree\b/i.test(told)) return 'it is for sale at a price, so it must not say it is free';
   const made = praise && invents(said, told);
@@ -98,7 +99,16 @@ function cleanQuestions(qs) {
   return (Array.isArray(qs) ? qs : []).map(x => ({
     q: clip(x?.q, 90),
     options: (Array.isArray(x?.options) ? x.options : []).map(o => clip(o, 32)).filter(Boolean).slice(0, 4)
-  })).filter(x => x.q && x.options.length >= 2).slice(0, 3);
+  })).filter(x => x.q && x.options.length >= 2 && !/\bcondition\b/i.test(x.q)).slice(0, 3);
+}
+
+// The seller's own pick wins. Otherwise the model's, but it can't call something new unless the seller did.
+const TOLD_NEW = /\b(?:new|unused|unopened|sealed|mint|never|once|twice|barely|hardly)\b/i;
+function conditionOf(v, ans, told) {
+  const picked = ans.map(a => a.a).find(a => CONDITIONS.includes(a));
+  if (picked) return { cond: picked, detail: '' };
+  const c = toCondition(v.condition);
+  return /new$/.test(c.cond) && !TOLD_NEW.test(told) ? { cond: 'Lightly used', detail: '' } : c;
 }
 
 async function describe(llm, { note, floor, img, categories, answers }) {
@@ -127,9 +137,10 @@ async function describe(llm, { note, floor, img, categories, answers }) {
     let pLow = Math.round(+v.priceLow), pHigh = Math.round(+v.priceHigh);
     if (!(pLow > 0 && pLow <= price)) pLow = Math.max(1, Math.round(price * 0.85));
     if (!(pHigh >= price && pHigh <= price * 3)) pHigh = Math.round(price * 1.15);
+    const { cond, detail } = conditionOf(v, ans, told);
     return {
-      title: clip(v.title, 80), description: clip(v.description, 600), category: clip(v.category, 30) || 'Other',
-      condition: clipPhrase(v.condition, COND_MAX) || 'Used', price, priceLow: pLow, priceHigh: pHigh, floor: low, priceReason: clip(v.priceReason, 200),
+      title: clip(v.title, 80), description: withDetail(clip(v.description, 600), detail), category: clip(v.category, 30) || 'Other',
+      condition: cond, price, priceLow: pLow, priceHigh: pHigh, floor: low, priceReason: clip(v.priceReason, 200),
       keywords: (Array.isArray(v.keywords) ? v.keywords : []).map(k => clip(k, 24).toLowerCase()).filter(Boolean).slice(0, 8),
       questions: ans.length ? [] : cleanQuestions(v.questions),
       model: llm.model
@@ -270,7 +281,7 @@ function prompt(side, { d, l, w, name, scripted, others: others_ }) {
   const cut = d.moves.some(m => m.price > l.price) ? ` The seller has lowered it to this: nobody pays more, and earlier higher prices no longer count.` : '';
   const item = many
     ? `Bundle of ${l.items.length} items, sold together: ${l.items.map(t => `"${clip(t, 80)}"`).join(' and ')}. ${clip(l.cond, 200)}. ${clip(l.desc, 800)}\nAsking price for all ${l.items.length} together: ${sgd(l.price)}.${cut}`
-    : `Item: "${clip(l.title, 80)}" (${clip(l.cond, COND_MAX)}). ${clip(l.desc, 400)}\nAsking price: ${sgd(l.price)}.${cut}`;
+    : `Item: "${clip(l.title, 80)}" (${l.cond}). ${clip(l.desc, 400)}\nAsking price: ${sgd(l.price)}.${cut}`;
   const mine = side === 'seller'
     ? `You sell for ${name}. Their lowest price (secret): ${sgd(l.floor)}.`
     : `You buy for ${name}, who is interested in${many ? ` all ${l.items.length} items together` : ''}: ${many ? l.items.map(t => `"${clip(t, 80)}"`).join(' and ') : `"${clip(w.q, 120)}"`}. Their top price (secret): ${sgd(w.max)}.`;

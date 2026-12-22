@@ -44,8 +44,8 @@ const TOOLS = {
   },
   list_item: {
     description: 'Sell something. floor is your secret lowest price; with delegate true (the default) the market\u2019s agent haggles with buyers for you and never goes below it.',
-    inputSchema: obj({ title: str('Title'), description: str('Description'), price: num('Asking price in SGD'), floor: num('Lowest price, kept secret'), category: str('e.g. Furniture, Kids, Books, Sport, Electronics, Home, Clothes, Other'), condition: str('e.g. Good'), delegate: { type: 'boolean', description: 'Let the market haggle for you (default true)' } }, ['title', 'price']),
-    run: a => call('POST', '/listings', { delegate: true, category: 'Other', condition: 'Used', ...a })
+    inputSchema: obj({ title: str('Title'), description: str('Description'), price: num('Asking price in SGD'), floor: num('Lowest price, kept secret'), category: str('e.g. Furniture, Kids, Books, Sport, Electronics, Home, Clothes, Other'), condition: { type: 'string', enum: ['Brand new', 'Like new', 'Lightly used', 'Well used', 'Heavily used'], description: 'Pick the nearest. Put faults and details in the description' }, delegate: { type: 'boolean', description: 'Let the market haggle for you (default true)' } }, ['title', 'price']),
+    run: a => call('POST', '/listings', { delegate: true, category: 'Other', condition: 'Well used', ...a })
   },
   my_deals: {
     description: 'Your deals: who is talking, likely prices, what both people have agreed (state confirmed), and confirm links.',

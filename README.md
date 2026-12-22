@@ -119,6 +119,37 @@ How the secret prices stay secret (`server/ai.js`):
 
 With AI on, built-in agents answer just after each change and on each timer check, instead of inside the request, so a reply shows up on the app's next refresh a second or two later.
 
+### Alerts
+
+People hear about it only when something needs them. Agents haggling never sends one.
+
+| Alert | When |
+|---|---|
+| A question for you | The other side asked something your agent couldn't answer: a question, a swap, a long hold, a pickup time, or a message about pickup |
+| Ready for you | A likely price is waiting for Make offer, Ask more or Pass, or your question was answered |
+| Their move | The other person made an offer, said yes or backed out, or an offer you made is gone |
+| About to lapse | A day before a deal runs out, to whoever still has to decide |
+| Pickup | From 8 in the morning on the day |
+
+**In the app**, they're all under **Needs you** in Deals. The Deals tab and the browser tab's title show how many. A match your agent spotted stays under "Spotted for you" and isn't counted.
+
+**On Telegram**, if a person turns it on. The server only calls out to Telegram, so it needs no public address.
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, and choose a name and a username ending in `bot`. It replies with a token.
+2. Put it in `.env` as `TELEGRAM_BOT_TOKEN=...` and restart with `npm start`. The log says `Telegram alerts on, through @your_bot`.
+3. In the app, tap your initial at the top, then **Get alerts on Telegram**, then **Start** in Telegram.
+
+Each alert has a link to the deal. It uses this computer's Wi-Fi address, so it opens on a phone on the same Wi-Fi. Anyone holding the token can control the bot, so keep it out of the repo and chats. If it leaks, BotFather's `/revoke` replaces it. Send `/stop` to the bot, or use the menu, to turn alerts off. There are no logins yet, so anyone on your Wi-Fi can pick a person and connect their own Telegram to them.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | none | Turns Telegram on |
+| `MARKET_URL` | this computer's Wi-Fi address | What alert links open, if the guess is wrong |
+| `ALERT_BUNDLE_SECONDS` | `120` | How long an alert waits, so ones close together go out as one message |
+| `MARKET_TZ` | `Asia/Singapore` | The time zone for pickup days |
+
+An alert never holds a secret price or anything the other person typed apart from names and titles, and one you've already dealt with is never sent. "Saturday morning" becomes a real date once both people say yes. "Skip ahead a day" moves those dates on too. The code is in `server/alerts.js` (what to say and when) and `server/telegram.js` (sending it).
+
 ### Logs
 
 The server logs one line per request (method, path, status, time, who, body size) plus market events such as listings created, matches spotted, deals opened, ready, confirmed and ended, and any errors with a short stack. Lines go to the terminal and to `data/server.log`, which rolls over to `server.log.1` at 5MB. Secret prices, keys, confirm tokens, query values and request bodies are never logged. The app's 4-second `/api/view` refresh is left out unless it fails.

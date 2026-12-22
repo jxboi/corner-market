@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 11 tests of the four stages (agents show interest, people commit) are in [`test/interest.test.js`](test/interest.test.js), the 36 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 17 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 16 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 24 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). The 20 tests for the problems the real-AI run found are in [`test/e2e-fixes.test.js`](test/e2e-fixes.test.js). 155 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 11 tests of the four stages (agents show interest, people commit) are in [`test/interest.test.js`](test/interest.test.js), the 36 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 17 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 16 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 24 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). The 20 tests for the problems the real-AI run found are in [`test/e2e-fixes.test.js`](test/e2e-fixes.test.js). The alert tests are 15 for the rules in [`test/alerts.test.js`](test/alerts.test.js), 10 for Telegram in [`test/telegram.test.js`](test/telegram.test.js) and 2 phone browser journeys in [`test/ui-alerts.test.js`](test/ui-alerts.test.js). 182 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Agents show interest, people commit (`test/interest.test.js`)
 
@@ -288,6 +288,25 @@ On 22 December 2026 the whole app was run with the real model, from both the buy
 | 7. Cut-off condition text, and a question that wasn't answered | A long condition is cut at a natural break. "Which leg is cracked?" goes to the seller when the listing only says one is. |
 
 The wording checks (4 and 6) are lists of phrases, so a new way of hinting or praising could still get through. Rerun with a real key after changing a prompt.
+
+## Alerts (`test/alerts.test.js`, `test/telegram.test.js`, `test/ui-alerts.test.js`)
+
+The Telegram tests talk to a stand-in on this computer (`test/fake-telegram.js`) with a made-up token. They never reach Telegram.
+
+| Test | What it checks |
+|---|---|
+| ready / their move / losing to another buyer | Spotting and haggling send nothing. Each person gets one alert at a likely price. Offers, yeses and passes reach only the other person. A buyer hears an item went elsewhere only if they had made an offer. |
+| questions, swaps, holds and messages | Nothing is sent when the agent knew the answer, or when it was answered first. The words typed are never in the alert. |
+| about to lapse | One nudge a day before, only to whoever still has to decide. A server that slept for five days nudges, then waits a full day before lapsing the deal. |
+| pickup | "Saturday morning" gets the right date, including when agreed that same day, after skipped days and with a hold. Both are reminded once, from 8am Singapore time, and not after it's collected. |
+| bundling | Alerts wait two minutes and go out together, with one line per decision. |
+| every situation: the only money an alert names is the price on the table | All 16 situations are played, and every alert is read for a stray price. |
+| titles and names | A title can't put a link or extra lines in an alert. |
+| Telegram: connect, send, bundle, retry, stop | The link works once, for one person. Groups are ignored. Failed sends are retried, and Telegram's own wait is respected. A blocked bot disconnects. Reset keeps the connection. |
+| Telegram: secrets | The token, chat ids and connect codes aren't in the log, the app's data or the health page, even when Telegram can't be reached. |
+| on a phone: buyer and seller | Both connect, follow alert links to the right deal, offer, accept on the last day, message and collect. The tab count and page title match and return to nothing. A second journey covers a question and a pass. |
+
+Not covered: the real Telegram. Sending through a real bot, the Start button opening from Safari, and whether Telegram makes a home Wi-Fi address tappable all need a real token and an iPhone.
 
 ## Not covered yet (overnight additions)
 

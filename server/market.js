@@ -27,7 +27,8 @@ class MarketError extends Error {
 }
 const fail = (status, code, msg) => { throw new MarketError(status, code, msg); };
 
-const COND_MAX = 60;          // characters of condition text
+// Condition is one of these five, the same list Carousell uses. Best first.
+const CONDITIONS = ['Brand new', 'Like new', 'Lightly used', 'Well used', 'Heavily used'];
 const PHOTOS_MAX = 5; // per listing, the main one included
 const PHOTO_MAX = 1_500_000; // characters of data URL, about 1.1 MB of image
 // A photo must be a data:image URL under the size cap. Refuse instead of quietly dropping it.
@@ -37,13 +38,32 @@ const photo = img => {
   if (img.length > PHOTO_MAX) fail(413, 'photo_too_large', 'That photo is too large. Try a smaller one.');
   return img;
 };
-// Short labels (condition) are cut at a natural break, never mid-word: "Used - good, with a small crac" -> "Used - good".
+// Short text (condition detail) is cut at a natural break, never mid-word: "Used - good, with a small crac" -> "Used - good".
 const clipPhrase = (s, n) => {
   s = String(s ?? '').replace(/\s+/g, ' ').trim();
   if (s.length <= n) return s;
   const cut = s.slice(0, n + 1), at = Math.max(...[...cut.matchAll(/[,;:.(\u2013\u2014]|\s-\s/g)].map(m => m.index), 0);
   return (at >= 4 ? cut.slice(0, at) : cut.slice(0, Math.max(cut.lastIndexOf(' '), 0)) || s.slice(0, n)).replace(/[\s,;:.(-]+$/, '');
 };
+// Outside agents, AI models and older saved listings describe condition in their own words. Pick the nearest of
+// the five, never a better one than the words support, and hand back any detail so it isn't lost.
+const VAGUE = /\b(?:used|good|very|great|fair|ok|okay|condition|quality|brand|like|as|new|nearly|light|lightly|well|heavy|heavily|some|normal|general|wear|worn|signs|of|and|in|a|with|item|excellent|mint|unused|never|poor)\b/gi;
+function toCondition(text) {
+  const said = clipPhrase(text, 200), exact = CONDITIONS.find(c => c.toLowerCase() === said.toLowerCase());
+  if (exact) return { cond: exact, detail: '' };
+  const t = said.toLowerCase(), claim = t.replace(/\b(?:no|not|without|isn['\u2019]t)\s+(?:any\s+)?[\w-]+(?:\s+new)?/g, ' ')
+    .replace(/\b(?:small|slight|minor|tiny|hairline)\s+\w+/g, 'some wear');
+  const cond = /\b(?:not working|doesn['\u2019]?t work|no longer works)\b/.test(t) || /\b(?:heav(?:y|ily)|fault|faulty|broken|crack(?:ed)?|damaged?|poor|for parts|spares|torn)\b/.test(claim) ? 'Heavily used'
+    : /\b(?:well[- ](?:used|worn|loved)|played with|some wear|needs)\b/.test(claim) ? 'Well used'
+    : /\b(?:like|as|nearly|almost|good as) new\b|\b(?:mint|(?:used|worn|read) once)\b/.test(claim) ? 'Like new'
+    : /\bbrand[- ]new\b|^\s*(?:new|unused|sealed|never used)\b/.test(claim) ? 'Brand new'
+    : /\b(?:good|excellent|great|clean|light(?:ly)?|barely|hardly|few times|twice|(?:works|plays) well)\b/.test(claim) ? 'Lightly used'
+    : 'Well used';
+  return { cond, detail: /[a-z0-9]/i.test(said.replace(VAGUE, '')) ? said : '' };
+}
+// The description with that detail at the end, unless it already says it.
+const withDetail = (desc, detail) => !detail || String(desc).toLowerCase().includes(detail.toLowerCase()) ? desc
+  : `${desc}${desc && !/[.!?]\s*$/.test(desc) ? '.' : ''} ${detail[0].toUpperCase()}${detail.slice(1)}${/[.!?]$/.test(detail) ? '' : '.'}`.trim();
 const words = s => String(s ?? '').toLowerCase().match(/[a-z]+/g) || [];
 // Every price in the market is in Singapore dollars.
 const CURRENCY = 'SGD';
@@ -60,6 +80,12 @@ const autoTooHigh = () => fail(422, 'auto_yes_too_high', `Your agent can only sa
 // Markets saved before agents only showed interest: `agreed` was the agents' price, and a buyer's
 // auto yes was on by default. Rename the state, and switch off yeses nobody clearly asked for.
 function migrate(s) {
+  // Saved when condition was free text. Runs on whatever isn't one of the five, so it does nothing the next time.
+  for (const l of s.listings || []) if (!CONDITIONS.includes(l.cond)) {
+    const { cond, detail } = toCondition(l.cond);
+    l.log?.push({ day: s.day, who: 'agent', text: `Condition is now picked from a list. I chose "${cond}"${detail ? ` and kept "${detail}" in the description` : ''}. Edit the listing if that's not right.` });
+    l.desc = withDetail(l.desc || '', detail); l.cond = cond;
+  }
   if ((s.v || 1) >= 2) return;
   for (const d of s.deals || []) if (d.state === 'agreed') { d.state = 'ready'; d.readyDay = d.agreedDay ?? d.lastDay; }
   for (const w of s.watches || []) w.autoYes = false;
@@ -139,12 +165,13 @@ class Market {
     if (!CIRCLES[circle]) fail(422, 'bad_circle', 'circle must be 1 (family), 2 (friends), 3 (street) or 4 (neighbourhood).');
     if (p.outside) circle = 4;
     if (b.auto_yes && price > AUTO_YES_MAX) autoTooHigh();
+    const { cond, detail } = toCondition(b.cond ?? b.condition ?? '');
     const l = {
       id: ++this.s.seq, seller,
       title: String(b.title || '').trim().slice(0, 100) || fail(422, 'bad_title', 'A listing needs a title.'),
-      desc: String(b.desc ?? b.description ?? '').slice(0, 1000),
+      desc: withDetail(String(b.desc ?? b.description ?? '').slice(0, 1000), detail),
       cat: String(b.cat ?? b.category ?? 'Other').slice(0, 40),
-      cond: clipPhrase(b.cond ?? b.condition ?? 'Used', COND_MAX),
+      cond,
       kw: Array.isArray(b.kw ?? b.keywords) ? (b.kw ?? b.keywords).slice(0, 8).map(x => String(x).toLowerCase().slice(0, 30)) : [],
       img: photo(b.img),
       price, floor, circle, compete: !!b.compete, autoYes: autoPrice(b.auto_yes, floor, price), status: 'live', fresh: !p.outside && b.fresh !== false,
@@ -211,7 +238,7 @@ class Market {
     if ('title' in b) l.title = String(b.title).trim().slice(0, 100);
     if ('desc' in b || 'description' in b) l.desc = String(b.desc ?? b.description).slice(0, 1000);
     if ('cat' in b || 'category' in b) l.cat = String(b.cat ?? b.category).slice(0, 40);
-    if ('cond' in b || 'condition' in b) l.cond = clipPhrase(b.cond ?? b.condition, COND_MAX);
+    if ('cond' in b || 'condition' in b) { const c = toCondition(b.cond ?? b.condition); l.cond = c.cond; l.desc = withDetail(l.desc, c.detail); }
     if (price !== l.price) this.log(l, `You changed the price from ${sgd(l.price)} to ${sgd(price)}.`);
     if (floor !== l.floor) this.log(l, `You changed your lowest price to ${sgd(floor)}.`);
     const cut = price < l.price;
@@ -1108,4 +1135,4 @@ class Market {
 }
 Object.assign(Market.prototype, alerts.methods);
 
-module.exports = { Market, MarketError, clipPhrase, COND_MAX, CIRCLES, words, sgd, cleanQ, CURRENCY, ACTIVE, MAX_MOVES, QUIET_DAYS, YES_DAYS, AUTO_YES_MAX, DAILY_MATCHES, COMPETE_MAX, SLOTS, MEET_PLACE };
+module.exports = { Market, MarketError, clipPhrase, CONDITIONS, toCondition, withDetail, CIRCLES, words, sgd, cleanQ, CURRENCY, ACTIVE, MAX_MOVES, QUIET_DAYS, YES_DAYS, AUTO_YES_MAX, DAILY_MATCHES, COMPETE_MAX, SLOTS, MEET_PLACE };

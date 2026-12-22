@@ -24,10 +24,10 @@ module.exports = function seed() {
       { a: 'alex', b: 'priya', level: 'friend' }
     ],
     listings: [
-      L(1, 'grace', 'Pine desk with two drawers', 'Solid pine desk, 110 cm wide. A few marks on top, drawers run smoothly. Collection from Ash Lane.', 30, 22, 'Furniture', 'Used, good', 4, ['desk', 'drawers']),
-      L(2, 'mum', 'Box of Duplo, about 120 pieces', 'Big tub of Duplo bricks, animals and a train base. Washed and ready.', 15, 10, 'Toys', 'Complete, played with', 1, ['duplo', 'toys']),
-      L(3, 'tom', 'Bosch cordless drill with two batteries', '18V drill, both batteries hold charge, comes with charger and case.', 45, 35, 'Tools & garden', 'Used, works', 3, ['drill', 'tools']),
-      L(5, 'priya', 'Two-person tent, used twice', 'Lightweight dome tent with footprint. Packed dry, no holes.', 40, 30, 'Outdoors', 'Used a few times', 2, ['tent', 'camping'])
+      L(1, 'grace', 'Pine desk with two drawers', 'Solid pine desk, 110 cm wide. A few marks on top, drawers run smoothly. Collection from Ash Lane.', 30, 22, 'Furniture', 'Lightly used', 4, ['desk', 'drawers']),
+      L(2, 'mum', 'Box of Duplo, about 120 pieces', 'Big tub of Duplo bricks, animals and a train base. Complete, washed and ready.', 15, 10, 'Toys', 'Well used', 1, ['duplo', 'toys']),
+      L(3, 'tom', 'Bosch cordless drill with two batteries', '18V drill, both batteries hold charge, comes with charger and case.', 45, 35, 'Tools & garden', 'Well used', 3, ['drill', 'tools']),
+      L(5, 'priya', 'Two-person tent, used twice', 'Lightweight dome tent with footprint. Packed dry, no holes.', 40, 30, 'Outdoors', 'Lightly used', 2, ['tent', 'camping'])
     ],
     watches: [
       W(11, 'priya', 'kids bike', ['bike', 'bicycle', 'kids'], 'Bikes', 35),

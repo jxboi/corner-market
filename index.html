@@ -20,7 +20,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html{background:var(--field,var(--pink));transition:background .25s}
+html{background:var(--field,var(--pink))}
 html:has(dialog[open]){overflow:hidden}
 body{--field:var(--pink);margin:0;min-height:100dvh;--page:var(--field);background:var(--page);color:var(--ink);font:400 17px/1.45 var(--f);overflow-x:clip}
 body[data-tab=sell]{--field:var(--butter)}body[data-tab=deals]{--field:var(--sky)}body[data-tab=open]{--field:var(--cobalt)}
@@ -75,6 +75,7 @@ details[open]>summary::after{transform:translateY(3px) rotate(-135deg)}
 .look-l{--lx:-22%}.look-r{--lx:22%}.look-d{--ly:22%}.look-u{--ly:-18%}
 .think i::after{animation:think 1.4s infinite alternate ease-in-out}
 @keyframes think{from{margin-left:-24%}to{margin-left:24%}}
+#edge{display:none}
 /* top: scrolls away with the page */
 header{position:absolute;inset:0 0 auto;z-index:3;padding:calc(10px + env(safe-area-inset-top)) 18px 0}
 .bar{display:flex;align-items:center;justify-content:space-between;max-width:1160px;margin:auto}
@@ -370,12 +371,17 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
 }
 /* phones: the top row holds the title or the search box instead of our name, and pictures and spacing shrink so the first screen shows more */
 @media(max-width:759px){
+ /* iPhone Safari paints the area behind the clock and address bar from the fixed element at the very top of the page.
+    It has to be the same element on every tab, with a plain colour, or the last tab's colour sticks. Under 11px it is ignored. */
+ #edge{display:block;position:fixed;inset:0 0 auto;z-index:5;height:max(11px,env(safe-area-inset-top));background:var(--field)}
+ body.drafting #edge{background:var(--t)}body:not([data-tab=buy]):has(#scNote:not([hidden])) #edge{background:var(--dark)}
+ header{padding-top:calc(12px + env(safe-area-inset-top))}
  body:not([data-tab=open]):not(.drafting) .brand{visibility:hidden}
  body[data-tab=buy] header{position:fixed;background:var(--field);padding-bottom:8px}
  #tab-buy h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
- .ask{position:fixed;z-index:4;top:calc(10px + env(safe-area-inset-top));left:14px;right:130px;margin:0;border-radius:24px;padding:0 4px}
+ .ask{position:fixed;z-index:4;top:calc(12px + env(safe-area-inset-top));left:14px;right:130px;margin:0;border-radius:24px;padding:0 4px}
  .ask input{min-height:48px}
- #tab-buy .field{padding:calc(66px + env(safe-area-inset-top)) 18px 8px}
+ #tab-buy .field{padding:calc(68px + env(safe-area-inset-top)) 18px 8px}
  #addWant{width:100%;margin-top:4px}.cats{margin-top:0}.row{margin-top:6px}
  body:not(.asking) #wantEx{display:none}
  .tell.idle{display:none}.tell{margin:8px 0 -8px;min-height:0}.tell .ag{--z:56px;margin-bottom:-4px}
@@ -397,6 +403,7 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
 </style>
 </head>
 <body data-tab="buy">
+<div id="edge" aria-hidden="true"></div>
 <header><div class="bar">
  <a class="brand" href="#buy"><span class="ag look-r" aria-hidden="true"><i></i><i></i></span>Corner market</a>
  <div><button class="talk" id="talkBtn" data-talk="1" aria-haspopup="dialog" aria-label="Talk to your agent" hidden><svg viewBox="0 0 30 30" aria-hidden="true"><path fill="#2340e8" d="M8 3h14a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-7l-7 5v-5a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6z"/><ellipse cx="10.500" cy="13" rx="3" ry="4" fill="#fff"/><ellipse cx="19.500" cy="13" rx="3" ry="4" fill="#fff"/><circle cx="11.200" cy="13.600" r="1.700" fill="#141a3c"/><circle cx="20.200" cy="13.600" r="1.700" fill="#141a3c"/></svg></button>
@@ -1292,7 +1299,7 @@ function paintScale(){
 }
 function setPrice(p){draft.price=p;draft.priced=true;$('pvPrice').innerHTML=`<i>S$</i>${Math.round(p)}`;autoRow();}
 function renderDraft(){
- document.querySelector('.compose').hidden=true;
+ document.querySelector('.compose').hidden=true;$('edge').className=tone(draft);
  const qs=draft.qs||[],look={title:draft.title,cat:draft.cat,img:draft.img};
  $('draft').innerHTML=`<div class="poster ${tone(look)}" id="dPic">${draft.img?`<img class="photo big" src="${draft.img}" alt="Your photo">`:draw(artOf(look))}</div><div class="sheet-in">
  <div class="strip set" id="dPhotos" style="padding:0 0 18px"></div>

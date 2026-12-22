@@ -497,3 +497,34 @@ test('the seller\u2019s agent doesn\u2019t repeat the same counter: it says it\u
   assert.equal(d.why, 'seller_agent_declined');
   assert.ok(!d.moves.some(x => x.side === 'seller' && /\b22\b/.test(x.text)), 'never names the lowest price');
 });
+
+// Robin's bike as an older version saved it: agreed at S$35 with Priya, then ended with no reason kept.
+function oldBikeDeal(end) {
+  const s = seed();
+  s.day = 9;
+  s.listings.push({ ...s.listings[0], id: 101, seller: 'you', title: 'Kids bike, blue', price: 40, floor: 30, circle: 4, kw: ['bike'], log: [] });
+  s.deals.push({
+    id: 102, lid: 101, wid: 11, turn: 'seller', day: 1, lastDay: 1, tokens: null, endPrice: 40,
+    moves: [
+      { side: 'buyer', type: 'offer', price: 32, text: 'We can do £32.', final: false, day: 1 },
+      { side: 'seller', type: 'counter', price: 36, text: 'Could you meet in the middle at £36?', final: false, day: 1 },
+      { side: 'buyer', type: 'offer', price: 35, text: '£35 is the most we can do.', final: true, day: 1 },
+      { side: 'seller', type: 'accept', price: 35, text: 'Fair enough, £35 it is.', final: false, day: 1 }
+    ],
+    price: 35, agreedDay: 1, yes: { seller: null, buyer: true }, ...end
+  });
+  return new Market(s).publicDeal(s.deals[0], 'you').end_reason;
+}
+
+test('an agreed deal saved without an end reason still says it was agreed and why it ended', () => {
+  const r = oldBikeDeal({ state: 'expired' });
+  assert.equal(r?.code, 'lapsed');
+  assert.equal(r.text, "The agents agreed S$35, but you didn't say yes within 2 days, so the deal lapsed.");
+  assert.equal(oldBikeDeal({ state: 'no_deal' }).code, 'sold_to_other');
+  assert.equal(oldBikeDeal({ state: 'withdrawn' }).code, 'stopped');
+  assert.equal(oldBikeDeal({ state: 'no_deal', yes: { seller: false, buyer: true } }).code, 'seller_said_no');
+  const talks = { price: null, agreedDay: undefined, yes: null };
+  assert.equal(oldBikeDeal({ ...talks, state: 'expired' }).code, 'quiet');
+  assert.equal(oldBikeDeal({ ...talks, state: 'no_deal', moves: [{ side: 'buyer', type: 'decline', price: null, text: 'No.', day: 1 }] }).code, 'buyer_agent_declined');
+  assert.equal(oldBikeDeal({ state: 'agreed' }), undefined, 'a deal still open has no end reason');
+});

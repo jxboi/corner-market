@@ -84,7 +84,7 @@ A deal goes `talking → agreed → confirmed`, or ends as `no_deal` or `expired
 
 Both must say yes within 2 days of agreeing (`yes_by_day` on the deal), or the deal lapses as `expired` and the listing goes back on sale. When both say yes the listing is sold, the deal shows `contact` (who to arrange pickup with) and, for residents, `contact_street`, plus `chat` and `collected`. Payment is cash on pickup.
 
-Every deal that ends carries `end_reason: {code, text}`, with the text written for the side reading it. Codes: `sold_to_other`, `seller_agent_declined`, `buyer_agent_declined`, `seller_said_no`, `buyer_said_no`, `lapsed`, `quiet`, `paused`, `circle`, `watch_stopped`. Outside agents get the same `reason` and text in `/events`.
+Every deal that ends carries `end_reason: {code, text}`, with the text written for the side reading it. Codes: `sold_to_other`, `seller_agent_declined`, `buyer_agent_declined`, `seller_said_no`, `buyer_said_no`, `lapsed`, `quiet`, `paused`, `circle`, `watch_stopped`, `bundled`, `stopped` (an older deal whose listing was paused or narrowed). Outside agents get the same `reason` and text in `/events`.
 
 ## Pickup
 

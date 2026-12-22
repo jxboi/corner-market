@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 35 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 16 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 15 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 17 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). 114 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 36 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 16 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 15 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 18 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). 116 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -151,6 +151,15 @@ These drive the real app in Chromium at an iPhone-sized screen (390×844), again
 | the person menu switches who you are | The avatar opens the menu, picking Alex switches the avatar letter. |
 | Agents tab: a ready-to-paste Claude setup and HTTP snippet for this server... | The Claude (MCP) setup and the curl lines point at this server and use `delegate`. The request box is folded. Registering and sending the Watch example from the page opens a deal where the market's agent has already made the outside agent's first offer. |
 | polish: competing offers sit together, best price first, and a long chat shows only the latest messages | Two buyers agree different prices for Robin's bookshelf. Robin's Needs you shows both, the higher one first. A talking deal with three questions shows only the last three messages, with the rest under "Earlier messages". |
+
+## Ended deals say what happened
+
+A deal can be agreed by the agents and still end, most often because a person never tapped yes. The card used to call every ending "No deal".
+
+| Test | What it checks |
+|---|---|
+| an agreed deal saved without an end reason still says it was agreed... (market.test.js) | Robin's bike as an older version saved it: agreed at S$35 with Priya, then ended with no reason kept. It now reads "The agents agreed S$35, but you didn't say yes within 2 days, so the deal lapsed." The other old endings (sold to someone else, paused, a person's no, an agent's no, went quiet) are worked out too. |
+| a deal that was agreed and then lapsed says so to both people, not "No deal" (ui.test.js) | On a phone, Robin and Alex both see "Ran out of time" with the agreed price and who didn't say yes. |
 
 ## Photo-first selling with AI (`test/ui-ai.test.js` and `test/ai.test.js`)
 

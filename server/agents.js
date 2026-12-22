@@ -24,9 +24,15 @@ function openingQuestions(name, ask) {
   return [`${hi} What condition is it in?`, ...(ask ? [ask] : [])];
 }
 
+// Rounding to S$5 keeps a secret limit out of sight, but can hide a price both people would take. So when the
+// other side's last price is this close to our limit, make one more offer S$1 inside it instead of walking away.
+const CLOSE = 5;
+
 function buyer(d, l, w, m) {
   const mine = lastBy(d, 'buyer');
-  const theirs = lastBy(d, 'seller');
+  const said = lastBy(d, 'seller');
+  // The seller may have cut the asking price since they last named one: never pay more than it.
+  const theirs = said && { ...said, price: Math.min(said.price, l.price) };
   if (!mine) {
     // Start below the asking price: about 15% under if it's in budget, else a little under the top price.
     let open = l.price <= w.max ? Math.round(l.price * 0.85) : Math.min(Math.round(w.max * 0.85), belowMax(w.max));
@@ -40,6 +46,7 @@ function buyer(d, l, w, m) {
     const last = belowMax(w.max, mine.price);
     if (last > mine.price && last < w.max) return { type: 'offer', price: last, final: true, text: `I could suggest ${sgd(last)} to my person, and that's our best. Would that work for yours?` };
   }
+  if (mine.price < w.max - 1 && theirs.price - w.max < CLOSE) return { type: 'offer', price: w.max - 1, final: true, text: `We\u2019re close. Could ${sgd(w.max - 1)} work? If not, we\u2019ll leave it there.` };
   return { type: 'decline', text: 'That\u2019s more than we can do, sorry. Good luck with the sale!' };
 }
 
@@ -48,12 +55,14 @@ function seller(d, l, m) {
   if (!offer) return null;
   const p = offer.price;
   const asked = lastBy(d, 'seller');
-  if (p >= l.price) return { type: 'accept', text: couldWork(p) };
+  if (p >= l.price) return { type: 'accept', text: couldWork(l.price) }; // a cut below their offer: the asking price is enough
   if (offer.final) {
     if (p >= l.floor) return { type: 'accept', text: couldWork(p) };
     // One last try at a number just above the floor, if it's lower than what we already asked.
     const last = aboveFloor(l.floor, l.price);
     if (last < (asked?.price ?? l.price) && last > l.floor) return { type: 'counter', price: last, final: true, text: `We can't go that low. ${sgd(last)} is the best we can do.` };
+    const inside = l.floor + 1;
+    if (l.floor - p < CLOSE && inside < (asked?.price ?? l.price)) return { type: 'counter', price: inside, final: true, text: `We\u2019re close. Could ${sgd(inside)} work? If not, we\u2019ll leave it there.` };
     return { type: 'decline', text: 'Sorry, we can\u2019t go that low. Good luck with the search!' };
   }
   let c = Math.round((p + l.price) / 2);
@@ -93,17 +102,22 @@ function keepFresh(l, m) {
 // The seller's agent answers a buyer's question from the listing alone. Null means "I don't know,
 // ask my person". It never makes things up and never talks about the lowest price.
 const QSTOP = new Set(['does', 'have', 'with', 'come', 'comes', 'there', 'what', 'this', 'that', 'still', 'your', 'they', 'them', 'would', 'could', 'should', 'about', 'into', 'from', 'any', 'item', 'it', 'is', 'are', 'the', 'and', 'how', 'much', 'many', 'will', 'were', 'been', 'which', 'when', 'where', 'please', 'thanks', 'hello', 'know']);
+// "Which leg is cracked?" can't be answered by "one leg is cracked": the detail asked for isn't there.
+// "How wide?" needs a number in the reply.
+const WHICH = /\b(which|whose|who|why|whereabouts|where(?:\u2019|')?s?)\b/, HOW_MUCH = /\bhow (many|much|big|small|wide|tall|high|long|deep|heavy|old|far|large|thick)\b/;
+const NUMBERY = /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|twelve|dozen)\b/i;
 function answer(l, q, { slots = [], place = '' } = {}) {
   const t = String(q || '').toLowerCase();
   if (/(lowest|least|minimum|bottom|floor|best price|cheapest)/.test(t)) return 'The price is in the listing, and I can talk numbers in the offers.';
   if (/condition/.test(t)) return `Condition: ${l.cond}.${l.desc ? ` ${l.desc}` : ''}`.slice(0, 400);
   if (/(available|still for sale|still got|sold yet)/.test(t)) return 'Yes, it\u2019s still available.';
-  if (/(collect|pick ?up|pickup|when can|where)/.test(t)) return `Pickup is usually ${slots.slice(0, 3).join(', ').toLowerCase()}, ${place.replace(/^./, c => c.toLowerCase())}. We'll fix a time once you've both said yes.`;
+  if (/(collect|pick ?up|pickup|when can|where (?:can|do|should|would|will|are|to)\b|where is it\b)/.test(t)) return `Pickup is usually ${slots.slice(0, 3).join(', ').toLowerCase()}, ${place.replace(/^./, c => c.toLowerCase())}. We'll fix a time once you've both said yes.`;
   const ws = (t.match(/[a-z]+/g) || []).filter(w => w.length > 3 && !QSTOP.has(w));
-  if (!ws.length) return null;
+  if (!ws.length || WHICH.test(t)) return null;
   const text = `${l.desc} Condition: ${l.cond}.`;
   const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
   const hit = sentences.find(s => { const sw = s.toLowerCase().match(/[a-z]+/g) || []; return ws.some(w => sw.some(x => x.slice(0, 5) === w.slice(0, 5))); });
+  if (hit && HOW_MUCH.test(t) && !NUMBERY.test(hit)) return null;
   return hit ? `From the listing: "${hit.trim()}"` : null;
 }
 

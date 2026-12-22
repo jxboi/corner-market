@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 11 tests of the four stages (agents show interest, people commit) are in [`test/interest.test.js`](test/interest.test.js), the 36 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 17 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 16 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 23 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). 134 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 11 tests of the four stages (agents show interest, people commit) are in [`test/interest.test.js`](test/interest.test.js), the 36 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 17 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 16 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 24 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). The 20 tests for the problems the real-AI run found are in [`test/e2e-fixes.test.js`](test/e2e-fixes.test.js). 155 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Agents show interest, people commit (`test/interest.test.js`)
 
@@ -272,6 +272,22 @@ Every price is in Singapore dollars, shown as S$40. The demo amounts are the sam
 | prices show in Singapore dollars on every tab... (ui.test.js) | On a phone, "35 dollars", "$55" and "S$1,200" set the right top price. No tab shows a pound sign or scrolls sideways. |
 
 Needs a live check on a Mac with a real key: that the real model suggests sensible Singapore prices.
+
+## Fixes from the real-AI end-to-end run (`test/e2e-fixes.test.js`)
+
+On 22 December 2026 the whole app was run with the real model, from both the buyer's and the seller's side. It found seven problems. Each has tests here, using messages the real model sent. No network or real key is needed.
+
+| Problem | What the tests check |
+|---|---|
+| 1. Swaps with no cash couldn't be finished | Two yeses agree a S$0 swap and sell both items, and no log says "S$0". On a phone, "Make offer: swap" agrees it in one tap (ui.test.js). |
+| 2. Bundle chats talked about one item | Both agents' prompts name every item and the price for all of them. "S$37 for the chair on its own" is never sent. Questions are answered from every item, and the buyer sees each one's condition. |
+| 3. Price cuts didn't reach open deals | An accept never settles above the asking price now, whichever side accepts. A cut once ready lowers the likely price, keeps the buyer's yes and asks the seller again. It works for one item of a bundle too. An AI agent can't quote the old, higher price. |
+| 4. Agents hinted at secret limits | "S$59 is the most Kim could consider" and a dozen more like it are refused. "That's our best offer" and "floor lamp" are fine. A refused AI message gets one more try, then the scripted agent steps in. |
+| 5. Close deals got lost | Scripted agents always meet when the top price is S$2 above the lowest. An AI agent must take a final offer that's within its limit, and an offer with nowhere left to go is marked final. A lowball still never learns how low the seller goes. |
+| 6. Agents invented details | Praise that isn't in the listing or the seller's answers is refused. The listing writer can't say something works unless the seller did, and a bike with broken brakes must say to fix them first, with no suggested rider. |
+| 7. Cut-off condition text, and a question that wasn't answered | A long condition is cut at a natural break. "Which leg is cracked?" goes to the seller when the listing only says one is. |
+
+The wording checks (4 and 6) are lists of phrases, so a new way of hinting or praising could still get through. Rerun with a real key after changing a prompt.
 
 ## Not covered yet (overnight additions)
 

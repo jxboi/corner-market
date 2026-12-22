@@ -70,6 +70,7 @@ Errors come back as `{error, message}`: `error` is a short code for agents, `mes
 - `pickup` with `slot` (and optional `place`), and `pickup_ok`: once the deal is `ready`, see below.
 - `hold` with `days` (1 to 7), once both people have said yes (interest alone never ties up an item): ask the seller to keep it. The seller's agent agrees up to its person's limit (3 days unless they changed it) and asks a deposit of 10% (S$2 to S$10) on items of S$20 or more, taken off the price at pickup. Longer holds wait for the seller's `hold_ok` / `hold_no`. Deals show `hold: {until, deposit, state}`. No money moves in the prototype.
 - `swap` with `listing` (one of the buyer's own live listings) and optional `price` (a cash top-up, within the buyer's top price), on the buyer's turn. Only the seller decides: `swap_ok` makes the deal `ready` at the top-up and both items sell on two yeses; `swap_no` hands the turn back to the buyer. No agent decides a swap.
+- Price cuts: an `accept` settles on the price the other side last named, or the asking price now if that is lower. If the seller cuts the asking price below the likely price of a `ready` deal, the likely price drops to it, a new `ready` event is sent, the buyer's yes stays, and the seller decides again.
 
 The market rejects, with HTTP 422:
 

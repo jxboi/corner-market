@@ -106,6 +106,9 @@ body:has(#scNote:not([hidden])) header{color:#fff}body:has(#scNote:not([hidden])
 .ask input{background:none;font-size:18px;min-height:50px}
 .ask input:focus-visible{outline:0}.ask:focus-within{outline:3px solid var(--ink)}
 .ask button{border-radius:15px;flex:none}
+#addWant{margin-top:10px}
+.cats{display:flex;gap:20px;overflow-x:auto;margin:6px -18px 0;padding:0 18px;scrollbar-width:none}.cats::-webkit-scrollbar{display:none}.cats:empty{display:none}
+.cats button{flex:none;min-height:44px;padding:0;border-radius:0;background:none;color:var(--ink);font-size:16px;font-weight:600;box-shadow:inset 0 -3px transparent}.cats button[aria-pressed=true]{font-weight:800;box-shadow:inset 0 -3px var(--ink)}.cats button:focus-visible{outline-offset:-3px}
 #wantState:empty{display:none}#wantState{margin-top:10px;font-size:16px;font-weight:600}
 .row{display:flex;gap:8px;overflow-x:auto;margin:12px -18px 0;padding:0 18px;scrollbar-width:none}
 .row::-webkit-scrollbar{display:none}.row:empty{display:none}
@@ -134,16 +137,13 @@ form.watch label{margin:0}form.watch input{width:86px}
 .tile.has-photo .pr,.tile.has-photo .cap{color:#fff}
 .tile.has-photo::after{content:'';position:absolute;inset:0;background:linear-gradient(#141a3caa,#141a3c00 34%,#141a3c00 58%,#141a3cd9)}
 .tile.has-photo .cap,.tile.has-photo .st{z-index:1}
-.tile:first-child{grid-column:1/-1;aspect-ratio:1.32}
-.tile:first-child .art{inset:7% 0 auto;width:auto;height:74%;margin:auto;aspect-ratio:1}
-.tile:first-child .pr{font-size:76px}.tile:first-child .cap{font-size:19px}
 .f-k{--t:var(--t-k)}.f-t{--t:var(--t-t)}.f-b{--t:var(--t-b)}.f-p{--t:var(--t-p)}.f-m{--t:var(--t-m)}.f-s{--t:var(--t-s)}
 .tile.f-k{color:#fff}
 .empty{padding:40px 24px;text-align:center;font-weight:600}
 .art{display:block;width:100%;height:auto;overflow:visible}
 .th{display:block;flex:none;width:72px;height:72px;border-radius:16px;background:var(--t);overflow:hidden;padding:5px}
 .th .photo{width:calc(100% + 10px);height:calc(100% + 10px);margin:-5px;object-fit:cover;display:block}
-@media(max-width:759px){.tile:last-child:nth-child(even){grid-column:1/-1;aspect-ratio:1.7}.tile:last-child:nth-child(even) .art{inset:9% 0 auto;width:auto;height:68%;margin:auto;aspect-ratio:1}}
+@media(max-width:759px){.tile:last-child:nth-child(odd){grid-column:1/-1;aspect-ratio:1.7}.tile:last-child:nth-child(odd) .art{inset:9% 0 auto;width:auto;height:68%;margin:auto;aspect-ratio:1}}
 /* sell */
 .snap{display:grid;place-items:center;align-content:center;gap:16px;margin:16px 0 0;min-height:min(42dvh,330px);cursor:pointer;color:var(--ink);--b:5px solid var(--ink);position:relative}
 .snap>u{position:absolute;width:44px;height:44px;border:0 solid var(--ink);text-decoration:none}
@@ -207,10 +207,12 @@ form.watch label{margin:0}form.watch input{width:86px}
 .deals{display:grid;gap:14px}
 .deal{background:var(--card);border-radius:26px;overflow:hidden}
 .deal .body{padding:16px 18px 18px}
-.deal .scene{position:relative;background:var(--t);height:164px;color:#141a3c;overflow:hidden}
-.deal .scene .art{position:absolute;inset:auto 5% 0 auto;height:96%;width:auto;margin:0;aspect-ratio:1}
-.deal .scene .photo{width:100%;height:100%;object-fit:cover;display:block}
 .from{position:absolute;left:12px;top:12px;display:flex;gap:7px;align-items:center;background:#fff;color:#141a3c;border-radius:99px;padding:5px 13px 5px 7px;font-weight:700;font-size:15px;z-index:1;max-width:calc(100% - 24px)}.from .ag{--z:24px}
+.head{display:flex;width:100%;gap:14px;align-items:center;text-align:left;background:none;color:var(--ink);padding:0;border-radius:16px;font-weight:400}
+.head .th{width:88px;height:88px}.head>span:nth-child(2){flex:1}.head h3{overflow-wrap:anywhere}.head .from{position:static;display:flex;background:none;color:var(--mute);padding:0;margin-top:6px;font-weight:600}
+.more>summary{display:block;min-height:0;font-weight:400;font-size:16px;color:var(--ink)}.more>summary::after{display:none}
+.more>summary span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.more[open]>summary span{display:block}
+.more>summary b{display:block;min-height:32px;line-height:32px;color:var(--link);font-size:15px}.more[open]>summary b{display:none}
 .mini{display:flex;gap:13px;align-items:center}.mini>div{flex:1}
 .path{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);margin:16px 0 0;padding:24px 0 0;position:relative;font-size:13px;font-weight:600;color:var(--mute);text-align:center}
 .path::before{content:'';position:absolute;top:21px;left:12.5%;right:12.5%;height:5px;background:var(--soft);border-radius:9px}
@@ -282,7 +284,6 @@ dialog[open]{animation:up .28s cubic-bezier(.2,.9,.3,1)}@keyframes up{from{trans
 .x{position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top));z-index:3;width:48px;padding:0;border-radius:50%;background:#141a3c;color:#fff;display:grid;place-items:center}
 .x svg{width:20px;height:20px}
 #item h2{font-size:42px}
-@media(max-width:759px){.pics .poster{height:min(44dvh,400px)}}
 #item .by{display:flex;gap:9px;align-items:center;margin:12px 0;font-weight:650;font-size:16px}.by .ag{--z:30px}
 .foot{position:sticky;bottom:0;background:var(--card);padding:12px 18px calc(14px + var(--safe));max-width:640px;margin:auto}
 .foot .hint{text-align:center}.foot:has(form){position:static}
@@ -310,7 +311,7 @@ dialog[open]{animation:up .28s cubic-bezier(.2,.9,.3,1)}@keyframes up{from{trans
 .item-r .chips{display:grid;grid-template-columns:repeat(3,1fr);margin:0;padding:2px 16px 14px 52px}
 .item-r .chips button{padding:6px 2px;font-size:15px;box-shadow:none;border-radius:10px}
 .item-r .spot{position:relative}.item-r .spot input{background:none;border-radius:0;padding-left:52px;min-height:52px;color:var(--link)}
-@media(max-width:359px){.item-r .chips{padding-left:16px}.tile:not(:first-child) .st{right:auto;left:12px;top:56px;max-width:calc(100% - 24px)}.tile:not(:first-child) .art{inset:18% 20% auto;width:60%}}
+@media(max-width:359px){.item-r .chips{padding-left:16px}}
 .lab .ag{--z:22px}.chev{color:var(--mute);width:9px;height:9px;border:solid;border-width:2px 2px 0 0;rotate:45deg;flex:none}
 #tgWrap .grp-c{padding:14px 16px}#tgWrap .hint{margin:0}
 .demo>summary{margin:0 16px}.demo .grp-c{padding:14px 16px}
@@ -354,6 +355,8 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  .field{padding-top:104px}#tab-deals{padding:104px 24px 48px}
  .ask{max-width:620px}.compose .in{max-width:620px}.compose h1{text-align:center}main .sec.in{padding-inline:0}.shelf{margin-inline:0}
  .wall{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.tile:first-child{grid-column:span 2;aspect-ratio:auto}
+ .tile:first-child .art{inset:7% 0 auto;width:auto;height:74%;margin:auto;aspect-ratio:1}
+ .tile:first-child .pr{font-size:76px}.tile:first-child .cap{font-size:19px}
  .tell{margin-top:-90px;pointer-events:none}.tell>*{pointer-events:auto}.bub{flex:0 1 380px}.tell .ag{--z:150px}
  .shelf{grid-template-columns:repeat(6,1fr)}
  #deals{max-width:1160px;margin:auto}.deals{grid-template-columns:repeat(auto-fill,minmax(360px,1fr));align-items:start}
@@ -364,6 +367,31 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  #chat{height:min(720px,92dvh);margin:auto}
  .toast{bottom:26px}
 }
+/* phones: the top row holds the title or the search box instead of our name, and pictures and spacing shrink so the first screen shows more */
+@media(max-width:759px){
+ body:not([data-tab=open]):not(.drafting) .brand{visibility:hidden}
+ body[data-tab=buy] header{position:fixed;background:var(--field);padding-bottom:8px}
+ #tab-buy h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+ .ask{position:fixed;z-index:4;top:calc(10px + env(safe-area-inset-top));left:14px;right:130px;margin:0;border-radius:24px;padding:0 4px}
+ .ask input{min-height:48px}
+ #tab-buy .field{padding:calc(66px + env(safe-area-inset-top)) 18px 8px}
+ #addWant{width:100%;margin-top:4px}.cats{margin-top:0}.row{margin-top:6px}
+ body:not(.asking) #wantEx{display:none}
+ .tell.idle{display:none}.tell{margin:8px 0 -8px;min-height:0}.tell .ag{--z:56px;margin-bottom:-4px}
+ .bub{margin-bottom:12px;padding:7px 12px 7px 7px;gap:10px;border-radius:16px 16px 4px 16px}.bub .th{width:46px;height:46px;border-radius:11px}.bub b{font-size:22px}
+ .tile{aspect-ratio:1/1.08}.tile .art{inset:17% 20% auto;width:60%}
+ .tile .st{right:auto;left:12px;top:56px;max-width:calc(100% - 24px)}
+ .compose.field{padding-top:calc(14px + env(safe-area-inset-top))}.compose h1,#deals>.grp:first-child h2{font-size:clamp(38px,11vw,46px)}.compose h1{padding-right:112px;min-height:52px}
+ #tab-deals{padding-top:calc(14px + env(safe-area-inset-top))}#deals>.grp:first-child{padding-right:112px;min-height:48px}
+ .own{margin-top:8px}.own input{font-size:68px;height:60px}.own button{height:52px}.own{grid-template-columns:52px 1fr 52px}.path{margin-top:6px}.deal .facts{margin-top:10px}.deal .pk{margin-top:8px}.deal .go{margin-top:12px}
+ #item .pics{position:relative}.pics .poster{height:min(40dvh,400px)}#item h2{font-size:36px}
+ #item .cost{margin-top:4px}.cost .pr{font-size:60px}#item .dets{margin-top:14px;gap:10px 16px}
+ /* dots on the photo instead of a row of thumbnails under it */
+ #item .pics .strip{position:absolute;left:50%;translate:-50%;bottom:10px;gap:0;padding:0 6px;background:#141a3cb3;border-radius:99px}
+ .pics .strip button{width:26px;height:26px;background:none;border-radius:50%;overflow:visible;display:grid;place-items:center}.pics .strip img{display:none}
+ .pics .strip button::before{content:'';width:8px;height:8px;border-radius:50%;background:#fff;opacity:.55}.pics .strip button[aria-current=true]{box-shadow:none}.pics .strip button[aria-current=true]::before{opacity:1;scale:1.35}
+}
+@media(max-width:359px){.tile{aspect-ratio:1/1.2}.tile .art{inset:20% 23% auto;width:54%}.ask{right:124px}.ask input{padding-inline:12px 4px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -385,8 +413,10 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  <section id="tab-buy">
   <div class="field"><div class="in">
    <h1>What are you after?</h1>
-   <div class="ask"><input id="want" type="text" enterkeyhint="search" autocomplete="off" placeholder="A desk, under S$40" aria-label="Search, or tell your agent what to watch for"><button id="addWant" hidden>Watch for it</button></div>
+   <div class="ask"><input id="want" type="text" enterkeyhint="search" autocomplete="off" placeholder="What are you after?" aria-label="Search, or tell your agent what to watch for"></div>
+   <button id="addWant" hidden>Watch for it</button>
    <div id="wantState" aria-live="polite"></div>
+   <div class="cats" id="cats" role="group" aria-label="Category"></div>
    <div class="row" id="wantEx"></div>
    <div class="row" id="myWants"></div>
    <div class="tell" id="tell"></div>
@@ -986,6 +1016,7 @@ function priceError(price,floor){
 }
 // What the box is asking for, without filler or a budget, to filter the wall as you type.
 const FILLER=new Set(['a','an','the','for','my','our','me','some','any','and','or','with','under','below','max','up','to','s','sgd','dollar','dollars','bucks','i','want','need','looking']);
+let catNow='';
 const askWords=()=>words($('want').value).filter(w=>!FILLER.has(w));
 const agentSays=d=>{ // the one thing your agent would tell you first
  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid),sell=l.seller==='you',o=sell?w.who:l.seller;
@@ -1005,6 +1036,11 @@ function render(){
  const fq=askWords(),hay=l=>words(`${l.title} ${l.desc} ${l.cat} ${(l.kw||[]).join(' ')}`),has=(l,x)=>hay(l).some(y=>y.startsWith(x));
  const all=forSale();
  let feed=fq.length?all.filter(l=>fq.every(x=>has(l,x))):all;
+ // One tap per kind of thing, the fullest first. Typing searches everything.
+ const kinds=new Map();for(const l of all)kinds.set(l.cat,(kinds.get(l.cat)||0)+1);
+ if(!kinds.has(catNow))catNow='';
+ setHTML($('cats'),kinds.size>1&&!fq.length?[['','All'],...[...kinds].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([c])=>[c,c])].map(([v,t])=>`<button type="button" data-cat="${esc(v)}" aria-pressed="${v===catNow}">${esc(t)}</button>`).join(''):'');
+ if(catNow&&!fq.length)feed=all.filter(l=>l.cat===catNow);
  if(!feed.length&&fq.length>1)feed=all.filter(l=>fq.some(x=>x.length>2&&has(l,x)));
  paintWall(feed);
  setHTML($('feed'),feed.map(tile).join('')||`<div class="empty" style="grid-column:1/-1">${fq.length?'Nothing like that yet. Tap \u201cWatch for it\u201d and your agent keeps looking.':'Nothing around you yet.'}</div>`);
@@ -1043,7 +1079,7 @@ function render(){
  needCount=needs.length+NEWS.length;$('dealN').hidden=!needCount;$('dealN').textContent=needCount;paintTitle();
  const top=asks[0],say=top&&agentSays(top);
  setHTML($('tell'),(top?`<button type="button" class="bub" data-go="deals">${thumb(S.listings.find(x=>x.id===top.lid))}<span><b>${esc(say[0])}</b>${esc(say[1])}${n>1?`, and ${n-1} more`:''}</span></button>`:'')+talkFace(top?'look-l':'look-u'));
- $('tell').hidden=!!$('want').value;
+ $('tell').hidden=!!$('want').value;$('tell').classList.toggle('idle',!top);
  renderItem();
 }
 // What the other person did, with nothing to tap on the deal itself: a yes, a no, a message, today's pickup.
@@ -1061,14 +1097,16 @@ function showDeal(id){
 const STEPS=['Watching','Interested','Ready for you','Agreed'];
 const path=(d,you,them)=>{const n={spotted:0,talking:1,ready:2,done:3}[d.stage];
  return n==null?'':`<ol class="path${n===3?' end':''}" style="--at:${n}" aria-label="Stage">${STEPS.map((s,i)=>`<li${i===n?' aria-current="step"':''}>${i===n?face(you,`me ${n===3?'happy':'look-r'}`):''}${n&&i===3?face(them,`them ${n===3?'happy':'look-l'}`):''}${i===2&&n!==2?'Ready':s}</li>`).join('')}</ol>`;};
-// The Deals room is sky blue, so a picture there never sits on sky.
-const scene=(l,who,label)=>`<div class="scene ${tone(l)==='f-s'?'f-'+[...ART[artOf(l)][0]].find(t=>t!=='s'):tone(l)}">${pic(l)}<span class="from">${face(who)}<span>${esc(label)}</span></span></div>`;
+// The top of a card: a small picture beside the name, so the price and the button fit on the same screen. Tapping it opens the item.
+const headRow=(l,who,label,title)=>`<button type="button" class="head" data-open="${l.id}" aria-label="${title}. ${esc(label)}. See the item"><span class="th ${tone(l)==='f-s'?'f-'+[...ART[artOf(l)][0]].find(t=>t!=='s'):tone(l)}">${pic(l)}</span><span><h3>${title}</h3><span class="from">${face(who)}<span>${esc(label)}</span></span></span></button>`;
+// Two lines of a long description, and the rest a tap away.
+const longText=(t,k)=>t.length>90?`<details class="more" data-k="${k}"><summary><span>${esc(t)}</span><b>Read more</b></summary></details>`:esc(t);
 // A match your agent spotted: the item as listed, and your choice whether to go further.
 function spottedCard(d,l,w){
  const over=w.max&&l.price>w.max;
- return`<article data-card="${d.id}" class="deal">${scene(l,l.seller,nm(l.seller))}<div class="body"><h3>${esc(l.title)}</h3>
+ return`<article data-card="${d.id}" class="deal"><div class="body">${headRow(l,l.seller,nm(l.seller),esc(l.title))}
  <div class="sum">${price(l.price)}<span>asking price${over?`, over your ${sgd(w.max)}`:''}</span></div>${path(d,'you',l.seller)}
- <dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd></dl><p style="margin-top:8px">${esc(l.desc)}</p>
+ <dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd></dl><div style="margin-top:8px">${longText(l.desc||'','t'+d.id)}</div>
  ${d.waiting?`<p class="note">You\u2019re next in line. ${esc(first(l.seller))} is talking to another buyer.</p><button class="link" data-pass="${d.id}">Pass</button>`
   :`<button class="go" data-interest="${d.id}">I\u2019m interested</button><button class="link wide" data-pass="${d.id}">Not for me</button>`}</div></article>`;
 }
@@ -1102,14 +1140,14 @@ function dealCard(d){
   // What people asked and heard back, so the decision doesn't need the chat opened.
   const qa=d.msgs.filter(m=>m.type==='ask'||m.type==='answer').slice(/What condition is it in/.test(d.msgs[0]?.text||'')?2:0).slice(-2);
   const facts=d.bundle?.items[0]?.condition?`<dl class="facts">${d.bundle.items.map(i=>`<dt>${esc(i.title)}</dt><dd>${esc(i.condition)}${you==='b'&&i.description?`. ${esc(i.description)}`:''}</dd>`).join('')}</dl>
-  ${pickupHTML(d,you,o1)}${swapLine(d)}${qa.length?`<div class="chat">${qa.map(m=>bubble(m,l,w,you)).join('')}</div>`:''}`:`<dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd>${you==='b'&&l.desc?`<dt>Details</dt><dd>${esc(l.desc)}</dd>`:''}</dl>
+  ${pickupHTML(d,you,o1)}${swapLine(d)}${qa.length?`<div class="chat">${qa.map(m=>bubble(m,l,w,you)).join('')}</div>`:''}`:`<dl class="facts"><dt>Condition</dt><dd>${esc(l.cond)}</dd>${you==='b'&&l.desc?`<dt>Details</dt><dd>${longText(l.desc,'t'+d.id)}</dd>`:''}</dl>
   ${pickupHTML(d,you,o1)}${swapLine(d)}${qa.length?`<div class="chat">${qa.map(m=>bubble(m,l,w,you)).join('')}</div>`:''}`;
   if(you&&youYes)return`<article data-card="${d.id}" class="deal"><div class="body">${mini(`${you==='s'?'To':'From'} ${esc(other)}`)}${path(d,'you',otherId)}
   <div class="sum">${sw?'<span class="pr">Swap</span>':price(d.price)}<span>${autoMine?'Your agent said yes for you, as you asked.':you==='b'?'You made this offer.':'You\u2019re happy with this.'} Waiting for ${esc(o1)}.</span></div>
   ${pickupHTML(d,you,o1)}${swapLine(d)}${extra}${rivals}${SERVER?`<button class="link" data-no="${d.id}">Take it back</button>`:''}${all('What the agents said')}</div></article>`;
   const kind=sw?`${d.price?`plus ${sgd(d.price)}`:'instead of cash'}`:theirs?(you==='s'?`${esc(o1)} offered this`:`${esc(o1)} is happy with this`):'likely price, nothing agreed yet',ask=sw||d.bundle||d.price===l.price?'':` \u00b7 asking ${sgd(l.price)}`;
   const main=noAsk===d.id?whyNot(d):`<button class="go" data-yes="${d.id}">${yesLabel(d,you,theirs,p)}</button><div class="acts">${SERVER?`<button class="ghost" data-askmore="${d.id}">Ask</button>`:''}<button class="ghost" data-no="${d.id}">Pass</button></div>${lastDay(d)?'<p class="urgent by-when">Last day to decide</p>':d.yesBy?`<p class="hint by-when">Decide by day ${d.yesBy}</p>`:''}`;
-  return`<article data-card="${d.id}" class="deal">${scene(l,otherId,`${you==='s'?(theirs?'Offer from ':'Buyer: '):''}${other}`)}<div class="body"><h3>${title}</h3>
+  return`<article data-card="${d.id}" class="deal"><div class="body">${headRow(l,otherId,`${you==='s'?(theirs?'Offer from ':'Buyer: '):''}${other}`,title)}
   ${sw?'<div class="sum"><span class="pr">Swap</span></div>':!SERVER?`<div class="sum">${price(d.price)}</div>`:`<form class="own" data-own="${d.id}" data-fk="own${d.id}"><button type="button" data-step="-1" aria-label="Lower">\u2212</button><label>S$<input type="number" min="1" inputmode="numeric" value="${p}" style="--n:${String(p).length}" aria-label="${you==='b'?'Your offer':'Your price'}, S$"></label><button type="button" data-step="1" aria-label="Higher">+</button></form>`}
   <p class="kind">${kind}${ask}</p><p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>
   ${path(d,'you',otherId)}${facts}${main}${extra}${rivals}${all('What the agents said')}</div></article>`;
@@ -1136,6 +1174,12 @@ $('wantEx').onclick=e=>{const b=e.target.closest('[data-w]');if(b){$('want').val
 // One box: it filters the wall as you type, and your agent can keep watching for it.
 const wantTyped=()=>{$('addWant').hidden=!$('want').value.trim();$('wantState').textContent='';render();};
 $('want').oninput=wantTyped;
+// On a phone the example searches only take up room while the box is in use. The wait lets a tap on one land first.
+// Wide screens have the question as a headline, so the box shows an example there.
+{const m=matchMedia('(min-width:760px)'),ph=()=>{$('want').placeholder=m.matches?'A desk, under S$40':'What are you after?';};ph();m.addEventListener?.('change',ph);}
+$('want').onfocus=()=>document.body.classList.add('asking');
+$('want').onblur=()=>setTimeout(()=>{if(document.activeElement!==$('want'))document.body.classList.remove('asking');},300);
+$('cats').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;catNow=b.dataset.cat;render();$('cats').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});};
 $('want').onkeydown=e=>{if(e.key==='Enter')$('want').blur();};
 
 const TABS=['buy','sell','deals','open'];

@@ -141,3 +141,73 @@ test('seller: add photos to a draft, then change them in Edit', { skip }, async 
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
+
+// Safari on an iPhone 14 leaves about this much of the screen to the page.
+const small = async p => { await p.setViewportSize({ width: 390, height: 664 }); await wait(100); };
+const menuTop = p => p.evaluate(() => document.querySelector('nav.tabs').getBoundingClientRect().top);
+
+test('phone space: four whole items on the first screen, and search stays in reach', { skip }, async () => {
+  const p = await phone('alex');
+  await small(p);
+  const top = await menuTop(p);
+  const boxes = await p.locator('#feed .tile').evaluateAll(ts => ts.map(t => { const r = t.getBoundingClientRect(); return [r.top, r.bottom]; }));
+  assert.ok(boxes.filter(([a, b]) => a > 0 && b <= top).length >= 4, `whole items above the menu: ${JSON.stringify(boxes)}`);
+  await p.evaluate(() => scrollTo(0, 400));
+  await wait(100);
+  for (const s of ['#want', '#talkBtn', '#who']) assert.ok(await p.evaluate(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(s); }, s), `${s} can be tapped after scrolling`);
+  await shot(p, 'space-01-around');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('category tabs filter the wall, the refresh keeps the choice, and typing searches everything', { skip }, async () => {
+  const p = await phone('alex');
+  const n = await p.locator('#feed .tile').count();
+  await p.click('#cats [data-cat="Outdoors"]');
+  assert.match(await p.innerText('#feed'), /tent/i);
+  assert.doesNotMatch(await p.innerText('#feed'), /Bosch/);
+  await wait(4600);
+  assert.equal(await p.getAttribute('#cats [data-cat="Outdoors"]', 'aria-pressed'), 'true');
+  await p.fill('#want', 'drill');
+  assert.match(await p.innerText('#feed'), /Bosch/);
+  assert.equal(await p.locator('#cats button').count(), 0);
+  await p.fill('#want', '');
+  await p.click('#cats [data-cat=""]');
+  assert.equal(await p.locator('#feed .tile').count(), n);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('example searches show while the box is in use, and one tap uses it', { skip }, async () => {
+  const p = await phone('alex');
+  assert.equal(await p.isVisible('#wantEx'), false);
+  await p.tap('#want');
+  await p.locator('#wantEx button', { hasText: 'Tent' }).tap();
+  assert.match(await p.inputValue('#want'), /tent/);
+  assert.equal(await p.isVisible('#addWant'), true);
+  await p.context().close();
+});
+
+test('deals: price, facts and the offer button share the first screen; a long description opens, and the picture opens the item', { skip }, async () => {
+  const { market } = require('../server/server');
+  const desc = 'Oak bookcase with five shelves, bought in 2019. One shelf has a small water mark on the left. ' + 'It comes apart with one hex key, which is included.';
+  const { body: l } = await as('you', 'POST', '/listings', { title: 'Oak bookcase', description: desc, price: 50, floor: 38, category: 'Furniture', condition: 'Used, good' });
+  await as('alex', 'POST', '/watches', { listing: l.id, max: 50 });
+  for (let i = 0; i < 30 && market.replyAll(); i++);
+  const p = await phone('alex');
+  await small(p);
+  await tab(p, 'deals');
+  const c = p.locator('#deals .deal').filter({ has: p.locator('[data-yes]') }).first();
+  await c.waitFor();
+  const go = await c.locator('[data-yes]').boundingBox();
+  assert.ok(go.y + go.height <= await menuTop(p), `the offer button ends at ${go.y + go.height}`);
+  await shot(p, 'space-02-deal');
+  await c.locator('.more summary').click();
+  await wait(4600);
+  assert.equal(await c.locator('.more').evaluate(d => d.open), true, 'the refresh leaves it open');
+  assert.match(await c.innerText(), /hex key, which is included/);
+  await c.locator('.head').click();
+  await p.waitForSelector('#item h2 >> text=Oak bookcase');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});

@@ -151,7 +151,12 @@ const methods = {
       case 'message': return `${who} sent you a message about picking up ${it}.`;
       case 'out': return d.why === 'sold_to_other' ? `${item} went to another buyer.` : d.why === 'paused' || d.why === 'circle' ? `${who} took ${item} off the market.` : `${who} backed out of ${it}.`;
       case 'pickup': return `Pickup today: ${item}, ${at}, ${place}. ${swap && !d.price ? 'It\u2019s a swap, so no cash.' : `${sell ? 'Collect' : 'Bring'} ${price} cash.`}`;
-      default: return decide;
+      default: {
+        // Still one alert: it says when there's something to answer or know before deciding.
+        if (a.kind !== 'ready') return decide;
+        const ask = (d.checks || []).filter(c => c.to === a.side && c.a == null).length, know = this.headsUp(d, a.side).filter(h => !['photo', 'waiting', 'unsure'].includes(h.kind)).length;
+        return decide + (ask ? ` ${ask > 1 ? `${ask} quick questions` : 'One quick question'} for you first.` : '') + (know ? ` I spotted ${know > 1 ? `${know} things` : 'one thing'} to know before you say yes.` : '');
+      }
     }
   },
 

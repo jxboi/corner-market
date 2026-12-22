@@ -39,7 +39,7 @@ function load() {
 const trace = (event, fields) => log.info(event, fields);
 // Real AI for the built-in agents when OPENROUTER_API_KEY is set; scripted agents otherwise.
 const llm = createLLM({ log: (level, msg, fields) => log[level](msg, fields) });
-const newMarket = state => new Market(state, { trace, deferAgents: llm.on || PACE > 0 });
+const newMarket = state => new Market(state, { trace, deferAgents: llm.on || PACE > 0, aiChecks: llm.on });
 let market = newMarket(load());
 // Starting afresh (reset, or a situation) keeps who connected Telegram, so nobody has to do it again.
 function startAfresh(setup = () => {}) {
@@ -66,11 +66,21 @@ function save() {
 }
 
 // With AI on, built-in agents move off the request path: the app sees their reply on its next refresh.
-const runner = ai.createAgentRunner({ market: () => market, llm, roundDelayMs: PACE * 1000, onChange: () => { save(); flush(); }, log: (level, msg, fields) => log[level](msg, fields) });
+const runner = ai.createAgentRunner({ market: () => market, llm, roundDelayMs: PACE * 1000, onChange: () => { save(); flush(); answerPending(); }, log: (level, msg, fields) => log[level](msg, fields) });
 const kickAgents = () => { if (llm.on) { runner.kick().catch(e => log.error('agent runner failed', { err: e.message })); answerPending(); } };
 // With AI on, the seller's agent tries once to answer a question it couldn't answer from keywords.
 // If it knows, it answers and the seller isn't bothered; if not, the question stays with the seller.
 function answerPending() {
+  for (const d of market.s.deals) for (const c of d.checks || []) {
+    if (c.to !== 'seller' || c.a != null || c.tried || !['talking', 'ready'].includes(d.state) || market.s.people[market.listing(d.lid).seller]?.outside) continue;
+    c.tried = true;
+    const m = market;
+    // What the listing says is the seller's word, so it's shown to the buyer rather than counted as a yes.
+    ai.answerQuestion(llm, market.effL(d), c.q).then(a => {
+      if (!a || market !== m || c.a != null || !['talking', 'ready'].includes(d.state)) return;
+      m.settleCheck(d, c, a, 'said'); save(); flush();
+    }).catch(e => log.warn('ai answer failed', { deal: d.id, err: e.message }));
+  }
   for (const d of market.s.deals) {
     if (!d.question || d.question.tried || !['talking', 'ready'].includes(d.state)) continue;
     const l = market.effL(d); // for a bundle, every item in it
@@ -187,9 +197,9 @@ function confirmPage(d, side, done) {
     : theirs ? `The ${other} ${side === 'seller' ? `offers <b>${what}</b>` : `is happy with <b>${what}</b>`}. It\u2019s up to you.`
     : `The agents think <b>${what}</b> could work. Nothing is agreed until you both say yes.`);
   const yes = side === 'buyer' ? 'Make offer' : theirs ? 'Accept offer' : 'Happy to sell';
-  const qa = d.moves.filter(m => m.type === 'ask' || m.type === 'answer').slice(-6);
+  const qa = d.moves.filter(m => m.type === 'ask' || m.type === 'answer').slice(-6), heads = market.headsUp(d, side);
   const facts = open ? `<dl>${items.map(x => `<dt>${esc(x.title)}</dt><dd>${esc(x.cond)}. ${esc(x.desc)}</dd>`).join('')}<dt>Asking price</dt><dd>S$${market.askOf(d)}</dd>${d.pickup?.slot ? `<dt>Pickup, if you go ahead</dt><dd>${esc(sayWhen(d.pickup))}, ${esc(d.pickup.place)}. Cash on pickup.</dd>` : ''}</dl>
-${qa.length ? `<h2>Questions so far</h2>${qa.map(m => `<p><b>${m.side === side ? 'Your side' : `The ${other}\u2019s side`}:</b> ${esc(m.text)}</p>`).join('')}` : ''}` : '';
+${heads.length ? `<h2>Before you say yes</h2><ul>${heads.map(h => `<li>${esc(h.text)}</li>`).join('')}</ul>` : ''}${qa.length ? `<h2>Questions so far</h2>${qa.map(m => `<p><b>${m.side === side ? 'Your side' : `The ${other}\u2019s side`}:</b> ${esc(m.text)}</p>`).join('')}` : ''}` : '';
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your decision on Corner market</title>
 <meta name="theme-color" content="#a9d5ff"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@900&family=Sofia+Sans:wght@400..800&display=swap">
 <style>*{box-sizing:border-box}html{background:#a9d5ff}body{font:17px/1.45 'Sofia Sans',system-ui,sans-serif;max-width:520px;margin:0 auto;padding:28px 12px;color:#141a3c}main{background:#fff;border-radius:26px;padding:22px 18px}h1{font:900 52px/.92 'Sofia Sans Extra Condensed','Arial Narrow',sans-serif;margin:0 6px 18px;text-wrap:balance}h2{font-size:18px;margin:22px 0 0}img{width:100%;max-height:300px;object-fit:cover;border-radius:18px;margin-bottom:6px}p{margin:8px 0}.say{font-size:20px;font-weight:600}dt{font-weight:750;margin-top:10px}dd{margin:0}button{font:700 18px 'Sofia Sans',system-ui;width:100%;min-height:54px;border-radius:16px;border:0;margin-top:10px;cursor:pointer;background:#2340e8;color:#fff}button.no{background:#eef1fb;color:#141a3c}button:focus-visible,input:focus-visible{outline:3px solid #2340e8;outline-offset:2px}label{font-weight:700;display:block;margin-top:22px}input{font:17px 'Sofia Sans',system-ui;width:100%;min-height:50px;padding:11px 14px;border:0;border-radius:14px;background:#eef1fb;margin-top:6px}</style></head>

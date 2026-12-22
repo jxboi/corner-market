@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 19 tests of talking to your own agent are in [`test/chat.test.js`](test/chat.test.js) and its 3 phone journeys in [`test/ui-chat.test.js`](test/ui-chat.test.js), the 11 tests of the four stages (agents show interest, people commit) are in [`test/interest.test.js`](test/interest.test.js), the 36 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 17 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 19 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 16 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 27 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). The 20 tests for the problems the real-AI run found are in [`test/e2e-fixes.test.js`](test/e2e-fixes.test.js). The alert tests are 17 for the rules in [`test/alerts.test.js`](test/alerts.test.js), 11 for Telegram in [`test/telegram.test.js`](test/telegram.test.js) and 2 phone browser journeys in [`test/ui-alerts.test.js`](test/ui-alerts.test.js). The 3 item page rules tests are in [`test/items.test.js`](test/items.test.js) and 13 more, 12 of them on a phone, in [`test/ui-items.test.js`](test/ui-items.test.js). 235 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 19 tests of talking to your own agent are in [`test/chat.test.js`](test/chat.test.js) and its 3 phone journeys in [`test/ui-chat.test.js`](test/ui-chat.test.js), the 11 tests of the four stages (agents show interest, people commit) are in [`test/interest.test.js`](test/interest.test.js), the 36 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 17 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 19 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 16 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 27 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). The 20 tests for the problems the real-AI run found are in [`test/e2e-fixes.test.js`](test/e2e-fixes.test.js). The alert tests are 17 for the rules in [`test/alerts.test.js`](test/alerts.test.js), 11 for Telegram in [`test/telegram.test.js`](test/telegram.test.js) and 2 phone browser journeys in [`test/ui-alerts.test.js`](test/ui-alerts.test.js). The 3 item page rules tests are in [`test/items.test.js`](test/items.test.js) and 13 more, 12 of them on a phone, in [`test/ui-items.test.js`](test/ui-items.test.js). The 15 tests of agents looking out for their person are in [`test/protect.test.js`](test/protect.test.js), with 2 phone journeys in [`test/ui-protect.test.js`](test/ui-protect.test.js). 252 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Item pages (`test/items.test.js` and `test/ui-items.test.js`)
 
@@ -44,6 +44,30 @@ The 19 tests of talking to your own agent are in [`test/chat.test.js`](test/chat
 | waiting your turn | Two interested buyers queue behind Alex. The first in line starts by itself, and the other is told when it's sold. |
 | an outside agent can't commit its person | It gets `ready`, then `offer`, each with the confirm link. |
 | a market saved by the older version opens safely | `agreed` becomes `ready`, the old on-by-default auto yes is switched off, and that happens only once. |
+
+## Agents look out for their own person (`test/protect.test.js` and `test/ui-protect.test.js`)
+
+| Test | What it checks |
+|---|---|
+| what gets asked depends on the item and the price | A helmet is asked about crashes, a phone about accounts and battery. What the listing covers isn't asked, a cheap thing gets one question, and a phone case isn't treated as a phone. |
+| faults are found as written | "Bit of rust on the chain" is quoted. "No cracks" and "nothing missing" aren't faults. |
+| answers are read carefully | Only the good option or a plain yes counts as good. "Yes, but the lid is cracked" is bad. |
+| the buyer's agent asks before it talks price | The questions come before the first offer, and the price talk doesn't wait. Nobody can answer for the other side. |
+| a tapped answer is kept | The next buyer's agent doesn't ask again but still warns its person. Typed answers stay in that deal. A new description clears them. |
+| bad news after an offer | The buyer's yes is taken back, so the seller accepting can't sell it on old information. The pickup list says what to check. |
+| "make the offer for me" waits | Held back when something is unanswered, wrong or listed as faulty. A good answer lets it go ahead. |
+| how a big thing gets home, and another buyer may pay more | Only the seller hears about the other buyer's price. A table lamp isn't big. |
+| a price far from the usual | Needs the AI's range or three similar listings, and never uses listings this person can't see. |
+| neither secret price shows up | In no question or blind spot. |
+| questions add no extra alerts | They ride along with "Ready for you". Bad news goes out at once, good news once everything is answered. |
+| the seller can answer ahead of time | Only the seller sees the gaps, and only the offered answers are taken. |
+| a bundle asks about each item by name | And one free-text answer from an outside seller covers all its questions. |
+| your own agent tells you the blind spots | Asking about a deal in the chat includes them. |
+| with AI, the model writes the questions | Before the price talk, with neither limit in the prompt. Anything about paying or a link is dropped, and unusable replies fall back to the list. |
+| buyer and seller journey (phone) | Two windows: Alex sees the fault, says there's no transport and offers; Robin answers one at a time and admits more; Alex looks again; the ticket says what to check. The offer button stays on the first screen. |
+| the seller answers on the item itself (phone) | One tap on the seller's item, and the buyer sees it on theirs. |
+
+Not covered: how good a real model's questions and price ranges are.
 
 ## Who can see what
 

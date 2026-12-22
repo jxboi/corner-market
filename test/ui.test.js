@@ -342,7 +342,7 @@ test('ready: ask more, offer another price, and the seller accepts or passes', {
 });
 
 test('"make the offer for me" is off by default, and only there at S$20 or less', { skip }, async () => {
-  await as('you', 'POST', '/listings', { title: 'Tin whistle', desc: 'Key of D.', price: 9, floor: 6, cat: 'Music', circle: 4 });
+  await as('you', 'POST', '/listings', { title: 'Tin whistle', desc: 'Key of D, plays fine.', price: 9, floor: 6, cat: 'Music', circle: 4 });
   const p = await phone('alex');
   const item = await open(p, 'Tin whistle');
   await item.locator('[data-get]').click();

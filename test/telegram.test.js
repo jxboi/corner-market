@@ -2,11 +2,12 @@
 // Telegram alerts against a stand-in for Telegram on this computer, with a made-up token. Nothing reaches the real one.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const { fakeTelegram, TOKEN, until } = require('./fake-telegram');
-const { createTelegram, lanUrl } = require('../server/telegram');
+const { createTelegram, lanUrl, linkTo, reachedAt } = require('../server/telegram');
 
 const tg = fakeTelegram();
 let server, base, telegram, log, app;
@@ -137,6 +138,47 @@ test('links use this computer\u2019s Wi-Fi address', () => {
   const v4 = (address, internal = false) => ({ family: 'IPv4', address, internal });
   assert.equal(lanUrl(8787, { lo0: [v4('127.0.0.1', true)], utun3: [v4('10.8.0.2')], en0: [{ family: 'IPv6', address: 'fe80::1' }, v4('192.168.1.20')] }), 'http://192.168.1.20:8787');
   assert.equal(lanUrl(8787, {}), 'http://localhost:8787');
+});
+
+test('links open where each person uses the app, and a forged address never gets in', async () => {
+  const lan = Object.values(os.networkInterfaces()).flat().find(x => !x.internal && x.family === 'IPv4')?.address, port = server.address().port;
+  const market = () => app.market, saved = process.env.MARKET_URL;
+  await connect('alex', 502); await connect('you', 501);
+  delete app.market.s.people.alex.tg.at; delete app.market.s.people.you.tg.at;
+  const forged = { host: 'evil.example', 'x-forwarded-host': 'evil.example', origin: 'http://evil.example', forwarded: 'host=evil.example' };
+  const open = (who, host, headers = {}) => new Promise((ok, bad) => { const r = http.request({ host, port, method: 'POST', path: '/api/opened', headers: { 'content-type': 'application/json', 'x-person': who, ...headers } }, x => { x.resume(); x.on('end', () => ok(x.statusCode)); }); r.on('error', bad); r.end(JSON.stringify({ at: 'evil.example', address: 'evil.example' })); });
+  const alertFor = async who => {
+    const l = (await call('POST', '/listings', 'you', { title: 'Side table', price: 50, floor: 38 })).body;
+    await call('POST', '/watches', 'alex', { listing: l.id, max: 48 });
+    for (let i = 0; i < 20 && app.market.replyAll(); i++);
+    tg.sent.length = 0; await telegram.deliver();
+    return tg.sent.find(s => s.chat_id === (who === 'alex' ? 502 : 501)).text;
+  };
+  try {
+    delete process.env.MARKET_URL;
+    // On the computer itself, with every header forged: nothing is remembered.
+    assert.equal(await open('alex', '127.0.0.1', forged), 200);
+    assert.equal(market().s.people.alex.tg.at, undefined);
+    let text = await alertFor('alex');
+    assert.ok(text.includes(`${lanUrl(port)}/?as=alex`)); assert.doesNotMatch(text, /evil/);
+    if (lan) { // through a real address of this computer, still with forged headers
+      assert.equal(await open('alex', lan, forged), 200);
+      assert.equal(market().s.people.alex.tg.at, lan); assert.equal(market().s.people.you.tg.at, undefined, 'only theirs changes');
+      text = await alertFor('alex');
+      assert.ok(text.includes(`http://${lan}:${port}/?as=alex`)); assert.doesNotMatch(text, /evil/);
+      assert.doesNotMatch(JSON.stringify((await call('GET', '/api/view', 'you')).body), new RegExp(lan.replaceAll('.', '\\.')));
+    }
+    market().s.people.alex.tg.at = '203.0.113.9'; // an address it no longer has
+    assert.ok((await alertFor('alex')).includes(`${lanUrl(port)}/?as=alex`));
+    process.env.MARKET_URL = 'http://market.example/';
+    assert.match(await alertFor('alex'), /http:\/\/market\.example\/\?as=alex/);
+  } finally { process.env.MARKET_URL = saved; }
+  // The address parts on their own.
+  const at = a => reachedAt({ socket: { localAddress: a }, headers: forged });
+  assert.deepEqual(['::ffff:192.0.2.7', '192.0.2.7', 'fd00::7', '127.0.0.1', '::ffff:127.0.0.1', '::1', 'fe80::1', undefined].map(at), ['192.0.2.7', '192.0.2.7', 'fd00::7', null, null, null, null, null]);
+  const nets = { lo0: [{ address: '127.0.0.1', internal: true }], utun3: [{ address: '192.0.2.7', internal: false }, { address: 'fd00::7', internal: false }] };
+  assert.equal(linkTo('192.0.2.7', 8787, nets), 'http://192.0.2.7:8787'); assert.equal(linkTo('fd00::7', 8787, nets), 'http://[fd00::7]:8787');
+  assert.equal(linkTo('127.0.0.1', 8787, nets), null); assert.equal(linkTo('evil.example', 8787, nets), null); assert.equal(linkTo(null, 8787, nets), null);
 });
 
 test('left running, the server sends by itself', async () => {

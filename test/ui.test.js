@@ -586,3 +586,59 @@ test('a deal that got to a price and then lapsed says so to both people, not "No
     await p.context().close();
   }
 });
+
+test('on a phone: a quiet Deals screen is compact, says what the agent is doing, and shows the latest past deal', { skip }, async () => {
+  const m = require('../server/server').market;
+  const kim = m.addPerson({ name: 'Kim', street: 'Oak Street' }).id;
+  const p = await phone(kim);
+  await tab(p, 'deals');
+  await p.waitForSelector('.quiet');
+  assert.doesNotMatch(await p.textContent('#deals'), /Nothing to decide|come and get you|Watching|Past deals/);
+
+  // Two finished deals, three watches still running, and one that has run out.
+  for (const title of ['Oak bookcase', 'Copper kettle']) {
+    const l = m.createListing('you', { title, desc: 'In good shape.', price: 50, floor: 38 });
+    m.createWatch(kim, { listing: l.id, max: 50 });
+    for (let i = 0; i < 30 && m.replyAll(); i++);
+    const d = m.s.deals.find(x => x.lid === l.id && m.watch(x.wid).buyer === kim);
+    m.confirm(d.id, kim, true); m.confirm(d.id, 'you', true); d.collected = true;
+  }
+  for (const q of ['camera tripod', 'rice cooker', 'road helmet', 'snow globe']) m.createWatch(kim, { q, max: 30 });
+  m.s.watches.at(-1).expires = m.s.day - 1;
+  m.s.alerts = [];
+  await p.goto(base + '/#deals'); await p.reload();
+  await p.waitForSelector('.quiet p');
+  assert.equal(await p.textContent('.quiet p'), 'Watching 3 things for you');
+  assert.match(await p.textContent('#deals .deal h3'), /Copper kettle/);
+  assert.equal(await p.textContent('#deals .grp span'), '2');
+  for (const [width, height] of [[390, 844], [320, 568]]) {
+    await p.setViewportSize({ width, height });
+    const at = await p.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), x = ['.quiet h1', '.quiet .ag', '.quiet button', '#deals .grp', '#deals .deal'].map(r);
+      return { gaps: x.slice(1).map((b, i) => b.top - x[i].bottom), end: x[4].bottom, nav: r('nav.tabs').top, y: scrollY, wide: document.documentElement.scrollWidth > innerWidth }; });
+    assert.ok(at.gaps.every(g => g >= 0 && g <= 40), `no big gaps at ${width}: ${at.gaps}`);
+    assert.ok(at.end <= at.nav, `the latest past deal is above the tab bar at ${width}`);
+    assert.equal(at.y, 0); assert.equal(at.wide, false);
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
+  await shot(p, 'quiet-deals');
+  await p.click('#deals details[data-k=past] > summary');
+  assert.equal(await p.isVisible('#deals details[data-k=past] .deal'), true);
+  await p.click('.quiet button');
+  assert.equal(await p.isVisible('#want'), true);
+  // Their three watches sit side by side on Around.
+  const pills = await p.$$eval('#myWants .pill', bs => bs.map(b => b.getBoundingClientRect()).map(r => [r.left, r.right]));
+  assert.ok(pills.length >= 3); pills.slice(1).forEach(([left], i) => assert.ok(left >= pills[i][1], 'watches don\u2019t overlap'));
+  assert.deepEqual(p.errors, []);
+});
+
+test('on a phone: the tab you\u2019re on is a rounded pill inside the bar', { skip }, async () => {
+  const p = await phone('you');
+  for (const t of ['buy', 'sell', 'deals']) {
+    await tab(p, t);
+    const s = await p.$eval(`nav [data-tab=${t}]`, b => { const c = getComputedStyle(b, '::before'), i = document.createElement('i'); i.style.color = 'var(--field)'; document.body.append(i); const room = getComputedStyle(i).color; i.remove(); return { bg: c.backgroundColor, room, round: parseFloat(c.borderTopLeftRadius), top: parseFloat(c.top), own: getComputedStyle(b).backgroundColor }; });
+    assert.equal(s.bg, s.room); assert.ok(s.round >= 14 && s.top > 0); assert.equal(s.own, 'rgba(0, 0, 0, 0)');
+    assert.equal(await p.$$eval('nav button', bs => bs.filter(b => getComputedStyle(b, '::before').backgroundColor !== 'rgba(0, 0, 0, 0)').length), 1);
+  }
+  await shot(p, 'tab-pill');
+  assert.deepEqual(p.errors, []);
+});

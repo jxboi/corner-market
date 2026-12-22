@@ -72,7 +72,8 @@ test('buyer and seller: steer the agent in words, ask what is going on, and stil
   assert.match(await tell(robin, 'Pause the bookcase'), /ends the deal with Alex at S\$44/); assert.equal(l.status, 'live'); await shot(robin, '5-seller');
   await tell(robin, 'no'); await tell(robin, 'accept it'); assert.equal(deal().state, 'ready');
   await robin.click('[data-todeal]'); await robin.click(`[data-yes="${deal().id}"]`);
-  await robin.waitForSelector('.ticket'); assert.equal(deal().state, 'confirmed'); assert.equal(deal().price, 44);
+  await robin.waitForSelector('[data-pkok]'); assert.equal(deal().state, 'pickup'); assert.equal(deal().price, 44);
+  await robin.click('[data-pkok]'); await alex.click('[data-pkok]'); await robin.waitForSelector('.ticket'); assert.equal(deal().state, 'confirmed');
   assert.deepEqual([...alex.errors, ...robin.errors], []);
   await alex.context().close(); await robin.context().close();
 });

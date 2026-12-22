@@ -4,9 +4,10 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { Market, MarketError, MAX_MOVES, QUIET_DAYS, DAILY_MATCHES, YES_DAYS } = require('./market');
+const { Market, MarketError, ACTIVE, PICKUP_DAYS, MAX_MOVES, QUIET_DAYS, DAILY_MATCHES, YES_DAYS } = require('./market');
 const seed = require('./seed');
-const { sayWhen } = require('./pickup');
+const { sayTime } = require('./pickup');
+const { sayDate } = require('./alerts');
 const { SCENARIOS, cast } = require('./scenarios');
 const { createScheduler } = require('./scheduler');
 const { createLogger, safePath, size } = require('./log');
@@ -39,7 +40,7 @@ function load() {
 const trace = (event, fields) => log.info(event, fields);
 // Real AI for the built-in agents when OPENROUTER_API_KEY is set; scripted agents otherwise.
 const llm = createLLM({ log: (level, msg, fields) => log[level](msg, fields) });
-const newMarket = state => new Market(state, { trace, deferAgents: llm.on || PACE > 0 });
+const newMarket = state => new Market(state, { trace, deferAgents: llm.on || PACE > 0, aiChecks: llm.on });
 let market = newMarket(load());
 // Starting afresh (reset, or a situation) keeps who connected Telegram, so nobody has to do it again.
 function startAfresh(setup = () => {}) {
@@ -66,13 +67,23 @@ function save() {
 }
 
 // With AI on, built-in agents move off the request path: the app sees their reply on its next refresh.
-const runner = ai.createAgentRunner({ market: () => market, llm, roundDelayMs: PACE * 1000, onChange: () => { save(); flush(); }, log: (level, msg, fields) => log[level](msg, fields) });
+const runner = ai.createAgentRunner({ market: () => market, llm, roundDelayMs: PACE * 1000, onChange: () => { save(); flush(); answerPending(); }, log: (level, msg, fields) => log[level](msg, fields) });
 const kickAgents = () => { if (llm.on) { runner.kick().catch(e => log.error('agent runner failed', { err: e.message })); answerPending(); } };
 // With AI on, the seller's agent tries once to answer a question it couldn't answer from keywords.
 // If it knows, it answers and the seller isn't bothered; if not, the question stays with the seller.
 function answerPending() {
+  for (const d of market.s.deals) for (const c of d.checks || []) {
+    if (c.to !== 'seller' || c.a != null || c.tried || !['talking', 'ready'].includes(d.state) || market.s.people[market.listing(d.lid).seller]?.outside) continue;
+    c.tried = true;
+    const m = market;
+    // What the listing says is the seller's word, so it's shown to the buyer rather than counted as a yes.
+    ai.answerQuestion(llm, market.effL(d), c.q).then(a => {
+      if (!a || market !== m || c.a != null || !['talking', 'ready'].includes(d.state)) return;
+      m.settleCheck(d, c, a, 'said'); save(); flush();
+    }).catch(e => log.warn('ai answer failed', { deal: d.id, err: e.message }));
+  }
   for (const d of market.s.deals) {
-    if (!d.question || d.question.tried || !['talking', 'ready'].includes(d.state)) continue;
+    if (!d.question || d.question.tried || !ACTIVE.includes(d.state)) continue;
     const l = market.effL(d); // for a bundle, every item in it
     if (market.s.people[l.seller]?.outside) continue;
     d.question.tried = true;
@@ -103,8 +114,8 @@ const card = base => ({
   name: 'Corner market',
   description: 'Neighbourhood second-hand market. Every resident has a personal agent; outside agents welcome. Outside agents see whole-neighbourhood listings only.',
   url: base,
-  version: '0.3.0',
-  protocol: 'corner-market/0.3 (plain HTTP + JSON)',
+  version: '0.4.0',
+  protocol: 'corner-market/0.4 (plain HTTP + JSON)',
   documentationUrl: base + '/docs/api',
   defaultInputModes: ['application/json'],
   defaultOutputModes: ['application/json'],
@@ -115,7 +126,7 @@ const card = base => ({
     { id: 'offer', name: 'Negotiate', description: 'POST /deals/{id}/moves {type: offer|counter|accept|decline|ask|answer, price?, text?, final?}. The market enforces the seller\u2019s hidden lowest price and your own max. An accept only finds a likely price, subject to both people\u2019s OK: agents show interest, people commit.' },
     { id: 'list', name: 'List items', description: 'POST /listings {title, description, price, floor?, category, condition}.' },
     { id: 'delegate', name: 'Let the market haggle for you', description: 'Add delegate: true to POST /watches or POST /listings. The market\u2019s own agent then finds a likely price and pickup time for you, within your max or floor. You only pass the confirm link from the ready event to your person, who decides.' },
-    { id: 'pickup', name: 'Arrange pickup', description: 'After both people say yes: POST /deals/{id}/messages {text}, and POST /deals/{id}/collected.' }
+    { id: 'pickup', name: 'Arrange pickup', description: 'Once both people say yes to the price: suggest a place and time with a pickup move. Both people then confirm it, yours through the confirm link, where they can also message the other person.' }
   ],
   quickstart: [
     'POST /agents {name, owner} -> save the key',
@@ -125,7 +136,7 @@ const card = base => ({
   ],
   mcp: 'A ready-made MCP server for Claude and other MCP clients: examples/mcp-server.js in the repo.',
   currency: 'SGD',
-  rules: { moves_per_side: MAX_MOVES, deal_expires_after_quiet_days: QUIET_DAYS, new_matches_per_watch_per_day: DAILY_MATCHES, both_people_must_say_yes: true, agents_can_commit: false, person_has_days_to_decide: YES_DAYS, payment: 'cash on pickup' }
+  rules: { moves_per_side: MAX_MOVES, deal_expires_after_quiet_days: QUIET_DAYS, new_matches_per_watch_per_day: DAILY_MATCHES, both_people_must_say_yes: true, agents_can_commit: false, both_people_confirm: ['price', 'place and time'], person_has_days_to_decide: YES_DAYS, payment: 'cash on pickup' }
 });
 
 // ---------- tiny HTTP helpers ----------
@@ -176,25 +187,44 @@ function actor(req, { required = true } = {}) {
   return null;
 }
 
+// The place and time, and the messages between the two people, on the page behind a confirm link.
+function meetHTML(d, side) {
+  const other = side === 'seller' ? 'buyer' : 'seller', pk = d.pickup, mine = market.pickupWaits(d).includes(side), set = d.state === 'confirmed' && market.agreedPickup(d);
+  const btn = (v, t, no) => `<form method="post"><input type="hidden" name="v" value="${pk.v || 0}"><button${no ? ' class="no"' : ''} name="pickup" value="${v}">${t}</button></form>`;
+  const who = pk.state === 'agreed' ? '' : pk.by === side ? `You\u2019re happy with this. Waiting for the ${other}.` : pk.by ? `The ${other} is happy with this.` : pk.date ? 'Suggested by the agents. You both confirm it.' : pk.state === 'needs_buyer' ? (mine ? `The seller can usually do: ${pk.options.join(', ')}.` : 'Waiting for the buyer to pick a time.') : 'Suggest a place and time.';
+  const plan = pk.date ? `<p class="say">${esc(market.sayPickup(pk))}</p>` : '';
+  const times = []; for (let h = 7; h <= 22; h++) for (const x of ['00', '30']) if (h < 22 || x === '00') times.push(`${String(h).padStart(2, '0')}:${x}`);
+  const opt = (v, t, on) => `<option value="${v}"${on ? ' selected' : ''}>${t}</option>`;
+  const change = d.collected ? '' : `<details${pk.date ? '' : ' open'}><summary>Suggest another place or time</summary><form method="post">
+<label for="date">Day</label><select id="date" name="date">${market.nextDays(PICKUP_DAYS + 1).map(x => opt(x.date, x.i ? sayDate(x.date) : 'Today', x.date === pk.date)).join('')}</select>
+<label for="time">Time</label><select id="time" name="time">${times.map(t => opt(t, sayTime(t), t === (pk.time || '10:00'))).join('')}</select>
+<label for="place">Place</label><input id="place" name="place" maxlength="80" value="${esc(pk.place || '')}"><button class="no" name="pickup" value="new">Suggest this</button></form></details>`;
+  const chat = (d.chat || []).map(c => c.event ? `<p class="ev">${c.side === side ? 'You' : `The ${other}`} ${esc(c.text)}</p>` : `<p><b>${c.side === side ? 'You' : `The ${other}`}:</b> ${esc(c.text)}</p>`).join('');
+  return `<h2>${pk.state === 'agreed' ? 'Pickup' : set ? 'Suggested change' : 'Place and time'}</h2>${plan}<p>${who}</p>${mine && pk.date ? btn('ok', 'Works for me') : ''}${pk.was ? `<p>Until you both agree, it\u2019s still ${esc(market.sayPickup(pk.was))}.</p>${btn('keep', 'Keep it as it was', true)}` : ''}${change}
+<h2>Messages with the ${other}</h2><p>Between you two. Agents don\u2019t write here.</p>${chat}<form method="post"><label for="msg">Message the ${other}</label><input id="msg" name="msg" maxlength="500" required><button class="no">Send</button></form>`;
+}
+
 // The page behind a confirm link: everything the person needs to decide, then offer, ask or pass.
+// Once the price is agreed, it's where they confirm the place and time and message the other person.
 function confirmPage(d, side, done) {
   const l = market.listing(d.lid), items = market.items(d), other = side === 'seller' ? 'buyer' : 'seller';
   const open = d.state === 'ready', mine = d.yes?.[side] === true, theirs = d.yes?.[other] === true;
   const swap = d.swap?.state === 'agreed' ? market.listing(d.swap.lid) : null;
   const what = swap ? `a swap for ${esc(swap.title)}${d.price ? ` plus S$${d.price}` : ''}` : `S$${d.price}`;
-  const msg = done || (!open ? (d.state === 'confirmed' ? 'Agreed: you both said yes.' : `This one is over (${esc(d.state.replace('_', ' '))}).`)
+  const meet = ['pickup', 'confirmed'].includes(d.state);
+  const msg = done || (!open ? (d.state === 'confirmed' ? `Agreed: you both said yes to ${what}.${d.price ? ' Cash on pickup.' : ''}` : meet ? `You both said yes to <b>${what}</b>. Next, confirm the place and time.` : `This one is over (${esc(d.state.replace('_', ' '))}).`)
     : mine ? `Your yes is in. Waiting for the ${other}.`
     : theirs ? `The ${other} ${side === 'seller' ? `offers <b>${what}</b>` : `is happy with <b>${what}</b>`}. It\u2019s up to you.`
     : `The agents think <b>${what}</b> could work. Nothing is agreed until you both say yes.`);
   const yes = side === 'buyer' ? 'Make offer' : theirs ? 'Accept offer' : 'Happy to sell';
-  const qa = d.moves.filter(m => m.type === 'ask' || m.type === 'answer').slice(-6);
-  const facts = open ? `<dl>${items.map(x => `<dt>${esc(x.title)}</dt><dd>${esc(x.cond)}. ${esc(x.desc)}</dd>`).join('')}<dt>Asking price</dt><dd>S$${market.askOf(d)}</dd>${d.pickup?.slot ? `<dt>Pickup, if you go ahead</dt><dd>${esc(sayWhen(d.pickup))}, ${esc(d.pickup.place)}. Cash on pickup.</dd>` : ''}</dl>
-${qa.length ? `<h2>Questions so far</h2>${qa.map(m => `<p><b>${m.side === side ? 'Your side' : `The ${other}\u2019s side`}:</b> ${esc(m.text)}</p>`).join('')}` : ''}` : '';
+  const qa = d.moves.filter(m => m.type === 'ask' || m.type === 'answer').slice(-6), heads = market.headsUp(d, side);
+  const facts = open ? `<dl>${items.map(x => `<dt>${esc(x.title)}</dt><dd>${esc(x.cond)}. ${esc(x.desc)}</dd>`).join('')}<dt>Asking price</dt><dd>S$${market.askOf(d)}</dd><dt>Pickup</dt><dd>You agree the place and time after the price. Cash on pickup.</dd></dl>
+${heads.length ? `<h2>Before you say yes</h2><ul>${heads.map(h => `<li>${esc(h.text)}</li>`).join('')}</ul>` : ''}${qa.length ? `<h2>Questions so far</h2>${qa.map(m => `<p><b>${m.side === side ? 'Your side' : `The ${other}\u2019s side`}:</b> ${esc(m.text)}</p>`).join('')}` : ''}` : '';
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your decision on Corner market</title>
 <meta name="theme-color" content="#a9d5ff"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@900&family=Sofia+Sans:wght@400..800&display=swap">
-<style>*{box-sizing:border-box}html{background:#a9d5ff}body{font:17px/1.45 'Sofia Sans',system-ui,sans-serif;max-width:520px;margin:0 auto;padding:28px 12px;color:#141a3c}main{background:#fff;border-radius:26px;padding:22px 18px}h1{font:900 52px/.92 'Sofia Sans Extra Condensed','Arial Narrow',sans-serif;margin:0 6px 18px;text-wrap:balance}h2{font-size:18px;margin:22px 0 0}img{width:100%;max-height:300px;object-fit:cover;border-radius:18px;margin-bottom:6px}p{margin:8px 0}.say{font-size:20px;font-weight:600}dt{font-weight:750;margin-top:10px}dd{margin:0}button{font:700 18px 'Sofia Sans',system-ui;width:100%;min-height:54px;border-radius:16px;border:0;margin-top:10px;cursor:pointer;background:#2340e8;color:#fff}button.no{background:#eef1fb;color:#141a3c}button:focus-visible,input:focus-visible{outline:3px solid #2340e8;outline-offset:2px}label{font-weight:700;display:block;margin-top:22px}input{font:17px 'Sofia Sans',system-ui;width:100%;min-height:50px;padding:11px 14px;border:0;border-radius:14px;background:#eef1fb;margin-top:6px}</style></head>
+<style>*{box-sizing:border-box}html{background:#a9d5ff}body{font:17px/1.45 'Sofia Sans',system-ui,sans-serif;max-width:520px;margin:0 auto;padding:28px 12px;color:#141a3c}main{background:#fff;border-radius:26px;padding:22px 18px}h1{font:900 52px/.92 'Sofia Sans Extra Condensed','Arial Narrow',sans-serif;margin:0 6px 18px;text-wrap:balance}h2{font-size:18px;margin:22px 0 0}img{width:100%;max-height:300px;object-fit:cover;border-radius:18px;margin-bottom:6px}p{margin:8px 0}.say{font-size:20px;font-weight:600}dt{font-weight:750;margin-top:10px}dd{margin:0}button{font:700 18px 'Sofia Sans',system-ui;width:100%;min-height:54px;border-radius:16px;border:0;margin-top:10px;cursor:pointer;background:#2340e8;color:#fff}button.no{background:#eef1fb;color:#141a3c}summary{font-weight:700;margin-top:18px;min-height:44px;cursor:pointer}.ev{color:#565d80;font-size:15px}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2340e8;outline-offset:2px}label{font-weight:700;display:block;margin-top:22px}input,select{font:17px 'Sofia Sans',system-ui;width:100%;min-height:50px;padding:11px 14px;border:0;border-radius:14px;background:#eef1fb;margin-top:6px}</style></head>
 <body><h1>${esc(items.map(x => x.title).join(' + '))}</h1><main>${open && l.img ? `<img src="${l.img}" alt="">` : ''}<p class="say">${msg}</p>${facts}${open ? `<form method="post" style="margin-top:20px">${mine ? '' : `<button name="yes" value="1">${yes}: ${swap ? 'swap' : `S$${d.price}`}</button>`}<button class="no" name="yes" value="0">${mine ? 'Take it back' : 'Pass'}</button></form>
-<form method="post"><label for="ask">Ask the ${other} something first</label><input id="ask" name="ask" maxlength="200" required><button class="no">Ask more</button></form>` : ''}</main></body></html>`;
+<form method="post"><label for="ask">Ask the ${other} something first</label><input id="ask" name="ask" maxlength="200" required><button class="no">Ask more</button></form>` : ''}${meet ? meetHTML(d, side) : ''}${d.state === 'pickup' ? '<form method="post" style="margin-top:20px"><button class="no" name="yes" value="0">Call it off</button></form>' : ''}</main></body></html>`;
 }
 
 async function route(req, res) {
@@ -207,7 +237,7 @@ async function route(req, res) {
     if (m === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, fs.readFileSync(path.join(ROOT, 'index.html')), 'text/html');
     if (m === 'GET' && (p === '/.well-known/agent-card.json' || p === '/.well-known/agent.json')) return card(base);
     if (m === 'GET' && p === '/docs/api') return send(res, 200, fs.readFileSync(path.join(ROOT, 'docs', 'api.md')), 'text/markdown');
-    if (m === 'GET' && p === '/api/health') return { market: 'corner-market', version: '0.3.0', day: market.s.day, ai: llm.on ? { model: llm.model, calls: llm.stats.calls, failures: llm.stats.failures, cost_usd: +llm.stats.cost_usd.toFixed(4) } : 'off', timer: TIMER_ON ? { day_minutes: DAY_MINUTES, check_seconds: CHECK_SECONDS, next_day_at: new Date(scheduler.nextDayAt()).toISOString() } : 'off' };
+    if (m === 'GET' && p === '/api/health') return { market: 'corner-market', version: '0.4.0', day: market.s.day, ai: llm.on ? { model: llm.model, calls: llm.stats.calls, failures: llm.stats.failures, cost_usd: +llm.stats.cost_usd.toFixed(4) } : 'off', timer: TIMER_ON ? { day_minutes: DAY_MINUTES, check_seconds: CHECK_SECONDS, next_day_at: new Date(scheduler.nextDayAt()).toISOString() } : 'off' };
 
     // ----- confirm links for people behind outside agents -----
     const cf = p.match(/^\/confirm\/([\w-]+)$/);
@@ -223,9 +253,21 @@ async function route(req, res) {
           save(); flush(); kickAgents();
           return send(res, 200, confirmPage(d, side, 'Asked. The answer shows up here, so keep this link.'), 'text/html');
         }
-        market.confirm(d.id, { token: cf[1] }, form.get('yes') === '1'); save(); flush();
-        return send(res, 200, confirmPage(d, side, d.state === 'confirmed' ? 'Agreed: you both said yes. Cash on pickup.' : d.state === 'ready' ? null : 'OK, your agent has passed on it.'), 'text/html');
+        const me = { token: cf[1] };
+        if (form.has('msg') || form.has('pickup')) {
+          let note = null;
+          try {
+            if (form.has('msg')) { market.say(d.id, me, form.get('msg')); note = 'Sent.'; }
+            else if (form.get('pickup') === 'new') { market.pickup(d.id, me, { date: form.get('date'), time: form.get('time'), place: form.get('place') }); }
+            else market.pickup(d.id, me, { ok: form.get('pickup') === 'ok', keep: form.get('pickup') === 'keep', v: form.get('v') });
+          } catch (e) { if (!(e instanceof MarketError)) throw e; note = esc(e.message); }
+          save(); flush();
+          return send(res, 200, confirmPage(d, side, note), 'text/html');
+        }
+        market.confirm(d.id, me, form.get('yes') === '1'); save(); flush();
+        return send(res, 200, confirmPage(d, side, d.state === 'ready' || d.state === 'pickup' ? null : 'OK, your agent has passed on it.'), 'text/html');
       }
+      if (market.unread(d, side)) { market.readChat(d.id, { token: cf[1] }); save(); }
       return send(res, 200, confirmPage(d, side), 'text/html');
     }
 
@@ -313,11 +355,12 @@ async function route(req, res) {
     }
     if (m === 'PATCH' && (mm = p.match(/^\/watches\/(\d+)$/))) {
       mut = true; const who = actor(req), w = market.updateWatch(who, mm[1], await readBody(req));
-      return { watch: { id: w.id, q: w.q, max: w.max, listing: w.lid, delegate: !!w.delegate, done: w.done, expires_day: w.expires }, deals: market.s.deals.filter(d => d.wid === w.id && ['spotted', 'talking', 'ready'].includes(d.state)).map(d => market.publicDeal(d, who)) };
+      return { watch: { id: w.id, q: w.q, max: w.max, listing: w.lid, delegate: !!w.delegate, done: w.done, expires_day: w.expires }, deals: market.s.deals.filter(d => d.wid === w.id && ['spotted', ...ACTIVE].includes(d.state)).map(d => market.publicDeal(d, who)) };
     }
     if (m === 'DELETE' && (mm = p.match(/^\/watches\/(\d+)$/))) { mut = true; const w = market.updateWatch(actor(req), mm[1], { stop: true }); return { watch: { id: w.id, done: w.done } }; }
     if (m === 'POST' && (mm = p.match(/^\/deals\/(\d+)\/bundle$/))) { mut = true; const who = actor(req); return market.publicDeal(market.bundle(mm[1], who, await readBody(req)), who); }
     if (m === 'POST' && (mm = p.match(/^\/deals\/(\d+)\/messages$/))) { mut = true; const who = actor(req); return market.publicDeal(market.say(mm[1], who, (await readBody(req)).text), who); }
+    if (m === 'POST' && (mm = p.match(/^\/deals\/(\d+)\/read$/))) { mut = true; const who = actor(req); return market.publicDeal(market.readChat(mm[1], who), who); }
     if (m === 'POST' && (mm = p.match(/^\/deals\/(\d+)\/collected$/))) { mut = true; const who = actor(req); return market.publicDeal(market.collected(mm[1], who), who); }
     if (m === 'GET' && p === '/deals') { const who = actor(req); return { deals: market.view(who).deals }; }
     if (m === 'GET' && (mm = p.match(/^\/deals\/(\d+)$/))) { const who = actor(req); return market.publicDeal(market.deal(mm[1]), who); }

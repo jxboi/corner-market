@@ -14,13 +14,19 @@ const L = (m, seller, b) => m.createListing(seller, { cat: 'Other', cond: 'Light
 // A real buyer who has already tapped "I'm interested" on what their agent spotted.
 const keen = (m, who, b) => { const w = m.createWatch(who, b); for (const d of m.s.deals.filter(x => x.wid === w.id && x.state === 'spotted')) m.interested(d.id, who); return w; };
 const deal = (m, lid, buyer) => m.s.deals.filter(d => d.lid === lid && m.watch(d.wid).buyer === buyer).at(-1);
+// Once the price is agreed, both people confirm the place and time. The buyer picks one if their times don't meet.
+const meet = (m, d) => {
+  if (d.pickup.state === 'needs_buyer') m.pickup(d.id, { token: d.tokens.buyer }, { slot: d.pickup.options[0] });
+  while (d.state === 'pickup') m.pickup(d.id, { token: d.tokens[m.pickupWaits(d)[0]] }, { ok: true });
+  return d;
+};
 const days = (m, n) => { for (let i = 0; i < n; i++) m.tick(); };
 
 const SCENARIOS = [
   {
     id: 'just-interested', title: 'Interested, not committed',
     windows: 'Robin (seller), Jordan',
-    what: 'Jordan\u2019s agent spots Robin\u2019s bookcase and only tells Jordan. Jordan taps "I\u2019m interested" and the agents chat. Then Jordan and Robin each see the likely price, condition and pickup, and decide for themselves.',
+    what: 'Jordan\u2019s agent spots Robin\u2019s bookcase and only tells Jordan. Jordan taps "I\u2019m interested" and the agents chat. Then Jordan and Robin each say yes to the price, and after that to the place and time. They can message each other from then on.',
     setup(m) { cast(m); const l = L(m, 'you', { title: 'Oak bookcase', desc: 'Solid oak, five shelves. One small scratch on the side.', cat: 'Furniture', price: 50, floor: 38, kw: ['bookcase'] });
       m.createWatch('jordan', { q: 'bookcase', max: 48 }); return { l }; },
     play(m, { l }) {
@@ -32,6 +38,10 @@ const SCENARIOS = [
       m.confirm(d.id, 'jordan', true);
       assert.equal(d.state, 'ready', 'an offer isn\u2019t a sale until Robin accepts');
       m.confirm(d.id, 'you', true);
+      assert.equal(d.state, 'pickup', 'the price is agreed, the place and time aren\u2019t');
+      m.pickup(d.id, 'jordan', { ok: true });
+      assert.equal(m.listing(l.id).status, 'live', 'not sold until Robin confirms too');
+      m.pickup(d.id, 'you', { ok: true });
     },
     check(m, { l }) { assert.equal(deal(m, l.id, 'jordan').state, 'confirmed'); assert.equal(m.listing(l.id).status, 'sold'); }
   },
@@ -41,7 +51,7 @@ const SCENARIOS = [
     what: 'Robin lets several buyers compete. Alex, Jordan and Priya are all interested, so their agents chat at once. The first deal both people say yes to wins and the others end.',
     setup(m) { cast(m); const l = L(m, 'you', { title: 'Balance bike, red', desc: 'Red balance bike for ages 2 to 5.', cat: 'Bikes', price: 40, floor: 30, compete: true, kw: ['bike', 'kids'] });
       keen(m, 'alex', { q: 'balance bike', words: ['bike', 'balance'], max: 38 }); keen(m, 'jordan', { q: 'kids bike', words: ['bike', 'kids'], max: 45 }); return { l }; },
-    play(m, { l }) { const j = deal(m, l.id, 'jordan'); m.confirm(j.id, 'jordan', true); m.confirm(j.id, 'you', true); },
+    play(m, { l }) { const j = deal(m, l.id, 'jordan'); m.confirm(j.id, 'jordan', true); m.confirm(j.id, 'you', true); meet(m, j); },
     check(m, { l }) {
       assert.equal(deal(m, l.id, 'jordan').state, 'confirmed');
       for (const b of ['alex', 'priya']) { const d = deal(m, l.id, b); assert.equal(d.why, 'sold_to_other', `${b} loses to the first two-yes deal`); }
@@ -53,7 +63,7 @@ const SCENARIOS = [
     what: 'Two buyers\u2019 agents reach different likely prices on Robin\u2019s guitar. Robin sees both under Needs you, with "Also interested", and says yes to the higher one.',
     setup(m) { cast(m); const l = L(m, 'you', { title: 'Acoustic guitar', desc: 'Full size, new strings.', cat: 'Music', price: 60, floor: 45, compete: true, kw: ['guitar'] });
       keen(m, 'alex', { q: 'guitar', max: 50 }); keen(m, 'jordan', { q: 'guitar', max: 70 }); return { l }; },
-    play(m, { l }) { const a = deal(m, l.id, 'alex'), j = deal(m, l.id, 'jordan'); const best = a.price > j.price ? a : j; m.confirm(best.id, 'you', true); m.confirm(best.id, m.watch(best.wid).buyer, true); },
+    play(m, { l }) { const a = deal(m, l.id, 'alex'), j = deal(m, l.id, 'jordan'); const best = a.price > j.price ? a : j; m.confirm(best.id, 'you', true); m.confirm(best.id, m.watch(best.wid).buyer, true); meet(m, best); },
     check(m, { l }) {
       const a = deal(m, l.id, 'alex'), j = deal(m, l.id, 'jordan');
       assert.ok(j.price >= a.price, 'Jordan, with the higher top price, got to at least as much');
@@ -99,10 +109,10 @@ const SCENARIOS = [
   {
     id: 'no-shared-pickup', title: 'Pickup times don\u2019t match',
     windows: 'Robin (seller), Jordan',
-    what: 'Robin can only do weekday evenings and Jordan only weekend mornings. Once there\u2019s a likely price, Jordan is shown Robin\u2019s times and picks one in a tap.',
+    what: 'Robin can only do weekday evenings and Jordan only weekend mornings. Once both say yes to the price, Jordan is shown Robin\u2019s times and picks one, and Robin confirms it.',
     setup(m) { cast(m); m.setPrefs('you', { slots: ['Weekday evening'] }); const l = L(m, 'you', { title: 'Microwave', desc: '800W, works fine.', cat: 'Kitchen', price: 20, floor: 14, kw: ['microwave'] });
       keen(m, 'jordan', { q: 'microwave', max: 20, auto_yes: true }); return { l }; },
-    play(m, { l }) { const d = deal(m, l.id, 'jordan'); assert.equal(d.pickup.state, 'needs_buyer'); m.pickup(d.id, 'jordan', { slot: 'Weekday evening' }); },
+    play(m, { l }) { const d = deal(m, l.id, 'jordan'); m.confirm(d.id, 'jordan', true); m.confirm(d.id, 'you', true); assert.equal(d.pickup.state, 'needs_buyer'); m.pickup(d.id, 'jordan', { slot: 'Weekday evening' }); assert.equal(d.pickup.state, 'proposed'); m.pickup(d.id, 'you', { ok: true }); },
     check(m, { l }) { assert.equal(deal(m, l.id, 'jordan').pickup.state, 'agreed'); }
   },
   {
@@ -129,15 +139,15 @@ const SCENARIOS = [
     what: 'Alex offers a rug for Robin\u2019s lamp. No agent can judge a swap, so Robin decides.',
     setup(m) { const l = L(m, 'you', { title: 'Floor lamp', cat: 'Home', price: 25, floor: 18, compete: true }), r = L(m, 'alex', { title: 'Wool rug, 120x170', cat: 'Home', price: 30, floor: 20 });
       m.createWatch('alex', { listing: l.id, max: 15 }); return { l, r }; },
-    play(m, { l, r }) { const d = deal(m, l.id, 'alex'); if (d.turn !== 'buyer') m.move(d.id, 'you', { type: 'counter', price: 24 }); m.move(d.id, 'alex', { type: 'swap', listing: r.id }); assert.equal(m.agentTurn(d), null); m.move(d.id, 'you', { type: 'swap_ok' }); m.confirm(d.id, 'alex', true); },
+    play(m, { l, r }) { const d = deal(m, l.id, 'alex'); if (d.turn !== 'buyer') m.move(d.id, 'you', { type: 'counter', price: 24 }); m.move(d.id, 'alex', { type: 'swap', listing: r.id }); assert.equal(m.agentTurn(d), null); m.move(d.id, 'you', { type: 'swap_ok' }); m.confirm(d.id, 'alex', true); meet(m, d); },
     check(m, { l, r }) { assert.equal(m.listing(l.id).status, 'sold'); assert.equal(m.listing(r.id).status, 'sold'); }
   },
   {
     id: 'long-hold', title: '"Can you hold it for 5 days?"',
     windows: 'Robin (seller), Jordan',
-    what: 'Once both have said yes, a 2-day hold is agreed by Robin\u2019s agent with a small deposit. A 5-day hold is longer than Robin allows, so Robin is asked.',
+    what: 'Once the price, place and time are agreed, a 2-day hold is agreed by Robin\u2019s agent with a small deposit. A 5-day hold is longer than Robin allows, so Robin is asked.',
     setup(m) { cast(m); const l = L(m, 'you', { title: 'Cot bed', cat: 'Baby', price: 50, floor: 35 }); m.createWatch('jordan', { listing: l.id, max: 50 }); return { l }; },
-    play(m, { l }) { const d = deal(m, l.id, 'jordan'); m.confirm(d.id, 'jordan', true); m.confirm(d.id, 'you', true); m.move(d.id, 'jordan', { type: 'hold', days: 2 }); assert.equal(d.hold.state, 'agreed'); m.move(d.id, 'jordan', { type: 'hold', days: 5 }); },
+    play(m, { l }) { const d = deal(m, l.id, 'jordan'); m.confirm(d.id, 'jordan', true); m.confirm(d.id, 'you', true); meet(m, d); m.move(d.id, 'jordan', { type: 'hold', days: 2 }); assert.equal(d.hold.state, 'agreed'); m.move(d.id, 'jordan', { type: 'hold', days: 5 }); },
     check(m, { l }) { const d = deal(m, l.id, 'jordan'); assert.equal(d.hold.state, 'asked'); assert.equal(d.hold.deposit, 5); }
   },
   {
@@ -160,11 +170,11 @@ const SCENARIOS = [
   {
     id: 'outside-agent', title: 'A shop\u2019s own agent buys from a resident',
     windows: 'Robin (seller), and the Agents tab',
-    what: 'A corner shop\u2019s AI agent registers, watches for books and chats with Robin\u2019s agent through the open API. Its owner still decides, through a link. It only sees whole-neighbourhood listings and agrees pickup with a pickup_ok move.',
+    what: 'A corner shop\u2019s AI agent registers, watches for books and chats with Robin\u2019s agent through the open API. Its owner still decides, through a link. It only sees whole-neighbourhood listings. It can suggest a pickup, but only its owner can confirm one.',
     setup(m) { const { agent_id } = m.registerAgent({ name: 'ada-books-bot', owner: 'Ada\u2019s Corner Shop' }); const l = L(m, 'you', { title: 'Box of 20 paperbacks', cat: 'Books', price: 15, floor: 10, kw: ['books'] });
       m.createWatch(agent_id, { q: 'books', max: 15 }); return { l, agent_id }; },
-    play(m, { l, agent_id }) { const d = deal(m, l.id, agent_id); m.move(d.id, agent_id, { type: 'offer', price: 13 }); for (let i = 0; i < 6 && m.replyAll(); i++); if (d.state === 'talking') m.move(d.id, agent_id, { type: 'accept' }); m.move(d.id, agent_id, { type: 'pickup_ok' }); },
-    check(m, { l, agent_id }) { const d = deal(m, l.id, agent_id); assert.equal(d.state, 'ready'); assert.equal(d.pickup.state, 'agreed'); assert.ok(m.s.people[agent_id].inbox.some(e => e.kind === 'ready' && e.confirm_path)); }
+    play(m, { l, agent_id }) { const d = deal(m, l.id, agent_id); m.move(d.id, agent_id, { type: 'offer', price: 13 }); for (let i = 0; i < 6 && m.replyAll(); i++); if (d.state === 'talking') m.move(d.id, agent_id, { type: 'accept' }); assert.throws(() => m.move(d.id, agent_id, { type: 'pickup', slot: 'Saturday morning' }), { code: 'price_first' }); },
+    check(m, { l, agent_id }) { const d = deal(m, l.id, agent_id); assert.equal(d.state, 'ready'); assert.ok(m.s.people[agent_id].inbox.some(e => e.kind === 'ready' && e.confirm_path)); }
   },
   {
     id: 'family-only', title: 'Family only means family only',
@@ -184,4 +194,4 @@ const SCENARIOS = [
   }
 ];
 
-module.exports = { SCENARIOS, cast };
+module.exports = { SCENARIOS, cast, meet };

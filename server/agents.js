@@ -12,7 +12,7 @@ const lastBy = (d, side) => [...d.moves].reverse().find(m => m.side === side && 
 const aboveFloor = (floor, price) => Math.min(price, Math.max(floor + 1, Math.ceil((floor + 1) / 5) * 5));
 // The buyer's side of the same idea: the next S$5 strictly below the top price, or S$1 under if that's no higher than before.
 const belowMax = (max, prev = 0) => { const r = Math.floor((max - 1) / 5) * 5; return r > prev ? r : max - 1; };
-const ACTIVE = ['talking', 'ready'];
+const ACTIVE = ['talking', 'ready', 'pickup'];
 const othersTalking = (d, l, m) => m.dealsFor(l.id).some(o => o !== d && ACTIVE.includes(o.state));
 
 // Every message that takes a price says whose decision it really is.
@@ -113,7 +113,7 @@ function answer(l, q, { slots = [], place = '' } = {}) {
   if (/(lowest|least|minimum|bottom|floor|best price|cheapest)/.test(t)) return 'The price is in the listing, and I can talk numbers in the offers.';
   if (/condition/.test(t)) return `Condition: ${l.cond}.${l.desc ? ` ${l.desc}` : ''}`.slice(0, 400);
   if (/(available|still for sale|still got|sold yet)/.test(t)) return 'Yes, it\u2019s still available.';
-  if (/(collect|pick ?up|pickup|when can|where (?:can|do|should|would|will|are|to)\b|where is it\b)/.test(t)) return `Pickup is usually ${slots.slice(0, 3).map(s => SLOT_HOURS[s] ? `${s} (${SLOT_HOURS[s]})` : s).join(', ')}. The place would be ${sayPlace(place)}. We'll fix a time once you've both said yes.`;
+  if (/(collect|pick ?up|pickup|when can|where (?:can|do|should|would|will|are|to)\b|where is it\b)/.test(t)) return `Pickup is usually ${slots.slice(0, 3).map(s => SLOT_HOURS[s] ? `${s} (${SLOT_HOURS[s]})` : s).join(', ')}. The place would be ${sayPlace(place)}. We'll settle that once you've both said yes to a price.`;
   const ws = (t.match(/[a-z]+/g) || []).filter(w => w.length > 3 && !QSTOP.has(w));
   if (!ws.length || WHICH.test(t)) return null;
   const text = `${l.desc} Condition: ${l.cond}.`;

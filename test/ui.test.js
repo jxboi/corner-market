@@ -293,19 +293,27 @@ test('buyer: "I\u2019m interested" commits to nothing; the agent comes back with
   const c = card(p, 'Pine desk');
   await c.locator('[data-yes]').waitFor({ timeout: 10000 });
   const text = await c.innerText();
-  assert.match(text, /Ready for you/i);
   assert.match(text, /Condition\s+Lightly used/);
-  assert.match(text, /If you go ahead: Weekday evening, 8pm.*Outside Ada\u2019s corner shop/);
+  assert.match(text, /You agree the place and time after the price/);
+  assert.doesNotMatch(text, /corner shop|8pm/, 'nothing about where or when yet');
   assert.match(await c.locator('[data-yes]').innerText(), /^Make offer: S\$\d+$/);
-  assert.equal(await c.locator('.path [aria-current]').innerText(), 'Ready for you');
+  assert.equal(await c.locator('.path [aria-current]').innerText(), 'Price');
   assert.equal(await c.locator('details', { hasText: 'What the agents said' }).evaluate(d => d.open), false, 'the chat is folded away');
   await shot(p, '05-ready-for-you');
-  // Grace is a demo resident who is happy with the price, so Alex's offer settles it.
+  // Grace is a demo resident who is happy with the price, so Alex's offer settles that. Place and time come next.
   await c.locator('[data-yes]').click();
-  await p.waitForSelector('#deals form.say');
-  await p.fill('#deals form.say input', 'Could I collect Saturday morning instead?');
-  await p.click('#deals form.say button');
-  await p.waitForSelector('#deals .chat .msg >> text=Saturday morning instead');
+  await c.locator('[data-pkok]').waitFor();
+  assert.equal(await c.locator('.path [aria-current]').innerText(), 'Place and time');
+  assert.match(await c.innerText(), /, 8pm\s+Outside Ada\u2019s corner shop/);
+  await shot(p, '05b-place-and-time');
+  await c.locator('[data-people]').click();
+  await p.fill('#psayT', 'Could I collect Saturday morning instead?');
+  await p.click('#psay button');
+  await p.waitForSelector('#ptalk .msg.mine >> text=Saturday morning instead');
+  await p.click('#pplan [data-pkok]'); // it can be confirmed from the chat too
+  await p.waitForSelector('#ptalk .ev >> text=You confirmed');
+  await p.click('#pchat form[method=dialog] button');
+  await p.waitForSelector('#deals .ticket');
   await shot(p, '06-to-collect');
   assert.deepEqual(p.errors, []);
   await p.context().close();
@@ -369,14 +377,14 @@ test('ready: ask more, offer another price, and the seller accepts or passes', {
   await shot(r, '18-seller-offer');
   assert.equal(await r.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await b.locator('[data-yes]').click();
-  await a.locator('form.say').waitFor({ timeout: 10000 });
+  await a.locator('[data-pkok]').waitFor({ timeout: 10000 });
   assert.equal((await as('alex', 'GET', `/deals/${id}`)).price, 75);
   assert.deepEqual([...p.errors, ...r.errors], []);
   await p.context().close(); await r.context().close();
 });
 
 test('"make the offer for me" is off by default, and only there at S$20 or less', { skip }, async () => {
-  await as('you', 'POST', '/listings', { title: 'Tin whistle', desc: 'Key of D.', price: 9, floor: 6, cat: 'Music', circle: 4 });
+  await as('you', 'POST', '/listings', { title: 'Tin whistle', desc: 'Key of D, plays fine.', price: 9, floor: 6, cat: 'Music', circle: 4 });
   const p = await phone('alex');
   const item = await open(p, 'Tin whistle');
   await item.locator('[data-get]').click();
@@ -407,14 +415,65 @@ test('the confirm link shows an outside agent\u2019s person the summary, takes a
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1 });
   const p = await ctx.newPage();
   await p.goto(base + d.confirm_path);
-  assert.match(await p.innerText('body'), /could work\. Nothing is agreed until you both say yes[\s\S]*Small chip on the body[\s\S]*Pickup, if you go ahead/);
+  assert.match(await p.innerText('body'), /could work\. Nothing is agreed until you both say yes[\s\S]*Small chip on the body[\s\S]*You agree the place and time after the price/);
   await p.fill('#ask', 'Does it hold its tuning?');
   await p.click('button:has-text("Ask more")');
   await p.waitForSelector('text=Does it hold its tuning?');
   await shot(p, '19-confirm-link');
   await p.click('button:has-text("Make offer")');
   await p.waitForSelector('text=Your yes is in. Waiting for the seller');
+  // Robin accepts. The same link is now where Ada's person settles the place and time, and writes to Robin.
+  await as('you', 'POST', `/deals/${d.id}/confirm`, { yes: true });
+  await p.goto(base + d.confirm_path);
+  assert.match(await p.innerText('body'), /You both said yes to S\$\d+\. Next, confirm the place and time/);
+  await p.fill('#msg', 'Can you bring the case?'); await p.click('button:has-text("Send")');
+  await p.waitForSelector('text=You: Can you bring the case?');
+  assert.equal((await as('you', 'GET', `/deals/${d.id}`)).unread, 1);
+  await p.click('summary'); await p.selectOption('#time', '18:00'); await p.fill('#place', 'Bishan MRT <b>'); await p.click('button:has-text("Suggest this")');
+  await p.waitForSelector('text=You\u2019re happy with this. Waiting for the seller');
+  await as('you', 'POST', `/deals/${d.id}/moves`, { type: 'pickup', date: (await as('you', 'GET', `/deals/${d.id}`)).pickup.date, time: '19:00' });
+  await p.goto(base + d.confirm_path);
+  await p.waitForSelector('text=The seller is happy with this');
+  await shot(p, '19b-confirm-link-pickup');
+  await p.click('button:has-text("Works for me")');
+  await p.waitForSelector('text=Agreed: you both said yes');
+  assert.equal((await as('you', 'GET', `/deals/${d.id}`)).state, 'confirmed');
   await ctx.close();
+});
+
+test('call it off after the price is agreed: asked once more first, and both sides see it end', { skip }, async () => {
+  const l = await as('you', 'POST', '/listings', { title: 'Accordion', desc: 'Red.', price: 60, floor: 45, cat: 'Music', circle: 4 });
+  const { deals: [{ id }] } = await as('alex', 'POST', '/watches', { listing: l.id, max: 58 });
+  settle();
+  await as('alex', 'POST', `/deals/${id}/confirm`, { yes: true }); await as('you', 'POST', `/deals/${id}/confirm`, { yes: true });
+  const a = await phone('alex'), r = await phone('you');
+  await tab(a, 'deals'); await tab(r, 'deals');
+  await card(a, 'Accordion').locator('[data-off]').click();
+  await card(a, 'Accordion').locator('[data-nocancel]').click();
+  assert.equal((await as('alex', 'GET', `/deals/${id}`)).state, 'pickup');
+  await card(a, 'Accordion').locator('[data-off]').click();
+  await card(a, 'Accordion').locator('[data-calloff]').click();
+  await r.locator('.news', { hasText: 'Alex backed out of your Accordion' }).waitFor({ timeout: 10000 });
+  assert.equal((await as('you', 'GET', `/listings/${l.id}`)).status, 'live');
+  assert.deepEqual([...a.errors, ...r.errors], []);
+  await a.context().close(); await r.context().close();
+});
+
+test('without a server, the demo page has the same two steps: price, then place and time', { skip }, async () => {
+  const p = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(), errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  // The page keeps its state to itself, so the test opens a small door into it.
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').replace('const S={', 'window.sim={get S(){return S},agree,show,render};const S={');
+  await p.route('http://demo.test/**', x => new URL(x.request().url()).pathname === '/' ? x.fulfill({ contentType: 'text/html', body: html }) : x.abort());
+  await p.goto('http://demo.test/#sell');
+  await p.evaluate(() => { const { S, agree, show, render } = window.sim; S.listings.push({ ...S.listings[0], id: 9001, seller: 'you', title: 'Test stool', status: 'live', log: [], price: 20, floor: 15 }); S.wants.push({ id: 9002, who: 'grace', q: 'stool', words: [], max: 20 }); S.deals.push({ id: 9003, lid: 9001, wid: 9002, stage: 'talking', msgs: [], offer: 18 }); agree(S.deals.at(-1), S.listings.at(-1), S.wants.at(-1)); show('deals'); render(); });
+  const c = card(p, 'Test stool');
+  await c.locator('[data-yes]').click();
+  assert.match(await c.innerText(), /Saturday afternoon, 2pm\s+Outside Ada/);
+  await c.locator('[data-pkok]').click();
+  assert.equal(await p.evaluate(() => window.sim.S.deals.find(d => d.id === 9003).stage), 'done');
+  assert.deepEqual(errors, []);
+  await p.context().close();
 });
 
 test('watches: add one, change its price, stop it', { skip }, async () => {
@@ -528,7 +587,7 @@ test('pickup settings: each day keeps its own times, and pick your door or name 
   await p.context().close();
 });
 
-test('pickup in two windows: the spot Robin named reaches Alex, who asks for another hour, and Robin agrees in a tap', { skip }, async () => {
+test('two windows: price first, then each confirms the place and time, they chat, and a change needs the other\u2019s yes', { skip }, async () => {
   await as('you', 'PATCH', '/api/me', { spot: 'Bishan MRT, Exit A', slots: ['Weekday afternoon'] });
   await as('alex', 'PATCH', '/api/me', { slots: ['Weekday afternoon'] });
   const l = await as('you', 'POST', '/listings', { title: 'Folding stool', description: 'Folds flat.', category: 'Furniture', condition: 'Good', price: 30, floor: 20, circle: 4 });
@@ -538,24 +597,51 @@ test('pickup in two windows: the spot Robin named reaches Alex, who asks for ano
   for (const p of [a, r]) {
     await tab(p, 'deals');
     const c = card(p, 'Folding stool'); await c.locator('[data-yes]').waitFor({ timeout: 10000 });
-    assert.match(await c.innerText(), /If you go ahead: Weekday afternoon, 2pm.*Bishan MRT, Exit A/);
-    if (p === a) await shot(p, '12-ready-with-spot');
+    assert.doesNotMatch(await c.innerText(), /Bishan/);
     await c.locator('[data-yes]').click();
   }
   const ticket = p => p.locator('#deals .ticket', { hasText: 'Folding stool' });
-  await ticket(r).waitFor(); await a.reload(); await tab(a, 'deals');
-  await ticket(a).waitFor();
+  for (const p of [a, r]) {
+    const c = card(p, 'Folding stool'); await c.locator('[data-pkok]').waitFor({ timeout: 10000 });
+    assert.match(await c.innerText(), /, 2pm\s+Bishan MRT, Exit A/);
+    assert.equal(await ticket(p).count(), 0, 'not agreed yet');
+    if (p === a) await shot(p, '12-place-and-time');
+    await c.locator('[data-pkok]').click();
+    if (p === a) { await c.getByText('You\u2019re happy with this. Waiting for Robin').waitFor(); await r.getByText('Alex is happy with this. Are you?').waitFor({ timeout: 10000 }); }
+  }
+  await ticket(r).waitFor(); await ticket(a).waitFor({ timeout: 10000 });
   assert.match(await ticket(a).innerText(), /, 2pm\s+Bishan MRT, Exit A/);
   await shot(a, '13-ticket');
-  await ticket(a).locator('summary', { hasText: 'Change time' }).click();
-  await ticket(a).locator('[data-time="15:00"]').click();
-  await ticket(a).getByText('Waiting for Robin').waitFor();
-  await r.reload(); await tab(r, 'deals'); await ticket(r).locator('[data-pkok]').waitFor();
-  assert.match(await ticket(r).locator('.pk').innerText(), /Alex suggests \w+( \d+ \w+)?, 3pm/, 'the day is named, not just "weekday"');
+  // They write to each other. Robin sees it's unread, reads it, and answers.
+  await ticket(a).locator('[data-people]').click();
+  await a.fill('#psayT', 'Running late that day. Could we do 6.30?'); await a.click('#psay button');
+  await a.waitForSelector('#ptalk .msg.mine');
+  await ticket(r).locator('.chatb .n', { hasText: '1' }).waitFor({ timeout: 10000 });
+  await shot(r, '13b-unread');
+  await ticket(r).locator('[data-people]').click();
+  await r.waitForSelector('#ptalk .msg:not(.mine) >> text=Running late');
+  assert.equal(await r.locator('#ptalk .ag').count(), 0, 'no agents in this chat');
+  await r.fill('#psayT', 'Sure, suggest it here.'); await r.click('#psay button');
+  await a.waitForSelector('#ptalk .msg:not(.mine) >> text=suggest it here', { timeout: 10000 });
+  // Alex suggests a new time and place without leaving the chat.
+  await a.locator('#pplan summary').click();
+  await a.selectOption('#pplan [name=time]', '18:30'); await a.selectOption('#pplan [name=place]', '');
+  await a.fill('#pplan [name=other]', 'Void deck, Block 12');
+  await wait(4600); // the refresh leaves a half-filled form alone
+  assert.deepEqual([await a.inputValue('#pplan [name=time]'), await a.inputValue('#pplan [name=other]')], ['18:30', 'Void deck, Block 12']);
+  await shot(a, '13c-chat-suggest');
+  await a.click('#pplan form button');
+  await a.getByText('You\u2019re happy with this. Waiting for Robin').first().waitFor();
+  await r.waitForSelector('#pplan [data-pkok]', { timeout: 10000 });
+  await shot(r, '14-chat-new-time');
+  await r.click('#pchat form[method=dialog] button');
+  assert.match(await ticket(r).innerText(), /Until you both agree, it\u2019s still .*2pm, Bishan MRT, Exit A/);
+  assert.match(await ticket(r).locator('.stub').innerText(), /2pm\s+Bishan/, 'the ticket keeps the agreed one');
   assert.match(await r.textContent('#deals .grp h2'), /Needs you/);
-  await shot(r, '14-new-time');
+  await shot(r, '14b-new-time');
   await ticket(r).locator('[data-pkok]').click();
-  await ticket(r).locator('.where', { hasText: ', 3pm' }).waitFor();
+  await ticket(r).locator('.stub .where', { hasText: ', 6.30pm' }).waitFor();
+  assert.match(await ticket(r).locator('.stub').innerText(), /Void deck, Block 12/);
   assert.deepEqual([...a.errors, ...r.errors], []);
   await as('you', 'PATCH', '/api/me', { spot: '', slots: ['Saturday morning', 'Saturday afternoon', 'Sunday afternoon'] });
   await as('alex', 'PATCH', '/api/me', { slots: ['Weekday evening', 'Saturday morning', 'Sunday morning'] });
@@ -615,7 +701,9 @@ test('swap with no cash: the buyer\u2019s one tap on "Make offer: swap" agrees i
   await card(a).locator(`[data-swap="${mine.id}"]`).click();
   await card(r).locator('[data-swapok]').click();
   await card(a).locator('[data-yes]', { hasText: 'Make offer: swap' }).click();
-  await card(a).locator('form.say').waitFor();
+  await card(a).locator('[data-pkok]').click();
+  await card(r).locator('[data-pkok]').click({ timeout: 10000 });
+  await card(a).locator('[data-collected]').waitFor({ timeout: 10000 });
   assert.match(await card(a).innerText(), /Swap, no cash/);
   await card(a).locator('[data-collected]').click();
   await a.waitForFunction(() => /Swapped with Robin/.test(document.querySelector('#deals').textContent));
@@ -715,7 +803,7 @@ test('on a phone: a quiet Deals screen is compact, says what the agent is doing,
     m.createWatch(kim, { listing: l.id, max: 50 });
     for (let i = 0; i < 30 && m.replyAll(); i++);
     const d = m.s.deals.find(x => x.lid === l.id && m.watch(x.wid).buyer === kim);
-    m.confirm(d.id, kim, true); m.confirm(d.id, 'you', true); d.collected = true;
+    m.confirm(d.id, kim, true); m.confirm(d.id, 'you', true); require('../server/scenarios').meet(m, d); d.collected = true;
   }
   for (const q of ['camera tripod', 'rice cooker', 'road helmet', 'snow globe']) m.createWatch(kim, { q, max: 30 });
   m.s.watches.at(-1).expires = m.s.day - 1;

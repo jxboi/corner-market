@@ -203,7 +203,7 @@ test('describe and parseWant clean up what the model returns', async () => {
 
 test('with AI deferred, the sync market leaves built-in moves to the runner', () => {
   const { d } = deskDeal();
-  assert.deepEqual(d.moves.map(x => x.type), ['ask', 'answer'], 'the buyer agent waits for the AI runner before it talks price');
+  assert.deepEqual(d.moves.map(x => x.type), ['ask', 'answer', 'ask', 'answer'], 'questions, but the buyer agent waits for the AI runner before it talks price');
   const m2 = new Market(seed());
   keen(m2, 'alex', { q: 'pine desk', max: 28 });
   assert.equal(dealOn(m2, 1).moves.at(-1).type, 'offer', 'scripted mode talks price at once');

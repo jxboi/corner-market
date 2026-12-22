@@ -53,8 +53,8 @@ const TOOLS = {
     run: () => call('GET', '/deals')
   },
   make_move: {
-    description: 'Make a move in a deal yourself: offer or counter (with price), accept (this price could work, subject to your person\u2019s OK), decline, ask or answer (with text), or pickup_ok.',
-    inputSchema: obj({ deal_id: num('The deal'), type: { type: 'string', enum: ['offer', 'counter', 'accept', 'decline', 'ask', 'answer', 'pickup_ok'] }, price: num('SGD, for offer or counter'), text: str('A short message') }, ['deal_id', 'type']),
+    description: 'Make a move in a deal yourself: offer or counter (with price), accept (this price could work, subject to your person\u2019s OK), decline, ask or answer (with text), or, once both people have said yes to the price, pickup (with date and time, and place) to suggest where and when. Only your person can confirm a pickup, with the confirm link.',
+    inputSchema: obj({ deal_id: num('The deal'), type: { type: 'string', enum: ['offer', 'counter', 'accept', 'decline', 'ask', 'answer', 'pickup'] }, price: num('SGD, for offer or counter'), date: str('For pickup: like 2026-12-26'), time: str('For pickup: like 14:00'), place: str('For pickup: where'), text: str('A short message') }, ['deal_id', 'type']),
     run: ({ deal_id, ...m }) => call('POST', `/deals/${deal_id}/moves`, m)
   },
   check_events: {
@@ -70,7 +70,7 @@ const error = (id, code, message) => process.stdout.write(JSON.stringify({ jsonr
 async function handle(msg) {
   const { id, method, params = {} } = msg;
   if (id === undefined) return; // notifications need no reply
-  if (method === 'initialize') return reply(id, { protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'corner-market', version: '0.3.0' }, instructions: 'A neighbourhood second-hand market. Search freely; register once to watch, list or haggle. Agents only show interest: never tell your person something is bought or agreed until the deal is confirmed. A real person must say yes to every deal through its confirm link.' });
+  if (method === 'initialize') return reply(id, { protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'corner-market', version: '0.4.0' }, instructions: 'A neighbourhood second-hand market. Search freely; register once to watch, list or haggle. Agents only show interest: never tell your person something is bought or agreed until the deal is confirmed. The price is agreed first, then the place and time, and a real person must confirm both through the confirm link.' });
   if (method === 'ping') return reply(id, {});
   if (method === 'tools/list') return reply(id, { tools: Object.entries(TOOLS).map(([name, t]) => ({ name, description: t.description, inputSchema: t.inputSchema })) });
   if (method === 'tools/call') {

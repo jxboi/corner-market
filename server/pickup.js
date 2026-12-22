@@ -26,10 +26,17 @@ const timeIn = (slot, t) => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(t)), { from, to } = partOf(slot);
   return m && +m[2] < 60 && +m[1] >= from && +m[1] < to ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
 };
+// A time someone picked themselves: any hour of the day people meet. Null otherwise.
+const clockTime = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t)); return m && +m[2] < 60 && +m[1] >= 7 && (+m[1] < 22 || (+m[1] === 22 && m[2] === '00')) ? `${m[1].padStart(2, '0')}:${m[2]}` : null; };
+// Which slot a date and time fall in, for the big print and for checking against the times people ticked.
+const slotAt = (date, t) => {
+  const dow = new Date(date + 'T00:00:00Z').getUTCDay(), h = +t.slice(0, 2);
+  return `${dow === 6 ? 'Saturday' : dow === 0 ? 'Sunday' : 'Weekday'} ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}`;
+};
 // "Saturday morning, 10am". Deals agreed before times existed only have the slot.
 const sayWhen = pk => pk.time ? `${pk.slot}, ${sayTime(pk.time)}` : pk.slot;
 // Mid-sentence, only our own fallback loses its capital. "Bishan MRT" and "Elm Road" keep theirs.
 const sayPlace = place => place === MEET_PLACE ? place.replace(/^O/, 'o') : place;
 const cleanSpot = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, SPOT_MAX).trim();
 
-module.exports = { PARTS, SLOTS, DEFAULT_SLOTS, SLOT_HOURS, MEET_PLACE, SPOT_MAX, partOf, sayTime, suggestTime, timeIn, sayWhen, sayPlace, cleanSpot };
+module.exports = { PARTS, SLOTS, DEFAULT_SLOTS, SLOT_HOURS, MEET_PLACE, SPOT_MAX, partOf, sayTime, suggestTime, timeIn, clockTime, slotAt, sayWhen, sayPlace, cleanSpot };

@@ -15,7 +15,7 @@ const fresh = () => new Market(seed());
 const talk = m => { for (let i = 0; i < 30 && m.replyAll(); i++); };
 const kettle = { title: 'Retro kettle', desc: 'Cream enamel kettle, whistles.', price: 24, floor: 18, cat: 'Home', cond: 'Used, good', circle: 4, compete: true };
 
-test('delegate (buyer): one watch call, the market\u2019s agent haggles within max and agrees pickup; the person still confirms', () => {
+test('delegate (buyer): one watch call, the market\u2019s agent haggles within max; the person still confirms the price, then the place and time', () => {
   const m = fresh();
   const { agent_id } = m.registerAgent({ name: 'bot', owner: 'Ada' });
   const l = m.createListing('you', kettle);
@@ -25,12 +25,18 @@ test('delegate (buyer): one watch call, the market\u2019s agent haggles within m
   assert.equal(d.state, 'ready', 'the agents agreed without the outside agent making a move');
   assert.ok(d.price >= 18 && d.price <= 21, `price ${d.price} is within both limits`);
   assert.ok(d.moves.some(x => x.side === 'buyer' && x.type === 'offer'), 'the market\u2019s agent made the buyer\u2019s offers');
-  assert.equal(d.pickup.state, 'agreed', 'and took the seller\u2019s suggested pickup time');
+  assert.equal(d.pickup, undefined, 'no pickup before the price is agreed');
   const inbox = m.s.people[agent_id].inbox;
   const agreed = inbox.find(e => e.kind === 'ready');
   assert.ok(agreed?.confirm_path, 'the outside agent gets a confirm link for its person');
   assert.notEqual(d.yes.buyer, true, 'no one says yes for the outside agent\u2019s person');
   for (const x of d.moves) assert.doesNotMatch(x.text || '', /top price|my max|most (I|we) can/i, 'the buyer\u2019s top price is never given away');
+  m.confirm(d.id, 'you', true); m.confirm(d.id, { token: d.tokens.buyer }, true);
+  assert.equal(d.pickup.state, 'suggested', 'one of Robin\u2019s times, but nobody said yes for either person');
+  assert.ok(m.s.people[agent_id].inbox.some(e => e.kind === 'pickup' && e.confirm_path));
+  m.pickup(d.id, 'you', { ok: true });
+  m.pickup(d.id, { token: d.tokens.buyer }, { ok: true });
+  assert.equal(d.state, 'confirmed');
 });
 
 test('delegate (seller): an outside agent\u2019s listing is haggled by the market\u2019s agent, never below its floor', () => {

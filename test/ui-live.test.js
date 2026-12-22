@@ -59,6 +59,10 @@ test('live: three windows watch three buyers\u2019 agents haggle for one bike, m
   await jd.locator('text=Jordan offered this').waitFor({ timeout: 15000 });
   if (SHOTS) await robin.screenshot({ path: path.join(SHOTS, 'live-03-robin-chooses.png') });
   await jd.locator('[data-yes]').click();
+  // The price is agreed. Both confirm the place and time, each in their own window.
+  await jordan.locator('#deals [data-pkok]').click({ timeout: 15000 });
+  await robin.locator('text=Jordan is happy with this. Are you?').waitFor({ timeout: 15000 });
+  await robin.click('#deals [data-pkok]');
   // Alex's window updates on its own: another buyer got it.
   await alex.waitForSelector('#deals >> text=went with another buyer', { timeout: 15000 });
   if (SHOTS) await alex.screenshot({ path: path.join(SHOTS, 'live-04-alex-lost.png'), fullPage: false });

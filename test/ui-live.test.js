@@ -55,8 +55,8 @@ test('live: three windows watch three buyers\u2019 agents haggle for one bike, m
   if (SHOTS) await jordan.screenshot({ path: path.join(SHOTS, 'live-02-jordan-ready.png') });
   await jordan.click('#deals [data-yes]');
   // Robin sees Jordan's offer, and accepts it.
-  const jd = robin.locator('#deals .deal').filter({ hasText: 'Interested: Jordan' });
-  await jd.locator('text=Jordan, no. 21 made this offer').waitFor({ timeout: 15000 });
+  const jd = robin.locator('#deals .deal').filter({ hasText: 'Offer from Jordan, no. 21' });
+  await jd.locator('text=Jordan offered this').waitFor({ timeout: 15000 });
   if (SHOTS) await robin.screenshot({ path: path.join(SHOTS, 'live-03-robin-chooses.png') });
   await jd.locator('[data-yes]').click();
   // Alex's window updates on its own: another buyer got it.

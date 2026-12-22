@@ -33,7 +33,12 @@ async function phone(who) {
   return page;
 }
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); };
-const tab = (page, t) => page.click(`nav [data-tab=${t}]`);
+// The outside-agents page has no tab: it opens from the person menu.
+const tab = async (page, t) => {
+  if (t !== 'open') return page.click(`nav [data-tab=${t}]`);
+  await page.click('#who');
+  await page.click('#sheet [data-go=open]');
+};
 // A small real PNG (8x8, orange) for photo uploads.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4/58BK2IYlRhUEgCvHn4QV7y6+gAAAABJRU5ErkJggg==', 'base64');
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -52,6 +57,7 @@ test.after(async () => {
 
 test('on a phone: tabs sit at the bottom, and nothing scrolls sideways', { skip }, async () => {
   const p = await phone('you');
+  assert.equal(await p.isVisible('#tab-buy'), true, 'it opens on what is around you');
   const nav = await p.locator('nav.tabs').boundingBox();
   assert.ok(nav.y + nav.height >= 840, 'tab bar is at the bottom of the screen');
   for (const t of ['sell', 'buy', 'deals', 'open']) {
@@ -65,6 +71,7 @@ test('on a phone: tabs sit at the bottom, and nothing scrolls sideways', { skip 
 
 test('seller: note, one tap to write, one tap to list, then the listing opens', { skip }, async () => {
   const p = await phone('you');
+  await tab(p, 'sell');
   await shot(p, '01-sell');
   assert.equal(await p.isVisible('#describe'), false, 'no Write button until there is something to write from');
   await p.fill('#note', 'kids bike, blue, 20 inch wheels, bit of rust on the chain');
@@ -79,22 +86,22 @@ test('seller: note, one tap to write, one tap to list, then the listing opens', 
   assert.match(await p.textContent('#pvDesc'), /Condition: well used/);
   await shot(p, '02-draft');
   await p.click('#publish');
-  await p.waitForSelector('#mine details[open]');
+  await p.waitForSelector('#mine [data-open]');
   assert.equal(await p.isVisible('.compose'), true);
   assert.equal(await p.inputValue('#note'), '');
-  const row = await p.textContent('#mine details[open] summary');
-  assert.match(row, /Kids bike/);
-  assert.match(row, /S\$32/);
+  const item = p.locator('#mine [data-open]').first();
+  assert.match(await item.getAttribute('aria-label'), /Kids bike.*S\$32/, 'the new listing is first on the shelf');
+  assert.equal(await item.locator('.tag').innerText(), 'S$32');
   await shot(p, '03-listed');
   // Priya watches for a kids bike, so her agent is straight on it.
-  const sub = await p.textContent('#mine details[open] .sub');
-  assert.match(sub, /1 buyer interested|offered|looks likely/);
+  assert.match(await item.innerText(), /1 interested|offered|looks likely/);
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
 
 test('a photo with no AI on asks for a few words instead of guessing', { skip }, async () => {
   const p = await phone('alex');
+  await tab(p, 'sell');
   await p.setInputFiles('#photo', { name: 'bike.png', mimeType: 'image/png', buffer: PNG });
   await p.waitForFunction(() => /few words/.test(document.querySelector('#aiState').textContent));
   assert.equal(await p.isVisible('.compose'), true);
@@ -106,29 +113,87 @@ test('a photo with no AI on asks for a few words instead of guessing', { skip },
   await p.context().close();
 });
 
-test('the 4-second refresh keeps an opened listing open', { skip }, async () => {
+test('the 4-second refresh keeps an opened listing, and a half-typed edit, as they were', { skip }, async () => {
   const p = await phone('you');
-  await p.click('#mine details summary');
+  await tab(p, 'sell');
+  await p.click('#mine [data-open]');
+  await p.click('#item summary:has-text("What your agent did")');
   await wait(4600);
-  assert.equal(await p.locator('#mine details').first().evaluate(d => d.open), true);
+  assert.equal(await p.locator('#item details').first().evaluate(d => d.open), true);
+  await p.click('#item [data-edit]');
+  await p.fill('#eTitle', 'Kids bike, blue, nearly new');
+  await wait(4600);
+  assert.equal(await p.inputValue('#eTitle'), 'Kids bike, blue, nearly new');
+  await p.fill('#ePrice', '10');
+  await p.click('#item form button[type=submit]');
+  assert.match(await p.textContent('#eErr'), /above your asking price/);
+  await p.fill('#ePrice', '34');
+  await p.click('#item form button[type=submit]');
+  await p.waitForSelector('#item h2 >> text=nearly new');
+  await shot(p, '03b-my-item');
+  await p.click('#item [data-close]');
+  assert.equal(await p.isVisible('#item'), false);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('selling: slide the price, and answering a question no longer moves it; discard brings the camera back', { skip }, async () => {
+  const p = await phone('alex');
+  await tab(p, 'sell');
+  await p.fill('#note', 'wooden stool');
+  await p.click('#describe');
+  await p.waitForSelector('#dSlide');
+  await p.locator('#dSlide').fill('24');
+  assert.equal(await p.textContent('#pvPrice'), 'S$24');
+  assert.equal(await p.inputValue('#dPrice'), '24');
+  assert.ok(+await p.inputValue('#dFloor') <= 24, 'the secret lowest price follows');
+  await p.click('[data-qa="Well used"]');
+  await p.waitForFunction(() => /well used/.test(document.querySelector('#pvDesc').textContent));
+  assert.equal(await p.textContent('#pvPrice'), 'S$24', 'the price the seller set stays');
+  await p.click('#discard');
+  assert.equal(await p.isVisible('.compose'), true);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('one box: typing filters the wall, and an item opens full screen and closes again', { skip }, async () => {
+  const p = await phone('alex');
+  const all = await p.locator('#feed [data-open]').count();
+  assert.equal(await p.isVisible('#addWant'), false);
+  await p.fill('#want', 'a tent, under S$45');
+  await p.waitForFunction(() => document.querySelectorAll('#feed [data-open]').length === 1);
+  assert.ok(all > 1);
+  assert.match(await p.innerText('#feed'), /Two-person tent/);
+  assert.equal(await p.isVisible('#addWant'), true, 'and the agent can keep watching for it');
+  await p.click('#feed [data-open]');
+  assert.match(await p.innerText('#item'), /Two-person tent[\s\S]*Used a few times/);
+  await p.click('#item [data-close]');
+  await p.fill('#want', 'hovercraft');
+  await p.waitForSelector('#feed .empty');
+  await p.fill('#want', '');
+  assert.equal(await p.locator('#feed [data-open]').count(), all);
+  assert.deepEqual(p.errors, []);
   await p.context().close();
 });
 
 // Alex's requests over the API, to move days along or set a scene.
 const as = (who, method, p, body) => fetch(base + p, { method, headers: { 'content-type': 'application/json', 'x-person': who }, body: body && JSON.stringify(body) }).then(r => r.json());
 const card = (p, title) => p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: title }) });
+const open = async (p, title) => { await tab(p, 'buy'); await p.locator('#feed [data-open]', { hasText: title }).first().click(); return p.locator('#item'); };
 const settle = () => { const { market } = require('../server/server'); for (let i = 0; i < 30 && market.replyAll(); i++); };
 
 test('buyer: "I\u2019m interested" commits to nothing; the agent comes back with a summary, and Alex makes the offer', { skip }, async () => {
   const p = await phone('alex');
   await tab(p, 'buy');
   await shot(p, '04-find');
-  const desk = p.locator('#feed details', { hasText: 'Pine desk' });
-  await desk.locator('summary').click();
+  const desk = await open(p, 'Pine desk');
+  await shot(p, '04b-item');
   assert.match(await desk.innerText(), /You decide after/);
   await desk.locator('[data-get1]').click();
+  await p.waitForSelector('#item', { state: 'hidden' });
   await as('alex', 'POST', '/api/tick'); await as('alex', 'POST', '/api/tick');
-  await tab(p, 'deals');
+  await p.locator('#tell .bub', { hasText: 'Pine desk for S$' }).waitFor({ timeout: 10000 }); // the agent says so on Around
+  await p.click('#tell .bub');
   const c = card(p, 'Pine desk');
   await c.locator('[data-yes]').waitFor({ timeout: 10000 });
   const text = await c.innerText();
@@ -136,8 +201,8 @@ test('buyer: "I\u2019m interested" commits to nothing; the agent comes back with
   assert.match(text, /Condition\s+Used, good/);
   assert.match(text, /If you go ahead: Weekday evening.*Ash Lane, at the seller\u2019s door/);
   assert.match(await c.locator('[data-yes]').innerText(), /^Make offer: S\$\d+$/);
-  assert.equal(await c.locator('.steps [aria-current]').innerText(), 'Ready');
-  assert.equal(await c.locator('details.fold', { hasText: 'What the agents said' }).evaluate(d => d.open), false, 'the chat is folded away');
+  assert.equal(await c.locator('.path [aria-current]').innerText(), 'Ready for you');
+  assert.equal(await c.locator('details', { hasText: 'What the agents said' }).evaluate(d => d.open), false, 'the chat is folded away');
   await shot(p, '05-ready-for-you');
   // Grace is a demo resident who is happy with the price, so Alex's offer settles it.
   await c.locator('[data-yes]').click();
@@ -156,11 +221,11 @@ test('watching: the agent only shows a match; the seller sees nothing until the 
   await tab(p, 'buy');
   await p.fill('#want', 'cello, under S$85');
   await p.click('#addWant');
-  await p.waitForFunction(() => /Spotted 1 for you/.test(document.querySelector('#wantState').textContent));
+  await p.waitForFunction(() => /Found 1 for you/.test(document.querySelector('#wantState').textContent));
   await tab(p, 'deals');
   const c = card(p, 'Cello');
   await c.waitFor();
-  assert.equal(await p.locator('#deals .sec h2', { hasText: 'Spotted for you' }).count(), 1);
+  assert.equal(await p.locator('#deals .grp h2', { hasText: 'Spotted for you' }).count(), 1);
   assert.match(await c.innerText(), /asking price, over your S\$85/);
   await shot(p, '16-spotted');
   const r = await phone('you');
@@ -168,7 +233,7 @@ test('watching: the agent only shows a match; the seller sees nothing until the 
   assert.equal(await card(r, 'Cello').count(), 0, 'Robin isn\u2019t told');
   await c.locator('[data-interest]').click();
   await card(r, 'Cello').waitFor({ timeout: 10000 });
-  assert.match(await card(r, 'Cello').innerText(), /is interested\. Your agent is finding a likely price\. You haven\u2019t agreed to anything/);
+  assert.match(await card(r, 'Cello').innerText(), /is interested[\s\S]*You haven\u2019t agreed to anything/);
   await c.locator('text=interested, nothing more').waitFor();
   await shot(p, '17-interested');
   assert.deepEqual([...p.errors, ...r.errors], []);
@@ -190,11 +255,16 @@ test('ready: ask more, offer another price, and the seller accepts or passes', {
   await b.locator('form[data-reply] input').fill('No, changed last month.');
   await b.locator('form[data-reply] button').click();
   await a.locator('.msg', { hasText: 'changed last month' }).first().waitFor({ timeout: 10000 });
-  await a.locator('[data-ownopen]').click();
+  // The price moves with + and \u2212, or by typing it, and the button follows.
+  const now = +await a.locator('form.own input').inputValue();
+  await a.locator('[data-step="-1"]').click();
+  assert.equal(await a.locator('[data-yes]').innerText(), `Make offer: S$${now - 5}`);
+  await a.locator('form.own input').fill('99');
+  assert.match(await a.innerText(), /over your top price \(S\$95\)/);
   await a.locator('form.own input').fill('75');
   await wait(4600); // the refresh doesn't wipe what Alex typed
   assert.equal(await a.locator('form.own input').inputValue(), '75');
-  await a.locator('form.own button[type=submit]').click();
+  await a.locator('[data-yes]', { hasText: 'Make offer: S$75' }).click();
   await a.locator('text=You made this offer. Waiting for Robin').waitFor();
   await b.locator('[data-yes]', { hasText: 'Accept offer: S$75' }).waitFor({ timeout: 10000 });
   assert.match(await b.innerText(), /below your lowest price \(S\$80\)/);
@@ -212,9 +282,7 @@ test('ready: ask more, offer another price, and the seller accepts or passes', {
 test('"make the offer for me" is off by default, and only there at S$20 or less', { skip }, async () => {
   await as('you', 'POST', '/listings', { title: 'Tin whistle', desc: 'Key of D.', price: 9, floor: 6, cat: 'Music', circle: 4 });
   const p = await phone('alex');
-  await tab(p, 'buy');
-  const item = p.locator('#feed details', { hasText: 'Tin whistle' });
-  await item.locator('summary').click();
+  const item = await open(p, 'Tin whistle');
   await item.locator('[data-get]').click();
   assert.equal(await p.isChecked('#gAuto'), false);
   await p.check('#gAuto');
@@ -224,6 +292,7 @@ test('"make the offer for me" is off by default, and only there at S$20 or less'
   assert.equal(await p.isChecked('#gAuto'), false, 'going over S$20 unticks it');
   await p.check('#gAuto');
   await p.click('form.get button[type=submit]');
+  await p.waitForSelector('#item', { state: 'hidden' });
   await tab(p, 'deals');
   await card(p, 'Tin whistle').waitFor();
   settle();
@@ -277,11 +346,13 @@ test('prices show in Singapore dollars on every tab, and a budget typed in dolla
     await p.click('#addWant');
     await p.waitForSelector(`#myWants .watch >> text=up to S$${max}`);
   }
-  const item = p.locator('#feed details').first();
-  await item.locator('summary').click();
+  await p.fill('#want', '');
+  await p.locator('#feed [data-open]').first().click();
+  const item = p.locator('#item');
   await item.locator('[data-get]').click();
   assert.equal(await p.textContent('label[for=gMax]'), "Most you'd pay, S$");
   await shot(p, '20-sgd-buy');
+  await p.click('#item [data-close]');
   for (const t of ['sell', 'buy', 'deals', 'open']) {
     await tab(p, t);
     const { page, wide } = await p.evaluate(() => ({ page: document.documentElement.outerHTML.replace(/<script[\s\S]*?<\/script>/g, ''), wide: document.documentElement.scrollWidth > innerWidth }));
@@ -301,7 +372,7 @@ test('questions: the seller is only asked when the listing doesn\u2019t say, and
   const p = await phone('you');
   await tab(p, 'deals');
   await p.waitForSelector(`#deals form[data-reply="${id}"]`);
-  assert.match(await p.textContent('#deals .sec h2'), /Needs you/);
+  assert.match(await p.textContent('#deals .grp h2'), /Needs you/);
   await shot(p, '08-seller-question');
   await p.fill(`#deals form[data-reply="${id}"] input`, 'Yes, two brackets.');
   await p.click(`#deals form[data-reply="${id}"] button`);
@@ -371,6 +442,7 @@ test('Agents tab: a ready-to-paste Claude setup and HTTP snippet for this server
   await fetch(base + '/listings', { method: 'POST', headers: H, body: JSON.stringify({ title: 'Pine desk', desc: 'Small pine desk.', price: 30, floor: 22, cat: 'Furniture', circle: 4, compete: true }) });
   const p = await phone('you');
   await tab(p, 'open');
+  assert.equal(await p.locator('nav [aria-selected=true]').count(), 0);
   const cfg = JSON.parse(await p.textContent('#mcpCfg'));
   assert.equal(cfg.mcpServers['corner-market'].env.CORNER_MARKET_URL, base, 'the Claude setup points at this server');
   assert.match(await p.textContent('#curl'), new RegExp(`${base}/watches[\\s\\S]*"delegate":true`));
@@ -389,7 +461,7 @@ test('Agents tab: a ready-to-paste Claude setup and HTTP snippet for this server
   await p.context().close();
 });
 
-test('polish: competing offers sit together, best price first, and a long chat shows only the latest messages', { skip }, async () => {
+test('polish: competing offers sit together, best price first, and a long chat shows only the latest message', { skip }, async () => {
   const { market } = require('../server/server');
   const H = { 'content-type': 'application/json' };
   const post = (who, p, body) => fetch(base + p, { method: 'POST', headers: { ...H, 'x-person': who }, body: JSON.stringify(body) }).then(r => r.json());
@@ -402,7 +474,7 @@ test('polish: competing offers sit together, best price first, and a long chat s
   const prices = (await p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: /^Oak bookshelf$/ }) }).locator('button[data-yes]').allTextContents()).map(t => +t.match(/S\$(\d+)/)[1]);
   assert.equal(prices.length, 2, 'both offers need Robin');
   assert.ok(prices[0] > prices[1], `best price first: ${prices}`);
-  // A talking deal with a few questions: only the last three messages show, the rest fold away.
+  // A talking deal with a few questions: only the last message shows, the rest fold away.
   const l2 = await post('you', '/listings', { title: 'Brass doorstop', desc: 'Heavy brass doorstop.', price: 20, floor: 15, cat: 'Home', circle: 4 });
   const w = await post('alex', '/watches', { listing: l2.id, max: 18 });
   const d = w.deals[0];
@@ -411,7 +483,7 @@ test('polish: competing offers sit together, best price first, and a long chat s
   await tab(a, 'deals');
   const card = a.locator('#deals .deal').filter({ has: a.locator('h3', { hasText: /^Brass doorstop$/ }) });
   await card.locator('summary', { hasText: /Earlier messages/ }).waitFor();
-  assert.equal(await card.locator('.chat > .msg:not(.typing):visible').count(), 3, 'three latest messages show');
+  assert.equal(await card.locator('.chat > .msg:not(.typing):visible').count(), 1, 'the latest message shows');
   assert.deepEqual([...p.errors, ...a.errors], []);
   await p.context().close(); await a.context().close();
 });

@@ -70,7 +70,7 @@ Each situation is also an automated test (`test/scenarios.test.js`), and `server
 
 ### Bring your own agent
 
-The **Agents** tab has both of these ready to copy, with this server's address filled in.
+**Connect your own AI agent**, in the menu behind your initial, has both of these ready to copy, with this server's address filled in.
 
 **Claude (or any MCP app).** Add this to Claude Desktop's or Claude Code's MCP settings, then ask Claude to find or sell something:
 
@@ -142,7 +142,16 @@ Opened as a plain file or as a Claude artifact, `index.html` still runs the self
 
 ## How it is built
 
-`index.html` is one self-contained page with no build step. When served by the market server with AI on, the listing writer and watch reader ask the server's agent. As a Claude artifact, the listing writer uses the artifact's `sample` capability to ask Claude. When neither is there, for example when the file is opened directly in a browser, it falls back to simple keyword rules. Matching, negotiation and the outside-agent interface are simulated inside the page. There is no server, and the page saves nothing.
+`index.html` is one self-contained page with no build step.
+
+How it's laid out:
+
+- **Three rooms, each its own colour.** Around (pink) is a wall of items, Sell (yellow) is a camera and your shelf, Deals (blue) is what needs you.
+- **Every agent has a face.** Yours is always blue, neighbours' keep their own colour, and outside agents are square. On a deal, your agent walks towards theirs through the four stages.
+- **Every item has a picture.** Without a photo, `ART` in `index.html` draws one, picked from the title and then the category (`artOf`). To add a drawing, add it to `ART` and a word for it to `ART_WORDS`.
+- **One box on Around** both filters the wall and sets up a watch.
+
+ When served by the market server with AI on, the listing writer and watch reader ask the server's agent. As a Claude artifact, the listing writer uses the artifact's `sample` capability to ask Claude. When neither is there, for example when the file is opened directly in a browser, it falls back to simple keyword rules. Matching, negotiation and the outside-agent interface are simulated inside the page. There is no server, and the page saves nothing.
 
 ## Next steps
 

@@ -106,10 +106,18 @@ test('pickup hours: every slot has hours, and the time suggested falls inside th
 test('weekday daytime: people who tick it get matched on it, and nobody is assumed free then', () => {
   const m = fresh();
   assert.deepEqual(m.prefs('mum').slots, DEFAULT_SLOTS);
-  assert.ok(!DEFAULT_SLOTS.includes('Weekday morning'));
+  for (const s of ['Weekday morning', 'Weekday afternoon', 'Saturday evening', 'Sunday evening']) assert.ok(SLOTS.includes(s) && !DEFAULT_SLOTS.includes(s), s);
   m.setPrefs('you', { slots: ['Weekday afternoon', 'Saturday afternoon'] }); m.setPrefs('priya', { slots: ['Saturday afternoon', 'Weekday afternoon'] });
   const d = bikeDeal(m);
   assert.equal(d.pickup.slot, 'Weekday afternoon'); assert.equal(d.pickup.time, '14:00');
+});
+
+test('agents never mix one day\u2019s times with another\u2019s: weekday evenings and Saturday mornings is not Saturday evenings', () => {
+  const m = fresh();
+  m.setPrefs('you', { slots: ['Weekday evening', 'Saturday morning'] }); m.setPrefs('priya', { slots: ['Weekday morning', 'Saturday evening'] });
+  const d = bikeDeal(m);
+  assert.equal(d.pickup.state, 'needs_buyer', 'nothing is agreed for them');
+  assert.deepEqual(d.pickup.options, ['Weekday evening', 'Saturday morning']);
 });
 
 test('saved before: ticked times and a chosen door stay, no choice becomes public, and a deal in progress keeps its place', () => {

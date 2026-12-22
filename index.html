@@ -54,15 +54,8 @@ label{font-weight:700;font-size:15px;display:block;margin:14px 0 5px}
 .switch{display:flex;gap:12px;align-items:center;min-height:48px;margin:0;font-size:16px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .chips button{min-height:44px;padding:6px 16px;font-size:16px;font-weight:650;background:var(--soft);color:var(--ink);border-radius:99px}
-.chips button,.when-t button,.either button{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--mute) 65%,transparent)}
-.chips button[aria-pressed=true],.when-t button[aria-pressed=true],.either button[aria-pressed=true]{background:var(--key);color:#fff;box-shadow:none}
-.chips small,.when-t small{display:block;font-size:13px;font-weight:500;opacity:.85}
-/* pickup settings: days down the side, times across */
-.when-t{display:grid;grid-template-columns:auto repeat(3,1fr);gap:8px;align-items:center;margin-top:10px}
-.when-t b{grid-column:1;font-size:15px;padding-right:4px}
-.when-t button,.either button{min-height:52px;padding:6px 4px;font-size:16px;font-weight:650;background:var(--soft);color:var(--ink);border-radius:16px}
-.either{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.either button{border-radius:99px}
-@media(max-width:359px){.when-t{grid-template-columns:repeat(3,1fr)}.when-t b{grid-column:1/-1}}
+.chips button{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--mute) 65%,transparent)}
+.chips button[aria-pressed=true]{background:var(--key);color:#fff;box-shadow:none}
 .inline{display:flex;gap:8px;align-items:center}.inline input{flex:1 1 120px;width:auto}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.acts>button{flex:1}
@@ -254,17 +247,33 @@ dialog[open]{animation:up .28s cubic-bezier(.2,.9,.3,1)}@keyframes up{from{trans
 .foot .hint{text-align:center}.foot:has(form){position:static}
 #item:has(form.get) .poster{height:200px}#item:has(form.get) .poster .art{inset:auto 24px 0 auto;height:70%}
 .log{list-style:none;margin:0;padding:0;font-size:15px}.log li{padding:7px 0}
-#sheet{border-radius:28px 28px 0 0;max-height:94dvh;overflow-y:auto}
-#sheet .top{background:var(--pink);padding:26px 18px 0;display:flex;gap:16px;align-items:flex-end;overflow:hidden}
-#sheet .top .ag{--z:96px}#sheet .top>div{flex:1;padding-bottom:20px}
-#sheet .top select{font:900 34px/1 var(--d);background:none;padding:0;height:48px;border-radius:0}
-#sheet .top label{margin:0}
-.part{padding:20px 18px 4px;max-width:640px;margin:auto}.part+.part{padding-top:14px}
-.demo{background:var(--soft);margin:18px 0 0;max-width:none;padding-bottom:16px}.demo input,.demo select,.demo .ghost{background:var(--card)}
-.demo>*{max-width:604px;margin-inline:auto}
-#sheet form[method=dialog]{position:sticky;bottom:0;padding:12px 18px calc(14px + var(--safe));background:var(--card)}
+/* the person sheet: grouped rows on a quiet background */
+#sheet{border-radius:14px 14px 0 0;min-height:min(660px,94dvh);max-height:94dvh;overflow-y:auto;background:light-dark(#f2f2f7,#12152b);--sep:color-mix(in srgb,var(--mute) 28%,transparent)}
+#sheet .top{position:sticky;top:0;z-index:2;background:inherit;padding:8px 16px;display:flex;gap:12px;align-items:center;max-width:640px;margin:auto}
+#sheet .top>div{flex:1}#sheet .top label{margin:0}#sheet .top h2{font:750 20px/1.2 var(--f)}
+#sheet .top select{font:750 20px/1 var(--f);background:none;padding:0;width:auto;max-width:100%;field-sizing:content;border-radius:6px}
+#sheet .top form button{background:none;color:var(--link);padding:0 0 0 16px;font-size:17px}
+.part{padding:0 16px 24px;max-width:640px;margin:auto}
+.part>h3{font:500 14px/1.3 var(--f);color:var(--mute);margin:0 16px 7px}
+.grp-c{background:var(--card);border-radius:12px;overflow:clip}
+.item-r+.item-r{position:relative}.item-r+.item-r::before,.item-r .spot::before{content:'';position:absolute;top:0;left:52px;right:0;height:1px;background:var(--sep)}
+.row-b{display:flex;align-items:center;min-height:56px;padding-right:16px}
+.row-b svg{flex:none;width:22px;height:22px;fill:none;stroke:var(--mute);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.lab{flex:1;display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 12px 8px 16px;background:none;color:var(--ink);text-align:left;font-size:17px;font-weight:500;border-radius:0}
+.lab:active{transform:none}.lab small{display:block;font-size:14px;font-weight:500;color:var(--link);margin-top:2px}.lab small:empty{display:none}.lab small.off{color:var(--mute)}
+#sheet .lab:focus-visible,#sheet .spot input:focus-visible{outline-offset:-3px}
+.sw{flex:none;width:51px;min-height:44px;padding:0;background:none;position:relative}.sw:active{transform:none}
+.sw::before{content:'';position:absolute;inset:6.5px 0;border-radius:99px;background:light-dark(#d9dae3,#454a70);transition:background .2s}
+.sw::after{content:'';position:absolute;top:8.5px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px #0003;transition:transform .2s}
+.sw[aria-checked=true]::before{background:light-dark(#34c759,#30d158)}.sw[aria-checked=true]::after{transform:translateX(20px)}
+.item-r .chips{display:grid;grid-template-columns:repeat(3,1fr);margin:0;padding:2px 16px 14px 52px}
+.item-r .chips button{padding:6px 2px;font-size:15px;box-shadow:none;border-radius:10px}
+.item-r .spot{position:relative}.item-r .spot input{background:none;border-radius:0;padding-left:52px;min-height:52px;color:var(--link)}
+@media(max-width:359px){.item-r .chips{padding-left:16px}}
+.lab .ag{--z:22px}.chev{color:var(--mute);width:9px;height:9px;border:solid;border-width:2px 2px 0 0;rotate:45deg;flex:none}
+#tgWrap .grp-c{padding:14px 16px}#tgWrap .hint{margin:0}
+.demo>summary{margin:0 16px}.demo .grp-c{padding:14px 16px}
 .tg{display:grid;place-items:center;text-decoration:none;margin-top:10px}
-.plug{display:flex;width:100%;align-items:center;gap:14px;text-align:left;background:var(--soft);color:var(--ink);border-radius:18px;padding:14px 16px}.plug .ag{--z:38px;margin-top:8px}
 /* outside agents */
 #tab-open .field{color:#fff;padding-bottom:0}
 #tab-open .field p{font-size:18px;max-width:34em;margin-top:12px}
@@ -372,22 +381,21 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
 <dialog id="item" aria-label="Item"></dialog>
 
 <dialog id="sheet" aria-labelledby="sheetT">
- <div class="top"><span class="ag look-u" aria-hidden="true"><i></i><i></i></span><div>
+ <div class="top"><div>
   <h2 id="sheetT" tabindex="-1" autofocus style="outline:0">You</h2>
-  <div id="asWrap" hidden><label for="as" class="vh">I am</label><select id="as"></select></div></div></div>
- <div class="part" id="prefsWrap" hidden><h3>When can you do pickups?</h3>
-  <div class="when-t" id="prefSlots"></div>
-  <h3 style="margin-top:20px" id="prefPlaceT">Where?</h3>
-  <div class="either" id="prefPlace" role="group" aria-labelledby="prefPlaceT"><button type="button" data-place="door">My door</button><button type="button" data-place="meet">Public spot</button></div>
-  <div id="prefSpotWrap"><label for="prefSpot">Which spot?</label>
-   <input id="prefSpot" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="MRT exit or void deck">
-   <p class="hint" id="prefSpotHint"></p></div></div>
- <div class="part" id="tgWrap" hidden><h3>Alerts on your phone</h3>
+  <div id="asWrap" hidden><label for="as" class="vh">I am</label><select id="as"></select></div></div>
+  <form method="dialog"><button>Done</button></form></div>
+ <div class="part" id="prefsWrap" hidden><h3>When you can do pickups</h3>
+  <div class="grp-c" id="prefDays"></div>
+  <h3 style="margin-top:24px">Where</h3>
+  <div class="grp-c"><div class="item-r"><div class="row-b"><label class="lab" for="prefMeet" style="margin:0;cursor:pointer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Meet in public<small class="off" id="prefDoor"></small></span></label><button type="button" class="sw" role="switch" id="prefMeet"></button></div>
+   <div class="spot" id="prefSpotWrap"><input id="prefSpot" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="Which MRT exit or void deck?" aria-label="Which public spot?"></div></div></div></div>
+ <div class="part" id="tgWrap" hidden><h3>Alerts on your phone</h3><div class="grp-c">
   <p class="hint" id="tgSay"></p>
   <a class="btn tg" id="tgLink" target="_blank" rel="noopener" hidden>Get alerts on Telegram</a>
-  <button type="button" class="link" id="tgOff" hidden>Turn off Telegram alerts</button></div>
- <div class="part"><button type="button" class="plug" data-go="open"><span class="ag out" style="--c:#ff5436" aria-hidden="true"><i></i><i></i></span>Connect your own AI agent</button></div>
- <div class="part demo"><h3>Demo controls</h3>
+  <button type="button" class="link" id="tgOff" hidden>Turn off Telegram alerts</button></div></div>
+ <div class="part"><div class="grp-c"><div class="row-b"><button type="button" class="lab" data-go="open"><span class="ag out" style="--c:#ff5436" aria-hidden="true"><i></i><i></i></span>Connect your own AI agent</button><span class="chev" aria-hidden="true"></span></div></div></div>
+ <details class="part demo"><summary>Demo controls</summary><div class="grp-c">
   <p class="hint" id="foot">Every person, item and agent here is demo data. Nothing is really bought or sold.</p>
   <div class="inline" style="margin-top:12px"><b class="big-t" id="dayBig" style="font-size:34px;flex:1">Day 1</b><button id="tick">Skip ahead a day</button></div>
   <div id="scWrap" hidden><label for="scPick">Try a real-life situation</label>
@@ -396,8 +404,7 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
   <div id="joinWrap" hidden><details><summary>Join as a new person</summary>
     <form id="newWho" class="inline" style="flex-wrap:wrap"><input id="newName" maxlength="40" placeholder="Name" aria-label="New person's name" style="flex:1 1 140px">
     <select id="newStreet" aria-label="Street" style="width:auto"><option>Elm Road</option><option>Oak Street</option><option>Ash Lane</option><option>Birch Close</option></select><button type="submit">Join</button></form></details>
-   <button type="button" class="link" id="newWin">Open a window as someone else</button></div></div>
- <form method="dialog"><button class="wide">Done</button></form>
+   <button type="button" class="link" id="newWin">Open a window as someone else</button></div></div></details>
 </dialog>
 <div class="toast" id="toast" popover="manual" role="status"></div>
 
@@ -638,7 +645,7 @@ function pickupHTML(d,you,other){
  const line=t=>`<p class="pk">${pin}<span>${t}</span></p>`;
  const place=esc(you==='s'?pk.place.replace('the seller\u2019s door','your door'):pk.place);
  if(pk.state==='agreed')return line(`${d.stage==='ready'?'If you go ahead: ':''}<b>${esc(sayWhen(pk))}</b> · ${place}`);
- const chips=(opts,label)=>`<p class="q" style="margin-top:10px">${label}</p><div class="chips" style="margin-top:6px">${opts.map(o=>`<button type="button" data-slot="${esc(o)}" data-deal="${d.id}">${esc(o)}<small>${esc(HOURS[o]||'')}</small></button>`).join('')}</div>`;
+ const chips=(opts,label)=>`<p class="q" style="margin-top:10px">${label}</p><div class="chips" style="margin-top:6px">${opts.map(o=>`<button type="button" data-slot="${esc(o)}" data-deal="${d.id}">${esc(o)}</button>`).join('')}</div>`;
  if(pk.state==='needs_buyer')return you==='b'?line(place)+chips(pk.options,`When could you collect? ${esc(other)} can do:`):line(`Waiting for ${esc(other)} to pick a pickup time.`);
  if(pk.state==='proposed'){
   if(pk.by===(you==='s'?'seller':'buyer'))return line(`You suggested <b>${esc(sayWhen(pk))}</b> · ${place}. Waiting for ${esc(other)}.`);
@@ -1411,21 +1418,41 @@ $('send').onclick=()=>{
 // ---------- shared server mode ----------
 // When this page is served by server/server.js, everything above runs against the real shared market.
 // Opened as a file or as a Claude artifact, it stays the self-contained simulation.
-let TODAY='',refreshPeople=null,SERVER=false,me='you',outsideKey=null,SLOTS=[],HOURS={},SPOT='',PREFS=null;
+let TODAY='',refreshPeople=null,SERVER=false,me='you',outsideKey=null,SLOTS=[],PREFS=null,prefOpen='';
 function renderPrefs(){
  if(!PREFS)return;$('prefsWrap').hidden=false;
- const days=[...new Set(SLOTS.map(x=>x.split(' ')[0]))];
- setHTML($('prefSlots'),days.map(day=>`<b>${esc(day.replace('Weekday','Mon to Fri'))}</b>`+SLOTS.filter(x=>x.startsWith(day)).map(x=>{const part=x.split(' ')[1];return`<button type="button" data-pslot="${esc(x)}" aria-label="${esc(`${x}, ${HOURS[x]}`)}" aria-pressed="${PREFS.slots.includes(x)}">${esc(part[0].toUpperCase()+part.slice(1))}<small>${esc(HOURS[x])}</small></button>`;}).join('')).join(''));
- for(const b of $('prefPlace').children)b.setAttribute('aria-pressed',b.dataset.place===PREFS.place);
- $('prefSpotWrap').hidden=PREFS.place!=='meet';
+ const days=[...new Set(SLOTS.map(x=>x.split(' ')[0]))],box=$('prefDays'),cap=x=>x[0].toUpperCase()+x.slice(1);
+ // Built once and then only updated, so switches slide and keep focus.
+ if(!box.children.length)box.innerHTML=days.map(day=>`<div class="item-r" data-day="${esc(day)}"><div class="row-b"><button type="button" class="lab" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true">${DAY_ICON[day]||''}</svg><span>${esc(day.replace('Weekday','Weekdays'))}<small></small></span></button><button type="button" class="sw" role="switch" aria-label="${esc(day.replace('Weekday','Weekdays'))}"></button></div>
+  <div class="chips" role="group" aria-label="${esc(day)} times">${SLOTS.filter(x=>x.startsWith(day)).map(x=>`<button type="button" data-pslot="${esc(x)}">${esc(cap(x.split(' ')[1]))}</button>`).join('')}</div></div>`).join('');
+ for(const row of box.children){
+  const day=row.dataset.day,mine=PREFS.slots.filter(x=>x.startsWith(day)).map(x=>x.split(' ')[1]),open=prefOpen===day;
+  // Switched on with no time picked offers nothing yet: only a tapped time is ever saved.
+  row.querySelector('.sw').setAttribute('aria-checked',!!mine.length||open);
+  row.querySelector('.lab').setAttribute('aria-expanded',open);
+  row.querySelector('small').textContent=mine.length===3?'Any time':mine.length?cap(mine.join(', ')):open?'Pick a time':'';
+  row.querySelector('.chips').hidden=!open;
+  for(const b of row.querySelectorAll('[data-pslot]'))b.setAttribute('aria-pressed',PREFS.slots.includes(b.dataset.pslot));
+ }
+ const meet=PREFS.place==='meet';
+ $('prefMeet').setAttribute('aria-checked',meet);$('prefMeet').setAttribute('aria-label','Meet in public');
+ $('prefDoor').textContent=meet?'':'At my door';$('prefSpotWrap').hidden=!meet;
  if(document.activeElement!==$('prefSpot'))$('prefSpot').value=PREFS.spot;
- $('prefSpotHint').textContent=PREFS.spot?'':`Until you add one: ${SPOT[0].toLowerCase()+SPOT.slice(1)}.`;
 }
-const savePrefs=b=>api('PATCH','/api/me',b).then(p=>{PREFS=p;renderPrefs();});
-$('prefSlots').onclick=e=>{const b=e.target.closest('[data-pslot]');if(!b)return;const x=b.dataset.pslot,on=PREFS.slots.includes(x);
- const slots=on?PREFS.slots.filter(y=>y!==x):[...PREFS.slots,x];if(!slots.length)return toast('Keep at least one pickup time.');
- savePrefs({slots});};
-$('prefPlace').onclick=e=>{const b=e.target.closest('[data-place]');if(b)savePrefs({place:b.dataset.place});};
+const DAY_ICON={Weekday:'<rect x="3.5" y="8" width="17" height="11.5" rx="2"/><path d="M9 8V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v2M3.5 13h17"/>',Saturday:'<path d="M5 9h14l-1.2 10.5H6.2z"/><path d="M8.5 11.5V8a3.5 3.5 0 0 1 7 0v3.5"/>',Sunday:'<circle cx="12" cy="12" r="4"/><path d="M12 3.5V5M12 19v1.5M3.5 12H5M19 12h1.5M6 6l1 1M17 17l1 1M18 6l-1 1M7 17l-1 1"/>'};
+// Shown at once, so quick taps add up. Put back if the market couldn't save it.
+const savePrefs=b=>{const was=PREFS;PREFS={...PREFS,...b};renderPrefs();return api('PATCH','/api/me',b).then(p=>{PREFS=p;renderPrefs();},e=>{PREFS=was;renderPrefs();throw e;});};
+const saveSlots=slots=>{if(!slots.length){toast('Keep at least one pickup time.');return false;}savePrefs({slots});return true;};
+$('prefDays').onclick=e=>{
+ const b=e.target.closest('button'),row=e.target.closest('[data-day]');if(!b||!row)return;
+ const day=row.dataset.day,x=b.dataset.pslot,mine=PREFS.slots.some(y=>y.startsWith(day));
+ if(x)return saveSlots(PREFS.slots.includes(x)?PREFS.slots.filter(y=>y!==x):[...PREFS.slots,x]);
+ if(b.classList.contains('sw')&&mine){if(saveSlots(PREFS.slots.filter(y=>!y.startsWith(day)))&&prefOpen===day)prefOpen='';}
+ else prefOpen=prefOpen===day?'':day;
+ renderPrefs();
+};
+$('sheet').addEventListener('close',()=>{prefOpen='';renderPrefs();});
+$('prefMeet').onclick=()=>savePrefs({place:PREFS.place==='meet'?'door':'meet'});
 $('prefSpot').onchange=()=>savePrefs({spot:$('prefSpot').value}).then(()=>{if(PREFS.spot)toast('Saved. Your agent will suggest it.');});
 $('prefSpot').onkeydown=e=>{if(e.key==='Enter')$('prefSpot').blur();};
 // Telegram alerts: the link is ready before it's tapped, because phones block a page that opens late.
@@ -1459,7 +1486,7 @@ async function load(){
  for(const [k,p] of Object.entries(v.people))PEOPLE[id(k)]={name:k===v.me?'You':p.name,rel:v.relation[k],outside:p.outside};
  const L=l=>({compete:l.buyers==='several compete',id:l.id,seller:id(l.seller.id),title:l.title,desc:l.description,cat:l.category,cond:l.condition,price:l.price,floor:l.floor,circle:l.circle,status:l.status,fresh:l.fresh,views:l.views||0,log:l.log||[],kw:l.keywords,img:l.img,day:l.listed_day});
  TODAY=v.today;NEWS=v.news||[];TG=v.telegram||{};renderTg();
- S.day=v.day;SLOTS=v.slot_options||[];HOURS=v.slot_hours||{};SPOT=v.default_spot||'';if(v.prefs&&(!PREFS||!$('sheet').open))PREFS=v.prefs;renderPrefs();
+ S.day=v.day;SLOTS=v.slot_options||[];if(v.prefs&&(!PREFS||!$('sheet').open))PREFS=v.prefs;renderPrefs();
  S.listings=v.listings.map(L);
  S.wants=v.watches.map(w=>({id:w.id,who:id(w.buyer),q:w.q,label:w.label,listing:w.listing,max:w.max,done:w.done,expired:w.expires<v.day,outside:w.outside}));
  S.deals=v.deals.map(d=>{
@@ -1517,7 +1544,7 @@ async function boot(){
   $('as').innerHTML=ppl.map(p=>`<option value="${esc(p.id)}"${p.id===me?' selected':''}>${esc(p.name)}${p.demo?' (demo)':''}</option>`).join('');av();};
  await people();refreshPeople=people;
  $('asWrap').hidden=false;$('joinWrap').hidden=false;$('sheetT').classList.add('vh');
- const switchTo=id=>{me=id;PREFS=null;$('tgLink').hidden=true;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants','tell','theirWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
+ const switchTo=id=>{me=id;PREFS=null;prefOpen='';$('tgLink').hidden=true;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants','tell','theirWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
   if(qs.has('as')){qs.delete('as');history.replaceState(null,'',location.pathname+(qs.size?'?'+qs:'')+location.hash);}api('POST','/api/opened').catch(()=>{});return load().then(readyTg);};
  $('as').onchange=()=>switchTo($('as').value);
  $('newWho').onsubmit=async e=>{e.preventDefault();const name=$('newName').value.trim();if(!name)return $('newName').focus();

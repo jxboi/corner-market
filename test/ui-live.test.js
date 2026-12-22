@@ -68,6 +68,7 @@ test('live: three windows watch three buyers\u2019 agents haggle for one bike, m
 test('live: anyone can join as a new person in their own window', { skip }, async () => {
   const p = await win('you');
   await p.click('#who');
+  await p.click('#sheet summary:has-text("Demo controls")');
   await p.click('#sheet summary:has-text("Join as a new person")');
   await p.fill('#newName', 'Morgan');
   await p.click('#newWho button');

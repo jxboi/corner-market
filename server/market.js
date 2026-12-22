@@ -1071,7 +1071,7 @@ class Market {
       news: this.news(viewer), today: this.today(),
       deals: this.s.deals.filter(d => { if (d.quiet && d.why === 'buyer_said_no') return false; try { this.side(d, viewer); return true; } catch { return false; } }).map(d => this.publicDeal(d, viewer)),
       outside: !!me.outside,
-      prefs: me.outside ? null : this.prefs(viewer), slot_options: SLOTS, slot_hours: SLOT_HOURS, default_spot: MEET_PLACE
+      prefs: me.outside ? null : this.prefs(viewer), slot_options: SLOTS, slot_hours: SLOT_HOURS
     };
   }
 }

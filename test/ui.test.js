@@ -383,29 +383,47 @@ test('questions: the seller is only asked when the listing doesn\u2019t say, and
   await p.context().close();
 });
 
-test('pickup settings: tick times with their hours, and pick your door or name a public spot', { skip }, async () => {
+test('pickup settings: each day keeps its own times, and pick your door or name a public spot', { skip }, async () => {
   const p = await phone('alex');
   await p.click('#who');
-  await p.waitForSelector('#prefSlots [data-pslot]');
-  await p.click('#prefSlots [data-pslot="Sunday morning"]');
-  await p.waitForSelector('#prefSlots [data-pslot="Sunday morning"][aria-pressed=true]');
+  const row = d => p.locator(`#prefDays [data-day=${d}]`), sw = d => row(d).locator('.sw'), says = d => row(d).locator('small').textContent();
+  const time = x => p.locator(`#prefDays [data-pslot="${x}"]`), saved = async () => (await as('alex', 'GET', '/api/view')).prefs;
+  const until = async f => { for (let i = 0; i < 40 && !f(await saved()); i++) await wait(50); assert.ok(f(await saved()), JSON.stringify(await saved())); };
+  await row('Weekday').waitFor();
+  // What Alex saved before is all still there, and nothing is open until it's tapped.
+  assert.deepEqual([await says('Weekday'), await says('Saturday'), await says('Sunday')], ['Evening', 'Morning', '']);
+  assert.equal(await sw('Sunday').getAttribute('aria-checked'), 'false');
+  assert.equal(await p.locator('#prefDays .chips:visible').count(), 0);
+  // Switching a day on offers nothing by itself. Only a tapped time does.
+  await sw('Sunday').click();
+  assert.equal(await says('Sunday'), 'Pick a time');
+  await p.click('#sheet form[method=dialog] button');
+  assert.deepEqual((await saved()).slots, ['Weekday evening', 'Saturday morning']);
+  await p.click('#who');
+  assert.equal(await sw('Sunday').getAttribute('aria-checked'), 'false', 'closed without a time: still off');
+  // Two quick taps both count.
+  await sw('Sunday').click();
+  await time('Sunday morning').click(); await time('Sunday evening').click();
+  assert.equal(await says('Sunday'), 'Morning, evening');
   await shot(p, '09-pickup-settings');
-  const v = await fetch(base + '/api/view', { headers: { 'x-person': 'alex' } }).then(r => r.json());
-  assert.ok(v.prefs.slots.includes('Sunday morning'));
-  assert.match(await p.innerText('#prefSlots [data-pslot="Weekday evening"]'), /7 to 10pm/);
-  const pressed = n => `#prefPlace [data-place=${n}][aria-pressed=true]`;
-  assert.equal(await p.isVisible(pressed('meet')), true, 'public unless you say otherwise');
-  // Typing a spot and going straight for a pill saves both.
+  await until(v => v.slots.join() === 'Weekday evening,Saturday morning,Sunday morning,Sunday evening');
+  // One tap turns a day off. The last one stays, so agents always have a time.
+  await sw('Sunday').click(); await sw('Saturday').click();
+  await until(v => v.slots.join() === 'Weekday evening');
+  await sw('Weekday').click();
+  await p.getByText('Keep at least one pickup time.').waitFor();
+  assert.equal(await sw('Weekday').getAttribute('aria-checked'), 'true');
+  // Public unless you say otherwise. A typed spot is saved even when the next tap is on a switch.
+  const meet = p.locator('#prefMeet');
+  assert.equal(await meet.getAttribute('aria-checked'), 'true');
   await p.fill('#prefSpot', 'Bishan MRT, Exit A');
-  await p.click('#prefSlots [data-pslot="Weekday morning"]');
-  await p.waitForSelector('#prefSlots [data-pslot="Weekday morning"][aria-pressed=true]');
-  await p.click('#prefPlace [data-place=door]');
-  await p.waitForSelector(pressed('door'));
+  await meet.click();
   assert.equal(await p.isVisible('#prefSpot'), false);
-  await p.click('#prefPlace [data-place=meet]');
-  await p.waitForSelector(pressed('meet'));
-  assert.equal(await p.inputValue('#prefSpot'), 'Bishan MRT, Exit A');
-  await p.reload(); await p.click('#who'); await p.waitForSelector(pressed('meet'));
+  assert.equal(await p.textContent('#prefDoor'), 'At my door');
+  await until(v => v.place === 'door' && v.spot === 'Bishan MRT, Exit A');
+  await meet.click();
+  await until(v => v.place === 'meet');
+  await p.reload(); await p.click('#who'); await row('Weekday').waitFor();
   assert.equal(await p.inputValue('#prefSpot'), 'Bishan MRT, Exit A');
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   // Leave Alex as before for the tests that follow.

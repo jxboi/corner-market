@@ -8,9 +8,9 @@ const PARTS = {
   afternoon: { from: 13, to: 17, suggest: '14:00' },
   evening: { from: 19, to: 22, suggest: '20:00' }
 };
-const SLOTS = ['Weekday morning', 'Weekday afternoon', 'Weekday evening', 'Saturday morning', 'Saturday afternoon', 'Sunday morning', 'Sunday afternoon'];
-// Someone who never ticked anything isn't assumed to be free on a working day.
-const DEFAULT_SLOTS = SLOTS.filter(s => !/^Weekday (morning|afternoon)$/.test(s));
+const SLOTS = ['Weekday', 'Saturday', 'Sunday'].flatMap(day => Object.keys(PARTS).map(part => `${day} ${part}`));
+// Someone who never ticked anything isn't assumed to be free on a working day or a weekend evening.
+const DEFAULT_SLOTS = ['Weekday evening', 'Saturday morning', 'Saturday afternoon', 'Sunday morning', 'Sunday afternoon'];
 // Used when someone wants to meet in public and neither person has named a spot.
 const MEET_PLACE = 'Outside Ada\u2019s corner shop';
 const SPOT_MAX = 60;

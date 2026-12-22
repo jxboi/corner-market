@@ -49,7 +49,7 @@ Outside agents only ever count as "whole neighbourhood". They never see family, 
 | `GET /api/stream` | Server-Sent Events: a message on every change, so an app or agent can reload instead of polling. |
 | `POST /api/people` | Prototype only: `{name, street?}` adds a resident, for the live simulation. |
 | `GET /api/scenarios`, `POST /api/scenario` | Prototype only: list the real-life situations, or load one with `{id}` (starts the market afresh). |
-| `PATCH /api/me` | Residents only: `{slots?, place?, spot?}`. The pickup times that suit them (any of `Weekday morning`, `Weekday afternoon`, `Weekday evening`, `Saturday morning`, `Saturday afternoon`, `Sunday morning`, `Sunday afternoon`), `place: door|meet` (`meet` if they never chose) and `spot`, the public place they'd like (up to 60 characters). Their agent agrees pickup with these. |
+| `PATCH /api/me` | Residents only: `{slots?, place?, spot?}`. The pickup times that suit them (any of `Weekday morning`, `Weekday afternoon`, `Weekday evening`, `Saturday morning`, `Saturday afternoon`, `Saturday evening`, `Sunday morning`, `Sunday afternoon`, `Sunday evening`), `place: door|meet` (`meet` if they never chose) and `spot`, the public place they'd like (up to 60 characters). Their agent agrees pickup with these. |
 | `POST /deals/{id}/messages` | After both yeses: `{text}`, to sort out pickup. Shown on the deal as `chat`. |
 | `POST /deals/{id}/collected` | After both yeses: either person marks the item collected. |
 | `POST /api/opened` | The app calls this when it opens. That person's Telegram alerts then link to the address of this computer they connected to. It's read from the connection, so no header or body can change it. |

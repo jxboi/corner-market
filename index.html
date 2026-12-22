@@ -22,9 +22,10 @@
 [hidden]{display:none!important}
 html{background:var(--field,var(--pink));transition:background .25s}
 html:has(dialog[open]){overflow:hidden}
-body{--field:var(--pink);margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:400 17px/1.45 var(--f);overflow-x:clip}
+body{--field:var(--pink);margin:0;min-height:100dvh;--page:var(--field);background:var(--page);color:var(--ink);font:400 17px/1.45 var(--f);overflow-x:clip}
 body[data-tab=sell]{--field:var(--butter)}body[data-tab=deals]{--field:var(--sky)}body[data-tab=open]{--field:var(--cobalt)}
-body[data-tab=deals]{background:var(--field)}
+/* a room is its colour all the way down; pages of plain reading and form filling stay plain */
+body[data-tab=open],body.drafting{--page:var(--bg)}
 h1,h2,h3,p{margin:0}
 h1,h2,.pr,.big-t{font-family:var(--d);font-weight:900;line-height:.92;letter-spacing:-.005em;text-wrap:balance}
 h1{font-size:clamp(52px,15.4vw,84px)}
@@ -82,14 +83,17 @@ header{position:absolute;inset:0 0 auto;z-index:3;padding:calc(10px + env(safe-a
 .who{width:48px;padding:0;background:var(--dark);color:#fff;border-radius:50%;font:800 18px var(--f)}
 body[data-tab=open] header{color:#fff}body.drafting header{color:#141a3c}body[data-tab=open] .brand .ag{--c:#ffb3cf}
 /* the three rooms, each painted its own colour */
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);padding-bottom:var(--safe);box-shadow:0 -1px 0 var(--line)}
-nav.tabs button{display:grid;place-items:center;align-content:center;gap:1px;height:var(--navh);padding:0;border-radius:0;background:none;color:var(--mute);font:700 13px/1.2 var(--f);position:relative;isolation:isolate}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,1fr);background:var(--page);padding-bottom:var(--safe)}
+/* the bar is the page's own colour, and what scrolls under it fades out instead of being cut off */
+nav.tabs::before{content:'';position:absolute;inset:auto 0 100%;height:28px;background:linear-gradient(to top,var(--page),transparent);pointer-events:none}
+nav.tabs button{display:grid;place-items:center;align-content:center;gap:1px;height:var(--navh);padding:0;border-radius:0;background:none;color:color-mix(in srgb,var(--ink) 78%,var(--page));font:700 13px/1.2 var(--f);position:relative;isolation:isolate}
 nav.tabs button::before{content:'';position:absolute;inset:5px 10px;border-radius:20px;z-index:-1}
 nav.tabs button[aria-selected=true]{color:var(--ink)}nav.tabs button[aria-selected=true]::before{background:var(--mine)}
+body:not(.drafting) nav.tabs [aria-selected=true]::before{background:var(--card)}
 nav.tabs button:active{transform:none}
 nav.tabs svg{width:28px;height:28px}
 nav .n{position:absolute;top:7px;left:calc(50% + 8px);background:var(--hot);color:#141a3c;border-radius:99px;min-width:22px;padding:0 6px;font:800 14px/22px var(--f)}
-main{padding-bottom:calc(var(--navh) + var(--safe))}
+main{padding-bottom:calc(var(--navh) + var(--safe))}#tab-buy{padding-bottom:28px}
 .field{background:var(--field);position:relative;overflow:hidden;padding:calc(74px + env(safe-area-inset-top)) 18px 22px}
 .in{max-width:1160px;margin:auto;position:relative}
 .sec{padding:26px 18px 0}
@@ -134,7 +138,7 @@ form.watch label{margin:0}form.watch input{width:86px}
 .tile:first-child .pr{font-size:76px}.tile:first-child .cap{font-size:19px}
 .f-k{--t:var(--t-k)}.f-t{--t:var(--t-t)}.f-b{--t:var(--t-b)}.f-p{--t:var(--t-p)}.f-m{--t:var(--t-m)}.f-s{--t:var(--t-s)}
 .tile.f-k{color:#fff}
-.empty{padding:40px 24px;text-align:center;color:var(--mute);font-weight:600}
+.empty{padding:40px 24px;text-align:center;font-weight:600}
 .art{display:block;width:100%;height:auto;overflow:visible}
 .th{display:block;flex:none;width:72px;height:72px;border-radius:16px;background:var(--t);overflow:hidden;padding:5px}
 .th .photo{width:calc(100% + 10px);height:calc(100% + 10px);margin:-5px;object-fit:cover;display:block}
@@ -148,7 +152,7 @@ form.watch label{margin:0}form.watch input{width:86px}
 .snap b{background:var(--key);color:#fff;border-radius:18px;padding:17px 28px;font-size:20px;line-height:1.1}
 .snap:focus-within{outline:3px solid var(--key);outline-offset:6px}
 .tellit{margin-top:18px;background:var(--card);border-radius:20px;padding:6px}
-.tellit textarea{background:none;font-size:18px;min-height:52px;height:52px;field-sizing:content;max-height:160px;resize:none}
+.tellit textarea{background:none;font-size:18px;line-height:24px;padding-block:14px;min-height:52px;height:52px;max-height:160px;resize:none}
 .tellit textarea:focus-visible{outline:0}.tellit:focus-within{outline:3px solid var(--ink)}
 #aiState:empty{display:none}#aiState{margin-top:12px;font-weight:650}
 .poster{background:var(--t);color:#141a3c;height:min(46dvh,400px);position:relative;overflow:hidden}
@@ -179,8 +183,8 @@ form.watch label{margin:0}form.watch input{width:86px}
 .seen{display:flex;align-items:center;gap:10px;margin:18px 0 12px;font-weight:600}.seen select{flex:1}
 /* the shelf */
 .shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:10px -18px 0}
-/* at night the shelf keeps a pale wall, so dark things on it still show */
-.shelf{background:light-dark(transparent,#c3cdf5);--mute:light-dark(#565d80,#3c4470);--link:#2340e8}
+/* the shelf has a pale wall, so yellow things by day and dark things at night still show */
+.shelf{background:light-dark(#fff3c9,#c3cdf5);--mute:light-dark(#565d80,#3c4470);--link:#2340e8}
 .slot{background:none;color:var(--ink);border-radius:0;padding:14px 0 16px;display:grid;justify-items:center;align-content:start;text-align:center;position:relative;min-height:0}
 .slot .stand{width:min(82%,150px);aspect-ratio:1;display:grid;align-items:end;margin-bottom:-9%;position:relative;z-index:1}
 .slot .photo{width:82%;aspect-ratio:1;object-fit:cover;border:5px solid #fff;box-shadow:0 3px 10px #141a3c40;margin:0 auto 9%;display:block;rotate:-2deg}
@@ -317,7 +321,8 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
 .toast{position:fixed;inset:auto auto calc(var(--navh) + var(--safe) + 14px) 50%;transform:translateX(-50%);margin:0;border:0;background:#141a3c;color:#fff;padding:14px 20px;border-radius:18px;font-weight:650;font-size:16px;width:max-content;max-width:min(92vw,480px);box-shadow:0 6px 24px #0005;z-index:9}
 @media(min-width:760px){
  :root{--navh:0px}
- nav.tabs{position:absolute;inset:14px auto auto 50%;transform:translateX(-50%);width:360px;border-radius:18px;overflow:hidden;box-shadow:none}
+ nav.tabs{position:absolute;inset:14px auto auto 50%;transform:translateX(-50%);width:360px;border-radius:18px;overflow:hidden;background:var(--card)}nav.tabs::before{display:none}
+ body:not(.drafting) nav.tabs [aria-selected=true]::before{background:var(--mine)}
  nav.tabs button{height:52px;display:flex;justify-content:center;align-items:center;gap:8px;font-size:16px}nav .n{position:static}
  nav.tabs button::before{inset:4px;border-radius:14px}
  nav.tabs svg{width:24px;height:24px}
@@ -1122,7 +1127,10 @@ $('photo').onchange=()=>{
  // A photo is enough to start: the agent works out the rest.
  imgReady.then(()=>{if(imgURL)write();});
 };
-const noteBtn=()=>{$('describe').hidden=!$('note').value.trim();};
+// The box grows with the words, so they always have the same space above and below.
+const fitNote=()=>{const n=$('note');n.style.height='';n.style.height=n.scrollHeight+'px';};
+const noteBtn=()=>{$('describe').hidden=!$('note').value.trim();fitNote();};
+addEventListener('resize',fitNote);
 $('note').addEventListener('input',noteBtn);
 $('describe').onclick=()=>write();
 let writing=false;

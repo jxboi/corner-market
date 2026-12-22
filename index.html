@@ -161,10 +161,22 @@ form.watch label{margin:0}form.watch input{width:86px}
 .poster .photo{width:100%;height:100%;object-fit:cover;display:block}
 .sheet-in{padding:20px 18px 24px;max-width:640px;margin:auto}
 .price-now{margin-top:22px;display:flex;align-items:baseline;gap:12px}.price-now .pr{font-size:92px}
+/* two dots on one line. Each slider is one dot narrower than the line, so at the same price the dots sit side by side and both can still be grabbed */
 .scale{position:relative;height:48px;margin-top:2px}
 .scale::before{content:'';position:absolute;inset:21px 0;height:6px;border-radius:9px;background:var(--soft)}
-.scale u{position:absolute;top:21px;height:6px;border-radius:9px;background:var(--t-m)}
-.scale input{position:absolute;inset:0;background:none;padding:0;margin:0;-webkit-appearance:none;appearance:none;height:48px;width:100%}
+.scale div{position:absolute;inset:0 34px}
+.scale u,.scale s{position:absolute;border-radius:9px}
+.scale u{top:16px;height:16px;background:var(--t-m)}
+.scale s{top:21px;height:6px;background:var(--key)}
+.scale input{position:absolute;inset:0 auto 0 0;background:none;padding:0;margin:0;-webkit-appearance:none;appearance:none;height:48px;width:calc(100% - 34px);pointer-events:none}
+.scale #dSlide{left:34px}
+.scale input:focus-visible{outline:0}
+.scale input:focus-visible::-webkit-slider-thumb{outline:3px solid var(--key);outline-offset:2px}
+.scale input:focus-visible::-moz-range-thumb{outline:3px solid var(--key);outline-offset:2px}
+.scale ::-webkit-slider-thumb{pointer-events:auto;cursor:grab;touch-action:none}
+.scale ::-moz-range-thumb{pointer-events:auto;cursor:grab;touch-action:none}
+.minmax{display:flex;justify-content:space-between;gap:16px;line-height:1.25}.minmax span:last-child{text-align:right}
+.minmax b{display:block;font-size:19px}.minmax small{font-size:15px;color:var(--mute)}
 .scale input::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;border-radius:50%;background:var(--key);border:5px solid var(--card);box-shadow:0 1px 6px #141a3c66}
 .scale input::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--key);border:5px solid var(--card)}
 .q{font-weight:750;font-size:18px;margin:20px 0 0}
@@ -1135,12 +1147,14 @@ async function write(){
  draft={...d,circle:4,img:imgURL,note,answers:{},touched:false};
  renderDraft();
 }
-const ends=d=>({lo:Math.max(1,Math.round((d.low||d.price*.8)*.6)),hi:Math.max(5,Math.round((d.high||d.price*1.2)*1.4))});
-// The price line: slide it anywhere, with the fair range marked.
+const ends=d=>({lo:Math.max(1,Math.round(Math.min((d.low||d.price*.8)*.6,d.floor))),hi:Math.max(5,Math.round(Math.max((d.high||d.price*1.2)*1.4,d.price)))});
+// The price line: one dot for the lowest the seller takes, one for the price buyers see, with the fair range marked.
 function paintScale(){
- const {lo,hi}=ends(draft),at=n=>Math.max(0,Math.min(100,(n-lo)/(hi-lo)*100)),r=$('dSlide');
- r.min=lo;r.max=hi;r.value=draft.price;
- $('fair').style.left=at(draft.low||lo)+'%';$('fair').style.right=100-at(draft.high||hi)+'%';
+ const {lo,hi}=ends(draft),at=n=>Math.max(0,Math.min(100,(n-lo)/(hi-lo)*100)),band=(el,a,b)=>{el.style.left=at(a)+'%';el.style.right=100-at(b)+'%';};
+ for(const id of['dLow','dSlide']){$(id).min=lo;$(id).max=hi;}
+ $('dLow').value=draft.floor;$('dSlide').value=draft.price;
+ band($('fair'),draft.low||lo,draft.high||hi);band($('span'),draft.floor,draft.price);
+ $('pvMin').textContent=`Min ${sgd(Math.round(draft.floor))}`;$('pvMax').textContent=`Max ${sgd(Math.round(draft.price))}`;
  $('pvRange').textContent=draft.low&&draft.high?`fair price ${sgd(draft.low)}\u2013${sgd(draft.high)}`:'';
 }
 function setPrice(p){draft.price=p;draft.priced=true;$('pvPrice').innerHTML=`<i>S$</i>${Math.round(p)}`;autoRow();}
@@ -1151,7 +1165,8 @@ function renderDraft(){
  <h2 id="pvTitle">${esc(draft.title)}</h2>
  <p id="pvDesc" style="margin-top:10px">${esc(draft.desc)}</p>
  <div class="price-now"><b class="pr" id="pvPrice"><i>S$</i>${Math.round(draft.price)}</b><span class="muted" id="pvRange"></span></div>
- <div class="scale"><u id="fair"></u><input id="dSlide" type="range" step="1" aria-label="Asking price, S$"></div>
+ <div class="scale"><div><u id="fair"></u><s id="span"></s></div><input id="dLow" type="range" step="1" aria-label="Min price, S$, only you see it"><input id="dSlide" type="range" step="1" aria-label="Max price, S$, what buyers see"></div>
+ <div class="minmax"><span><b id="pvMin"></b><small>Only you see this</small></span><span><b id="pvMax"></b><small>The price buyers see</small></span></div>
  ${qs.map((q,i)=>`<p class="q" id="q${i}">${esc(q.q)}</p><div class="chips" role="group" aria-labelledby="q${i}">${q.options.map(o=>`<button type="button" data-qi="${i}" data-qa="${esc(o)}" aria-pressed="${draft.answers[q.q]===o}">${esc(o)}</button>`).join('')}</div>`).join('')}
  <p class="muted" id="dState" aria-live="polite" style="margin-top:8px"></p>
  <label class="seen">Seen by<select id="dCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===draft.circle?' selected':''}>${v}</option>`).join('')}</select></label>
@@ -1160,8 +1175,8 @@ function renderDraft(){
  <details><summary>Edit details</summary>
  <label for="dTitle">Title</label><input id="dTitle" value="${esc(draft.title)}">
  <label for="dDesc">Description</label><textarea id="dDesc" rows="3">${esc(draft.desc)}</textarea>
- <div class="two"><div><label for="dPrice">Price, S$</label><input id="dPrice" type="number" inputmode="decimal" value="${Math.round(draft.price)}"></div>
- <div><label for="dFloor">Lowest, S$ (secret)</label><input id="dFloor" type="number" inputmode="decimal" value="${Math.round(draft.floor)}"></div></div>
+ <div class="two"><div><label for="dPrice">Max, S$ (buyers see it)</label><input id="dPrice" type="number" inputmode="decimal" value="${Math.round(draft.price)}"></div>
+ <div><label for="dFloor">Min, S$ (secret)</label><input id="dFloor" type="number" inputmode="decimal" value="${Math.round(draft.floor)}"></div></div>
  <label for="dCompete">Buyers</label>
  <select id="dCompete"><option value="0">One at a time</option><option value="1">Let several compete</option></select>
  <div id="dAutoRow"${draft.price>AUTO_MAX?' hidden':''}><label for="dAuto">Accept offers for me at or above, S$</label><input id="dAuto" type="number" inputmode="decimal" placeholder="Leave blank to always be asked"></div>
@@ -1172,11 +1187,12 @@ function renderDraft(){
  paintScale();render();
  $('publish').onclick=publish;$('discard').onclick=closeDraft;
  $('dCircle').onchange=()=>{draft.circle=+$('dCircle').value;};
- // Sliding the price keeps the secret lowest in step, unless the seller set it.
- $('dSlide').oninput=()=>{const p=+$('dSlide').value,k=draft.floor/draft.price;setPrice(p);$('dPrice').value=p;if(!draft.floored){draft.floor=Math.max(1,Math.min(p,Math.round(p*k)))||1;$('dFloor').value=draft.floor;}};
+ // Each dot moves on its own and stops at the other.
+ $('dSlide').oninput=()=>{setPrice(Math.max(+$('dSlide').value,Math.round(draft.floor)));$('dPrice').value=draft.price;autoRow();paintScale();};
+ $('dLow').oninput=()=>{draft.floor=Math.min(+$('dLow').value,Math.round(draft.price));draft.floored=true;$('dFloor').value=draft.floor;paintScale();};
  $('draft').querySelector('details').addEventListener('input',e=>{
-  if(e.target.id==='dPrice'){setPrice(+e.target.value||0);$('dSlide').value=draft.price;return;}
-  if(e.target.id==='dFloor'){draft.floored=true;return;}
+  if(e.target.id==='dPrice'){setPrice(+e.target.value||0);paintScale();return;}
+  if(e.target.id==='dFloor'){draft.floor=+e.target.value||0;draft.floored=true;paintScale();return;}
   draft.touched=true;
   if(e.target.id==='dTitle')$('pvTitle').textContent=e.target.value;
   if(e.target.id==='dDesc')$('pvDesc').textContent=e.target.value;
@@ -1208,7 +1224,8 @@ function answer(i,a,btn){
   }
   Object.assign(dr,{low:v.low,high:v.high});
   if(!dr.priced){
-   setPrice(v.price);dr.priced=false;$('dPrice').value=Math.round(dr.price);autoRow();
+   // A new price never lands under a lowest the seller set.
+   setPrice(dr.floored?Math.max(v.price,dr.floor):v.price);dr.priced=false;$('dPrice').value=Math.round(dr.price);autoRow();
    if(!dr.floored){dr.floor=v.floor;$('dFloor').value=Math.round(v.floor);}
   }
   paintScale();

@@ -137,21 +137,83 @@ test('the 4-second refresh keeps an opened listing, and a half-typed edit, as th
   await p.context().close();
 });
 
-test('selling: slide the price, and answering a question no longer moves it; discard brings the camera back', { skip }, async () => {
+test('selling: set the min and max with two dots, and answering a question no longer moves them; discard brings the camera back', { skip }, async () => {
   const p = await phone('alex');
   await tab(p, 'sell');
   await p.fill('#note', 'wooden stool');
   await p.click('#describe');
   await p.waitForSelector('#dSlide');
-  await p.locator('#dSlide').fill('24');
-  assert.equal(await p.textContent('#pvPrice'), 'S$24');
-  assert.equal(await p.inputValue('#dPrice'), '24');
-  assert.ok(+await p.inputValue('#dFloor') <= 24, 'the secret lowest price follows');
+  const state = () => p.evaluate(() => Object.fromEntries(['dLow', 'dSlide', 'dFloor', 'dPrice'].map(i => [i, +document.getElementById(i).value])
+    .concat(['pvPrice', 'pvMin', 'pvMax'].map(i => [i, document.getElementById(i).textContent]))));
+  const both = (min, max) => ({ dLow: min, dSlide: max, dFloor: min, dPrice: max, pvPrice: 'S$' + max, pvMin: 'Min S$' + min, pvMax: 'Max S$' + max });
+  // Where a dot is drawn, then a real drag from there.
+  const dot = id => p.evaluate(i => { const r = document.getElementById(i), b = r.getBoundingClientRect(); return { x: b.left + 17 + (b.width - 34) * (r.value - r.min) / (r.max - r.min), y: b.top + b.height / 2 }; }, id);
+  const drag = async (id, dx) => {
+    await p.locator('#' + id).scrollIntoViewIfNeeded();
+    const c = await dot(id);
+    await p.mouse.move(c.x, c.y); await p.mouse.down(); await p.mouse.move(c.x + dx, c.y, { steps: 6 }); await p.mouse.up();
+  };
+  const start = await state();
+  await drag('dSlide', 40);
+  let s = await state();
+  assert.ok(s.dPrice > start.dPrice, 'the max dot raises the price');
+  assert.equal(s.dFloor, start.dFloor, 'and leaves the min alone');
+  await drag('dLow', -20);
+  const s2 = await state();
+  assert.ok(s2.dFloor < start.dFloor, 'the min dot lowers the min');
+  assert.equal(s2.dPrice, s.dPrice, 'and leaves the max alone');
+  await shot(p, '03c-two-dots');
+  // Dragged far past the other dot, each one stops there, and both can still be grabbed.
+  await drag('dLow', 400);
+  assert.deepEqual(await state(), both(s.dPrice, s.dPrice));
+  assert.ok((await dot('dSlide')).x - (await dot('dLow')).x >= 33, 'at the same price the dots sit side by side');
+  await shot(p, '03d-dots-meet');
+  await drag('dSlide', 30);
+  assert.ok((await state()).dPrice > s.dPrice, 'the max dot still moves up');
+  await drag('dSlide', -400);
+  assert.deepEqual(await state(), both(s.dPrice, s.dPrice));
+  await drag('dLow', -60);
+  assert.ok((await state()).dFloor < s.dPrice, 'the min dot still moves down');
+  // The keyboard works too, and typed numbers move the dots.
+  const k = await state();
+  await p.locator('#dLow').press('ArrowLeft');
+  assert.equal((await state()).dFloor, k.dFloor - 1);
+  await p.click('#draft summary');
+  await p.fill('#dFloor', '18');
+  await p.fill('#dPrice', '24');
+  assert.deepEqual(await state(), both(18, 24));
   await p.click('[data-qa="Well used"]');
   await p.waitForFunction(() => /well used/.test(document.querySelector('#pvDesc').textContent));
   assert.equal(await p.textContent('#pvPrice'), 'S$24', 'the price the seller set stays');
+  assert.deepEqual(await state(), both(18, 24), 'and so does the min');
   await p.click('#discard');
   assert.equal(await p.isVisible('.compose'), true);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('selling: the min and max set with the dots are what gets listed, and a min alone holds when the agent reprices', { skip }, async () => {
+  const p = await phone('alex');
+  await tab(p, 'sell');
+  await p.fill('#note', 'wooden stool');
+  await p.click('#describe');
+  await p.waitForSelector('#dLow');
+  // Only the min is set, as high as it goes. The answer below lowers the agent's own price.
+  await p.locator('#dLow').press('End');
+  const min = +await p.inputValue('#dFloor');
+  await p.click('[data-qa="Well used"]');
+  await p.waitForFunction(() => /well used/.test(document.querySelector('#pvDesc').textContent));
+  assert.equal(+await p.inputValue('#dFloor'), min, 'the min the seller set stays');
+  assert.ok(+await p.inputValue('#dPrice') >= min, 'the new price is not under it');
+  await p.locator('#dSlide').press('ArrowRight');
+  await p.locator('#dSlide').press('ArrowRight');
+  const max = +await p.inputValue('#dPrice');
+  assert.equal(max, min + 2);
+  const sent = p.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/listings'));
+  await p.click('#publish');
+  const body = (await sent).postDataJSON();
+  assert.deepEqual([body.floor, body.price], [min, max]);
+  await p.waitForSelector('.compose:not([hidden])');
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });

@@ -761,3 +761,33 @@ test('on a phone: the Sell box grows with the words, with even space above and b
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
+
+test('on a phone: the top edge is one fixed strip in the page\u2019s colour, so Safari\u2019s bar follows every tab', { skip }, async () => {
+  const p = await phone('you');
+  // iPhone Safari looks just inside the top edge, in the middle, for a fixed element, and uses its plain background colour.
+  const top = () => p.evaluate(() => {
+    const css = getComputedStyle, i = document.createElement('i'); i.style.color = 'var(--field)'; document.body.append(i); const room = css(i).color; i.remove();
+    return [4, 8].map(y => { let e = document.elementFromPoint(innerWidth / 2, y); while (e && !/fixed|sticky/.test(css(e).position)) e = e.parentElement;
+      return e && { id: e.id, bg: css(e).backgroundColor, room, poster: document.querySelector('#dPic') && css(document.querySelector('#dPic')).backgroundColor, tall: e.offsetHeight > 10, wide: e.offsetWidth === document.documentElement.clientWidth, plain: css(e).backgroundImage === 'none' && css(e).opacity === '1' }; });
+  });
+  const check = async (where, want = 'room') => { for (const s of await top()) { assert.ok(s, `${where}: a fixed strip is at the top`); assert.equal(s.id, 'edge', where); assert.equal(s.bg, s[want], `${where}: the top matches`); assert.ok(s.tall && s.wide && s.plain, where); } };
+  for (const colorScheme of ['light', 'dark']) {
+    await p.emulateMedia({ colorScheme });
+    for (const t of ['buy', 'sell', 'buy', 'deals', 'sell', 'open', 'buy']) {
+      await tab(p, t); await check(`${t} in ${colorScheme}`);
+      await p.evaluate(() => scrollTo(0, 300)); await check(`${t} scrolled in ${colorScheme}`);
+    }
+  }
+  await p.emulateMedia({ colorScheme: 'light' });
+  // It doesn't cover the buttons.
+  await tab(p, 'sell'); await p.evaluate(() => scrollTo(0, 0));
+  assert.ok(await p.evaluate(() => document.querySelector('#edge').getBoundingClientRect().bottom <= document.querySelector('#who').getBoundingClientRect().top));
+  await shot(p, 'top-edge-sell');
+  // While checking a listing the top of the page is its picture, so the strip takes the picture's colour, then goes back.
+  await p.fill('#note', 'kids bike, blue'); await p.click('#describe'); await p.waitForSelector('#publish');
+  await check('checking a listing', 'poster'); await shot(p, 'top-edge-draft');
+  await tab(p, 'buy'); await check('Around, mid-draft');
+  await tab(p, 'sell'); await p.click('#discard'); await check('after starting again');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});

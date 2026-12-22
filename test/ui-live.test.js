@@ -50,13 +50,13 @@ test('live: three windows watch three buyers\u2019 agents haggle for one bike, m
   if (SHOTS) await robin.screenshot({ path: path.join(SHOTS, 'live-01-robin-typing.png') });
   const before = await robin.locator('#deals .msg:not(.typing)').count();
   await robin.waitForFunction(n => document.querySelectorAll('#deals .msg:not(.typing)').length > n, before, { timeout: 15000 });
-  // Jordan's agent agrees; Jordan says yes in Jordan's window.
+  // Jordan's agent has a likely price; Jordan makes the offer in Jordan's window.
   await jordan.waitForSelector('#deals [data-yes]', { timeout: 30000 });
-  if (SHOTS) await jordan.screenshot({ path: path.join(SHOTS, 'live-02-jordan-agreed.png') });
+  if (SHOTS) await jordan.screenshot({ path: path.join(SHOTS, 'live-02-jordan-ready.png') });
   await jordan.click('#deals [data-yes]');
-  // Robin sees Jordan has said yes, and says yes to Jordan.
-  const jd = robin.locator('#deals .deal').filter({ hasText: 'Selling to Jordan' });
-  await jd.locator('text=Jordan, no. 21 said yes').waitFor({ timeout: 15000 });
+  // Robin sees Jordan's offer, and accepts it.
+  const jd = robin.locator('#deals .deal').filter({ hasText: 'Interested: Jordan' });
+  await jd.locator('text=Jordan, no. 21 made this offer').waitFor({ timeout: 15000 });
   if (SHOTS) await robin.screenshot({ path: path.join(SHOTS, 'live-03-robin-chooses.png') });
   await jd.locator('[data-yes]').click();
   // Alex's window updates on its own: another buyer got it.

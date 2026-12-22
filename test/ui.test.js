@@ -88,7 +88,7 @@ test('seller: note, one tap to write, one tap to list, then the listing opens', 
   await shot(p, '03-listed');
   // Priya watches for a kids bike, so her agent is straight on it.
   const sub = await p.textContent('#mine details[open] .sub');
-  assert.match(sub, /talking to 1 buyer|agreed/);
+  assert.match(sub, /1 buyer interested|offered|looks likely/);
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
@@ -114,22 +114,34 @@ test('the 4-second refresh keeps an opened listing open', { skip }, async () => 
   await p.context().close();
 });
 
-test('buyer: one tap gets it, the agent says yes within that price, and pickup is already agreed', { skip }, async () => {
+// Alex's requests over the API, to move days along or set a scene.
+const as = (who, method, p, body) => fetch(base + p, { method, headers: { 'content-type': 'application/json', 'x-person': who }, body: body && JSON.stringify(body) }).then(r => r.json());
+const card = (p, title) => p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: title }) });
+const settle = () => { const { market } = require('../server/server'); for (let i = 0; i < 30 && market.replyAll(); i++); };
+
+test('buyer: "I\u2019m interested" commits to nothing; the agent comes back with a summary, and Alex makes the offer', { skip }, async () => {
   const p = await phone('alex');
   await tab(p, 'buy');
   await shot(p, '04-find');
   const desk = p.locator('#feed details', { hasText: 'Pine desk' });
   await desk.locator('summary').click();
-  await desk.locator('[data-get1]').click(); // "Get it for S$30 or less"
-  // Grace's agent answers on the server's next step.
-  await fetch(base + '/api/tick', { method: 'POST', headers: { 'x-person': 'alex' } });
-  await fetch(base + '/api/tick', { method: 'POST', headers: { 'x-person': 'alex' } });
+  assert.match(await desk.innerText(), /You decide after/);
+  await desk.locator('[data-get1]').click();
+  await as('alex', 'POST', '/api/tick'); await as('alex', 'POST', '/api/tick');
   await tab(p, 'deals');
-  // Grace is a demo resident and Alex's agent said yes for Alex, so it's sold with no second tap.
-  await p.waitForSelector('#deals form.say', { timeout: 10000 });
-  assert.match(await p.textContent('#deals .deal .pk'), /Weekday evening.*Ash Lane, at the seller\u2019s door/);
-  const chatHidden = await p.locator('#deals .deal details.fold', { hasText: 'haggled' }).first().evaluate(d => !d.open);
-  assert.ok(chatHidden, 'the agents\u2019 chat is folded away once a price is agreed');
+  const c = card(p, 'Pine desk');
+  await c.locator('[data-yes]').waitFor({ timeout: 10000 });
+  const text = await c.innerText();
+  assert.match(text, /Ready for you/i);
+  assert.match(text, /Condition\s+Used, good/);
+  assert.match(text, /If you go ahead: Weekday evening.*Ash Lane, at the seller\u2019s door/);
+  assert.match(await c.locator('[data-yes]').innerText(), /^Make offer: S\$\d+$/);
+  assert.equal(await c.locator('.steps [aria-current]').innerText(), 'Ready');
+  assert.equal(await c.locator('details.fold', { hasText: 'What the agents said' }).evaluate(d => d.open), false, 'the chat is folded away');
+  await shot(p, '05-ready-for-you');
+  // Grace is a demo resident who is happy with the price, so Alex's offer settles it.
+  await c.locator('[data-yes]').click();
+  await p.waitForSelector('#deals form.say');
   await p.fill('#deals form.say input', 'Could I collect Saturday morning instead?');
   await p.click('#deals form.say button');
   await p.waitForSelector('#deals .chat .msg >> text=Saturday morning instead');
@@ -138,24 +150,106 @@ test('buyer: one tap gets it, the agent says yes within that price, and pickup i
   await p.context().close();
 });
 
-test('buyer: set your own price and keep the final yes for yourself', { skip }, async () => {
+test('watching: the agent only shows a match; the seller sees nothing until the buyer taps "I\u2019m interested"', { skip }, async () => {
+  const l = await as('you', 'POST', '/listings', { title: 'Cello, half size', desc: 'With bow and soft case.', price: 90, floor: 70, cat: 'Music', circle: 4 });
   const p = await phone('alex');
   await tab(p, 'buy');
-  const drill = p.locator('#feed details', { hasText: 'Bosch cordless drill' });
-  await drill.locator('summary').click();
-  await drill.locator('[data-get]').click();
-  await p.fill('#gMax', '40');
-  await p.uncheck('#gAuto');
-  await p.click('form.get button[type=submit]');
-  await fetch(base + '/api/tick', { method: 'POST', headers: { 'x-person': 'alex' } });
-  await fetch(base + '/api/tick', { method: 'POST', headers: { 'x-person': 'alex' } });
+  await p.fill('#want', 'cello, under S$85');
+  await p.click('#addWant');
+  await p.waitForFunction(() => /Spotted 1 for you/.test(document.querySelector('#wantState').textContent));
   await tab(p, 'deals');
-  await p.waitForSelector('#deals [data-yes]', { timeout: 10000 });
-  await shot(p, '05-deal-needs-yes');
-  await p.click('#deals [data-yes]');
-  await p.waitForSelector('#deals form.say');
+  const c = card(p, 'Cello');
+  await c.waitFor();
+  assert.equal(await p.locator('#deals .sec h2', { hasText: 'Spotted for you' }).count(), 1);
+  assert.match(await c.innerText(), /asking price, over your S\$85/);
+  await shot(p, '16-spotted');
+  const r = await phone('you');
+  await tab(r, 'deals');
+  assert.equal(await card(r, 'Cello').count(), 0, 'Robin isn\u2019t told');
+  await c.locator('[data-interest]').click();
+  await card(r, 'Cello').waitFor({ timeout: 10000 });
+  assert.match(await card(r, 'Cello').innerText(), /is interested\. Your agent is finding a likely price\. You haven\u2019t agreed to anything/);
+  await c.locator('text=interested, nothing more').waitFor();
+  await shot(p, '17-interested');
+  assert.deepEqual([...p.errors, ...r.errors], []);
+  const { deals } = await as('alex', 'GET', '/deals');
+  await as('alex', 'POST', `/deals/${deals.find(d => d.listing.id === l.id).id}/confirm`, { yes: false });
+  await p.context().close(); await r.context().close();
+});
+
+test('ready: ask more, offer another price, and the seller accepts or passes', { skip }, async () => {
+  const l = await as('you', 'POST', '/listings', { title: 'Violin with case', desc: 'Full size violin.', price: 100, floor: 80, cat: 'Music', circle: 4 });
+  const { deals: [{ id }] } = await as('alex', 'POST', '/watches', { listing: l.id, max: 95 });
+  settle();
+  const p = await phone('alex'), r = await phone('you');
+  await tab(p, 'deals'); await tab(r, 'deals');
+  const a = card(p, 'Violin'), b = card(r, 'Violin');
+  await a.locator('[data-askmore]').click();
+  await a.locator('form[data-ask] input').fill('Does it need new strings?');
+  await a.locator('form[data-ask] button').click();
+  await b.locator('form[data-reply] input').fill('No, changed last month.');
+  await b.locator('form[data-reply] button').click();
+  await a.locator('.msg', { hasText: 'changed last month' }).first().waitFor({ timeout: 10000 });
+  await a.locator('[data-ownopen]').click();
+  await a.locator('form.own input').fill('75');
+  await wait(4600); // the refresh doesn't wipe what Alex typed
+  assert.equal(await a.locator('form.own input').inputValue(), '75');
+  await a.locator('form.own button[type=submit]').click();
+  await a.locator('text=You made this offer. Waiting for Robin').waitFor();
+  await b.locator('[data-yes]', { hasText: 'Accept offer: S$75' }).waitFor({ timeout: 10000 });
+  assert.match(await b.innerText(), /below your lowest price \(S\$80\)/);
+  assert.doesNotMatch(await a.innerText(), /S\$80/, 'Alex never learns the lowest price');
+  await b.scrollIntoViewIfNeeded();
+  await shot(r, '18-seller-offer');
+  assert.equal(await r.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await b.locator('[data-yes]').click();
+  await a.locator('form.say').waitFor({ timeout: 10000 });
+  assert.equal((await as('alex', 'GET', `/deals/${id}`)).price, 75);
+  assert.deepEqual([...p.errors, ...r.errors], []);
+  await p.context().close(); await r.context().close();
+});
+
+test('"make the offer for me" is off by default, and only there at S$20 or less', { skip }, async () => {
+  await as('you', 'POST', '/listings', { title: 'Tin whistle', desc: 'Key of D.', price: 9, floor: 6, cat: 'Music', circle: 4 });
+  const p = await phone('alex');
+  await tab(p, 'buy');
+  const item = p.locator('#feed details', { hasText: 'Tin whistle' });
+  await item.locator('summary').click();
+  await item.locator('[data-get]').click();
+  assert.equal(await p.isChecked('#gAuto'), false);
+  await p.check('#gAuto');
+  await p.fill('#gMax', '25');
+  assert.equal(await p.isVisible('#gAuto'), false);
+  await p.fill('#gMax', '9');
+  assert.equal(await p.isChecked('#gAuto'), false, 'going over S$20 unticks it');
+  await p.check('#gAuto');
+  await p.click('form.get button[type=submit]');
+  await tab(p, 'deals');
+  await card(p, 'Tin whistle').waitFor();
+  settle();
+  await card(p, 'Tin whistle').locator('text=Your agent said yes for you, as you asked').waitFor({ timeout: 10000 });
   assert.deepEqual(p.errors, []);
   await p.context().close();
+});
+
+test('the confirm link shows an outside agent\u2019s person the summary, takes a question, and makes the offer', { skip }, async () => {
+  const l = await as('you', 'POST', '/listings', { title: 'Ukulele', desc: 'Small chip on the body.', price: 30, floor: 22, cat: 'Music', circle: 4 });
+  const { key } = await as('you', 'POST', '/agents', { name: 'bot', owner: 'Ada' });
+  const H = { 'content-type': 'application/json', authorization: `Bearer ${key}` };
+  const w = await fetch(base + '/watches', { method: 'POST', headers: H, body: JSON.stringify({ listing: l.id, max: 28, delegate: true }) }).then(r => r.json());
+  settle();
+  const d = await fetch(`${base}/deals/${w.deals[0].id}`, { headers: H }).then(r => r.json());
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1 });
+  const p = await ctx.newPage();
+  await p.goto(base + d.confirm_path);
+  assert.match(await p.innerText('body'), /could work\. Nothing is agreed until you both say yes[\s\S]*Small chip on the body[\s\S]*Pickup, if you go ahead/);
+  await p.fill('#ask', 'Does it hold its tuning?');
+  await p.click('button:has-text("Ask more")');
+  await p.waitForSelector('text=Does it hold its tuning?');
+  await shot(p, '19-confirm-link');
+  await p.click('button:has-text("Make offer")');
+  await p.waitForSelector('text=Your yes is in. Waiting for the seller');
+  await ctx.close();
 });
 
 test('watches: add one, change its price, stop it', { skip }, async () => {
@@ -213,7 +307,7 @@ test('questions: the seller is only asked when the listing doesn\u2019t say, and
   await p.click(`#deals form[data-reply="${id}"] button`);
   await p.waitForSelector(`#deals form[data-reply="${id}"]`, { state: 'detached' });
   const d = await fetch(base + '/deals/' + id, { headers: { 'x-person': 'alex' } }).then(r => r.json());
-  assert.equal(d.moves.find(m => m.type === 'answer').text, 'Yes, two brackets.');
+  assert.equal(d.moves.filter(m => m.type === 'answer').at(-1).text, 'Yes, two brackets.');
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
@@ -322,14 +416,14 @@ test('polish: competing offers sit together, best price first, and a long chat s
   await p.context().close(); await a.context().close();
 });
 
-test('a deal that was agreed and then lapsed says so to both people, not "No deal"', { skip }, async () => {
+test('a deal that got to a price and then lapsed says so to both people, not "No deal"', { skip }, async () => {
   const { market } = require('../server/server');
   const post = (who, p, body) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-person': who }, body: JSON.stringify(body) }).then(r => r.json());
   const l = await post('you', '/listings', { title: 'Blue scooter', desc: 'Kick scooter.', price: 40, floor: 30, cat: 'Outdoors', circle: 4 });
   const { deals: [{ id }] } = await post('alex', '/watches', { listing: l.id, max: 36 });
   for (let i = 0; i < 30 && market.replyAll(); i++);
   const d = market.deal(id);
-  assert.equal(d.state, 'agreed');
+  assert.equal(d.state, 'ready');
   await post('alex', `/deals/${id}/confirm`, { yes: true }); // Alex says yes, Robin never does
   for (let i = 0; i < 3; i++) market.tick();
   for (const [who, late] of [['you', 'you'], ['alex', 'Robin, no. 7']]) {
@@ -340,7 +434,7 @@ test('a deal that was agreed and then lapsed says so to both people, not "No dea
     const text = await card.innerText();
     assert.match(text, /Ran out of time/i);
     assert.doesNotMatch(text, /No deal/i);
-    assert.ok(text.includes(`The agents agreed S$${d.price}, but ${late} didn't say yes within 2 days`), text);
+    assert.ok(text.includes(`The agents got to S$${d.price}, but ${late} didn't say yes within 2 days`), text);
     await card.scrollIntoViewIfNeeded();
     await shot(p, `15-lapsed-${who}`);
     assert.deepEqual(p.errors, []);

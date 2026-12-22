@@ -68,12 +68,12 @@ test('logs never contain secret prices, keys, confirm tokens or request bodies',
   // Robin's built-in agent accepts at the asking price
   market.replyAll();
   const d = await call('GET', `/deals/${dealId}`, undefined, { authorization: 'Bearer ' + key });
-  assert.equal(d.body.state, 'agreed');
+  assert.equal(d.body.state, 'ready');
   await fetch(base + d.body.confirm_path);
   const logs = allLogs();
   for (const secret of ['7777', '9999', '8888', key, d.body.confirm_path.split('/').pop(), 'Zebra lamp']) assert.ok(!logs.includes(secret), `log leaks ${secret}`);
   assert.match(logs, /GET \/confirm\/\*\*\* status=200/);
-  assert.match(logs, new RegExp(`deal agreed deal=${dealId} listing=${l.body.id}`));
+  assert.match(logs, new RegExp(`deal ready deal=${dealId} listing=${l.body.id}`));
 });
 
 test('a refused move is logged as a warning with its reason code', async () => {

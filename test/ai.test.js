@@ -14,10 +14,12 @@ const ai = require('../server/ai');
 const FAKE_KEY = 'sk-or-test-not-a-real-key';
 const dealOn = (m, lid) => m.s.deals.find(d => d.lid === lid);
 
+// A real buyer who taps "I'm interested" on whatever their agent spots.
+const keen = (m, who, b) => { const w = m.createWatch(who, b); for (const d of m.s.deals.filter(x => x.wid === w.id && x.state === 'spotted')) m.interested(d.id, who); return w; };
 // Alex (built-in buyer, top S$28) wants Grace's pine desk (built-in seller, asking S$30, lowest S$22).
 function deskDeal() {
   const m = new Market(seed(), { deferAgents: true });
-  m.createWatch('alex', { q: 'pine desk', max: 28 });
+  keen(m, 'alex', { q: 'pine desk', max: 28 });
   return { m, d: dealOn(m, 1) };
 }
 
@@ -29,8 +31,8 @@ function fakeLLM(reply) {
 // A model that haggles sensibly: buyer offers 24 then 26, seller counters 27, then buyer accepts.
 const sensible = (system, user) => {
   if (system.includes('buying')) {
-    if (user.includes('nothing yet')) return { type: 'offer', price: 24, text: 'Hello! Would S$24 work for the desk?' };
-    if (user.includes('S$27')) return { type: 'accept', text: 'Lovely, S$27 it is.' };
+    if (!user.includes('You (offer')) return { type: 'offer', price: 24, text: 'Hello! Would S$24 work for the desk?' };
+    if (user.includes('S$27')) return { type: 'accept', text: 'Lovely, S$27 could work.' };
   }
   return { type: 'counter', price: 27, text: 'It is solid pine. Could you do S$27?' };
 };
@@ -105,9 +107,10 @@ test('each agent\u2019s prompt holds its own limit and never the other side\u201
   assert.ok(buyer.length && seller.length);
   for (const p of buyer) { assert.match(p.user, /top price \(secret\): S\$28/); assert.ok(!p.user.includes('S$22'), 'buyer never sees the seller\u2019s lowest price'); }
   for (const p of seller) { assert.match(p.user, /lowest price \(secret\): S\$22/); assert.ok(!p.user.includes('S$28'), 'seller never sees the buyer\u2019s top price'); }
-  assert.equal(d.state, 'agreed');
+  assert.equal(d.state, 'ready');
   assert.equal(d.price, 27);
-  assert.equal(d.moves[0].text, 'Hello! Would S$24 work for the desk?');
+  assert.equal(d.moves.find(x => x.type === 'offer').text, 'Hello! Would S$24 work for the desk?');
+  assert.match(d.moves.find(x => x.type === 'accept').text, /^Lovely, S\$27 could work\..*subject to my person\u2019s OK/, 'an accept always says whose decision it is');
 });
 
 test('the guard refuses moves that break a limit or let a secret price slip', () => {
@@ -134,6 +137,22 @@ test('the guard refuses moves that break a limit or let a secret price slip', ()
   assert.equal(buyer({ type: 'offer', price: 27, final: true, text: 'S$27 is our best.' }), null);
 });
 
+test('an AI agent shows interest but never commits its person', () => {
+  const { m, d } = deskDeal();
+  m.move(d.id, 'alex', { type: 'offer', price: 24 });
+  const ctx = { side: 'seller', d, l: m.listing(1), w: m.watch(d.wid), name: 'Grace', scripted: { type: 'counter', price: 27 } };
+  const say = text => ai.checkMove({ type: 'accept', text }, ctx);
+  for (const text of ['S$24 works. Deal!', 'It\u2019s a deal.', 'Fair enough, S$24 it is.', 'Agreed at S$24.', 'Great, it\u2019s yours.', 'Sold!', 'We\u2019ll take it for S$24.'])
+    assert.equal(say(text), 'text commits its person', text);
+  for (const text of ['S$24 could work, subject to my person\u2019s OK.', 'That sounds like a good deal more than I hoped, let me check with my person.'])
+    assert.equal(say(text), null, text);
+  for (const side of ['buyer', 'seller']) {
+    assert.match(ai.SYSTEM(side), /Never commit your person/);
+    assert.match(ai.SYSTEM(side), /subject to your person's OK/);
+    assert.match(ai.SYSTEM(side), /cannot decide for them/);
+  }
+});
+
 test('an unsafe or failed AI move falls back to the scripted agent, and the leak never reaches the deal', async () => {
   for (const reply of [
     () => ({ type: 'counter', price: 27, text: 'Between us, my lowest is S$22, so S$27?' }), // leaky seller
@@ -142,9 +161,9 @@ test('an unsafe or failed AI move falls back to the scripted agent, and the leak
     () => ({ nonsense: true })
   ]) {
     const { m, d } = deskDeal();
-    const llm = { on: true, model: 'fake', json: async (s, u) => { if (s.includes('buying') && u.includes('nothing yet')) return { type: 'offer', price: 20, text: 'Would S$20 do?' }; return reply(s, u); } };
+    const llm = { on: true, model: 'fake', json: async (s, u) => { if (s.includes('buying') && !u.includes('You (offer')) return { type: 'offer', price: 20, text: 'Would S$20 do?' }; return reply(s, u); } };
     await ai.createAgentRunner({ market: () => m, llm }).kick();
-    assert.ok(['agreed', 'no_deal'].includes(d.state), d.state);
+    assert.ok(['ready', 'no_deal'].includes(d.state), d.state);
     assert.ok(d.moves.length >= 2);
     for (const mv of d.moves) {
       if (mv.side === 'seller' && mv.price != null) assert.ok(mv.price >= 22);
@@ -184,10 +203,10 @@ test('describe and parseWant clean up what the model returns', async () => {
 
 test('with AI deferred, the sync market leaves built-in moves to the runner', () => {
   const { d } = deskDeal();
-  assert.equal(d.moves.length, 0, 'the buyer agent waits for the AI runner');
+  assert.deepEqual(d.moves.map(x => x.type), ['ask', 'answer'], 'the buyer agent waits for the AI runner before it talks price');
   const m2 = new Market(seed());
-  m2.createWatch('alex', { q: 'pine desk', max: 28 });
-  assert.equal(dealOn(m2, 1).moves.length, 1, 'scripted mode opens at once, as before');
+  keen(m2, 'alex', { q: 'pine desk', max: 28 });
+  assert.equal(dealOn(m2, 1).moves.at(-1).type, 'offer', 'scripted mode talks price at once');
 });
 
 test('photo first: a photo alone gets a listing, a price range and at most 3 tidy one-tap questions', async () => {

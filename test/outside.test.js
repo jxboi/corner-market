@@ -9,6 +9,8 @@ const { spawn } = require('node:child_process');
 const { Market } = require('../server/market');
 const seed = require('../server/seed');
 
+// A real buyer who taps "I'm interested" on whatever their agent spots.
+const keen = (m, who, b) => { const w = m.createWatch(who, b); for (const d of m.s.deals.filter(x => x.wid === w.id && x.state === 'spotted')) m.interested(d.id, who); return w; };
 const fresh = () => new Market(seed());
 const talk = m => { for (let i = 0; i < 30 && m.replyAll(); i++); };
 const kettle = { title: 'Retro kettle', desc: 'Cream enamel kettle, whistles.', price: 24, floor: 18, cat: 'Home', cond: 'Used, good', circle: 4, compete: true };
@@ -20,12 +22,12 @@ test('delegate (buyer): one watch call, the market\u2019s agent haggles within m
   const w = m.createWatch(agent_id, { q: 'kettle', max: 21, delegate: true });
   talk(m);
   const d = m.s.deals.find(x => x.wid === w.id && x.lid === l.id);
-  assert.equal(d.state, 'agreed', 'the agents agreed without the outside agent making a move');
+  assert.equal(d.state, 'ready', 'the agents agreed without the outside agent making a move');
   assert.ok(d.price >= 18 && d.price <= 21, `price ${d.price} is within both limits`);
   assert.ok(d.moves.some(x => x.side === 'buyer' && x.type === 'offer'), 'the market\u2019s agent made the buyer\u2019s offers');
   assert.equal(d.pickup.state, 'agreed', 'and took the seller\u2019s suggested pickup time');
   const inbox = m.s.people[agent_id].inbox;
-  const agreed = inbox.find(e => e.kind === 'agreed');
+  const agreed = inbox.find(e => e.kind === 'ready');
   assert.ok(agreed?.confirm_path, 'the outside agent gets a confirm link for its person');
   assert.notEqual(d.yes.buyer, true, 'no one says yes for the outside agent\u2019s person');
   for (const x of d.moves) assert.doesNotMatch(x.text || '', /top price|my max|most (I|we) can/i, 'the buyer\u2019s top price is never given away');
@@ -36,10 +38,10 @@ test('delegate (seller): an outside agent\u2019s listing is haggled by the marke
   const { agent_id } = m.registerAgent({ name: 'shopbot', owner: 'Corner shop' });
   const l = m.createListing(agent_id, { ...kettle, title: 'Enamel kettle', floor: 20, delegate: true });
   assert.equal(m.publicListing(l, agent_id).delegate, true);
-  m.createWatch('alex', { listing: l.id, max: 30 });
+  keen(m, 'alex', { listing: l.id, max: 30 });
   talk(m);
   const d = m.s.deals.find(x => x.lid === l.id);
-  assert.equal(d.state, 'agreed');
+  assert.equal(d.state, 'ready');
   assert.ok(d.price >= 20, `price ${d.price} is not below the floor`);
   assert.ok(d.moves.some(x => x.side === 'seller' && ['counter', 'accept'].includes(x.type)), 'the market\u2019s agent answered for the shop');
   for (const x of d.moves.filter(x => x.side === 'seller')) assert.doesNotMatch(x.text || '', /S\$20\b/, 'the shop\u2019s agent never says its floor');
@@ -56,9 +58,9 @@ test('delegate can be switched on later, and without it the outside agent haggle
   assert.equal(d.moves.length, 0, 'nobody moves for an outside agent that didn\u2019t delegate');
   m.updateWatch(agent_id, w.id, { delegate: true });
   talk(m);
-  assert.equal(d.state, 'agreed');
+  assert.equal(d.state, 'ready');
   // A resident can't set delegate (their own agent already haggles for them).
-  const rw = m.createWatch('alex', { q: 'lamp', max: 10, delegate: true });
+  const rw = keen(m, 'alex', { q: 'lamp', max: 10, delegate: true });
   assert.equal(!!rw.delegate, false);
 });
 
@@ -112,9 +114,9 @@ test('MCP server: an MCP client registers, searches, watches with the market hag
     replies();
     const deals = await c.tool('my_deals', {});
     const d = deals.data.deals.find(x => x.listing.title === 'Whistling kettle');
-    assert.equal(d.state, 'agreed', 'the market\u2019s agent already agreed a price for it');
+    assert.equal(d.state, 'ready', 'the market\u2019s agent already agreed a price for it');
     const ev = await c.tool('check_events', {});
-    const agreed = ev.data.events.find(e => e.kind === 'agreed');
+    const agreed = ev.data.events.find(e => e.kind === 'ready');
     assert.match(agreed.confirm_url, /^http:\/\/127\.0\.0\.1:\d+\/confirm\//);
     const unknown = await c.rpc('nope', {});
     assert.equal(unknown.error.code, -32601);
@@ -135,5 +137,5 @@ test('the example outside agent finds an item and prints a confirm link for its 
     });
   } finally { p.kill(); clearInterval(timer); }
   assert.match(out, /Watching for "copper kettle" up to S\$22/);
-  assert.match(out, /\[agreed\]/);
+  assert.match(out, /\[ready\]/);
 });

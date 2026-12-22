@@ -281,3 +281,15 @@ test('AI prompts ask for Singapore dollars, and replies in another currency are 
   assert.equal(await answer('It is $30.'), 'It is $30.');
   for (const bad of ['It is \u00a330.', 'I could do $25.', 'I could do 25 dollars.']) assert.equal(await answer(bad), null, bad);
 });
+
+test('condition: the writer keeps to the five, the seller\u2019s pick wins, and it can\u2019t call something new by itself', async () => {
+  let system;
+  const run = (condition, x = {}) => ai.describe({ on: true, json: async sys => { system = sys; return { title: 'Stool', description: 'A stool.', price: 20, condition, questions: [{ q: 'What condition is it in?', options: ['Good', 'Bad'] }, { q: 'How tall?', options: ['Low', 'High'] }] }; } }, { note: 'wooden stool', ...x });
+  const v = await run('Well used');
+  assert.equal(v.condition, 'Well used');
+  assert.match(system, /exactly one of: "Brand new", "Like new", "Lightly used", "Well used", "Heavily used"/);
+  assert.deepEqual(v.questions.map(q => q.q), ['How tall?'], 'the app asks about condition itself');
+  assert.equal((await run('Like new')).condition, 'Lightly used', 'nobody said it was like new');
+  assert.equal((await run('Like new', { note: 'stool, hardly used' })).condition, 'Like new');
+  assert.equal((await run('Lightly used', { answers: [{ q: 'What condition is it in?', a: 'Heavily used' }] })).condition, 'Heavily used');
+});

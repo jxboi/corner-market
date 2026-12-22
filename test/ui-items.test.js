@@ -131,7 +131,7 @@ test('seller: add photos to a draft, then change them in Edit', { skip }, async 
   await p.click('#ePics [data-rm="1"]');
   await p.setInputFiles('#ePics input', file('d'));
   await p.waitForSelector('#ePics [data-rm="2"]');
-  await p.fill('#eCond', 'Like new');
+  await p.selectOption('#eCond', 'Like new');
   await p.click('#item form button[type=submit]');
   await p.waitForSelector('#item .dets >> text=Like new');
   const now = (await mineOf('you', title)).photo_ids;
@@ -246,9 +246,9 @@ test('phone space: a new listing shows its price, every condition and the button
   await p.waitForSelector('#publish');
   const go = await box(p, '#publish');
   assert.ok(go.y + go.height <= await menuTop(p), 'the button is above the menu without scrolling');
-  for (const s of ['#pvPrice', '#dSlide', '#pvMin']) assert.ok(await bottom(p, s) <= go.y, `${s} is above the button`);
+  for (const s of ['#pvPrice', '#dSlide', '#dFloor', '#dPrice']) assert.ok(await bottom(p, s) <= go.y, `${s} is above the button`);
   const ends = await p.locator('#draft [data-qa]').evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return [r.right, r.bottom]; }));
-  assert.equal(ends.length, 4);
+  assert.equal(ends.length, 5);
   assert.ok(ends.every(([x, y]) => x <= 390 && y <= go.y), `no condition is hidden: ${JSON.stringify(ends)}`);
   await shot(p, 'space-04-draft');
   // Scrolled to the end, nothing is stuck under the button.
@@ -262,7 +262,7 @@ test('phone space: a new listing shows its price, every condition and the button
   for (const s of ['#item [data-edit]', '#item [data-pause]']) assert.ok(await bottom(p, s) <= 664, `${s} is on screen`);
   await p.click('#item [data-edit]');
   assert.equal(await p.isVisible('#item .pics'), false, 'the form replaces the picture');
-  for (const s of ['#eTitle', '#ePrice', '#eFloor', '#eCond', '#item form [type=submit]']) assert.ok(await bottom(p, s) <= 664, `${s} is on screen`);
+  for (const s of ['#eTitle', '#eSlide', '#ePrice', '#eFloor', '#eCond', '#item form [type=submit]']) assert.ok(await bottom(p, s) <= 664, `${s} is on screen`);
   await p.fill('#eFloor', '9999');
   await p.click('#item form [type=submit]');
   assert.ok(await bottom(p, '#eErr') <= 664, 'a mistake is shown beside Save');

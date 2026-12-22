@@ -62,7 +62,7 @@ test('watching: "not for me" is quiet and sticks, and a match goes away when the
 test('interested: the agents ask about condition, then find a likely price, always subject to their people\u2019s OK', () => {
   const { m, d } = ready();
   assert.match(d.moves[0].text, /interested, but nothing is decided yet.*What condition is it in\?/);
-  assert.match(d.moves[1].text, /Condition: Used, good\. Five shelves, one small scratch\./);
+  assert.match(d.moves[1].text, /Condition: Lightly used\. Five shelves, one small scratch\./);
   assert.match(d.moves.find(x => x.type === 'accept').text, /could work, subject to my person\u2019s OK/);
   assert.match(d.moves.find(x => x.type === 'pickup').text, /If our people go ahead/);
   for (const x of d.moves) assert.doesNotMatch(x.text, /\bdeal\b|it is\.|\bagreed\b|\bsold\b/i, x.text);

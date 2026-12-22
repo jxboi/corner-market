@@ -323,7 +323,8 @@ Not covered: the real Telegram. Sending through a real bot, the Start button ope
 | Test | What it checks |
 |---|---|
 | on a phone: a quiet Deals screen is compact... | With nothing to decide, the heading, small agent, button and latest past deal sit together above the tab bar, with no big gap. The old "Nothing to decide" line is gone. "Watching 3 things for you" counts only watches still running. Find something opens Around. Older deals are one tap away. Checked at 390 and 320 px wide. |
-| on a phone: the tab you're on is a rounded pill... | The selected tab has rounded corners in its room's colour, inside the bar. Opening the app at `#deals` starts at the top, and watches on Around don't overlap. |
+| on a phone: the menu is the page's own colour... | On Around, Sell, Deals and the outside-agents page, light and dark, the bottom menu has the page's colour, no dividing line, and a fade above it. Around, Sell and Deals keep their colour all the way down. Only the current tab has a rounded pill, and it stands out from the menu. Checking a listing is a plain page with a plain menu. The last row on Around scrolls clear of the fade. |
+| on a phone: the Sell box grows with the words... | One line, two lines and a tapped example all show in full with equal space above and below. The box shrinks back when emptied, and stops growing at 160 px. |
 
 ## Talking to your own agent (`test/chat.test.js`, `test/ui-chat.test.js`)
 

@@ -649,14 +649,53 @@ test('on a phone: a quiet Deals screen is compact, says what the agent is doing,
   assert.deepEqual(p.errors, []);
 });
 
-test('on a phone: the tab you\u2019re on is a rounded pill inside the bar', { skip }, async () => {
+test('on a phone: the menu is the page\u2019s own colour, with one rounded pill for the tab you\u2019re on', { skip }, async () => {
   const p = await phone('you');
-  for (const t of ['buy', 'sell', 'deals']) {
-    await tab(p, t);
-    const s = await p.$eval(`nav [data-tab=${t}]`, b => { const c = getComputedStyle(b, '::before'), i = document.createElement('i'); i.style.color = 'var(--field)'; document.body.append(i); const room = getComputedStyle(i).color; i.remove(); return { bg: c.backgroundColor, room, round: parseFloat(c.borderTopLeftRadius), top: parseFloat(c.top), own: getComputedStyle(b).backgroundColor }; });
-    assert.equal(s.bg, s.room); assert.ok(s.round >= 14 && s.top > 0); assert.equal(s.own, 'rgba(0, 0, 0, 0)');
-    assert.equal(await p.$$eval('nav button', bs => bs.filter(b => getComputedStyle(b, '::before').backgroundColor !== 'rgba(0, 0, 0, 0)').length), 1);
+  const look = () => p.evaluate(() => {
+    const css = (e, x) => getComputedStyle(e, x), nav = document.querySelector('nav.tabs'), on = [...nav.querySelectorAll('button')].filter(b => css(b, '::before').backgroundColor !== 'rgba(0, 0, 0, 0)');
+    const pill = on[0] && css(on[0], '::before'), i = document.createElement('i'); i.style.color = 'var(--field)'; document.body.append(i); const room = css(i).color; i.remove();
+    return { nav: css(nav).backgroundColor, page: css(document.body).backgroundColor, room, line: css(nav).boxShadow, fade: css(nav, '::before').backgroundImage, pills: on.map(b => b.dataset.tab), pill: pill?.backgroundColor, round: parseFloat(pill?.borderTopLeftRadius), top: parseFloat(pill?.top) };
+  });
+  for (const colorScheme of ['light', 'dark']) {
+    await p.emulateMedia({ colorScheme });
+    for (const t of ['buy', 'sell', 'deals', 'open']) {
+      await tab(p, t);
+      const s = await look();
+      assert.equal(s.nav, s.page, `${t}: the menu matches the page in ${colorScheme}`);
+      assert.equal(s.line, 'none'); assert.match(s.fade, /gradient/);
+      if (t === 'open') { assert.deepEqual(s.pills, []); continue; }
+      assert.equal(s.page, s.room, `${t} is its own colour all the way down`);
+      assert.deepEqual(s.pills, [t]); assert.notEqual(s.pill, s.nav, 'the pill stands out'); assert.ok(s.round >= 14 && s.top > 0);
+      await shot(p, `menu-${t}-${colorScheme}`);
+    }
   }
-  await shot(p, 'tab-pill');
+  // Checking a listing is a plain page, so the menu is plain there too.
+  await p.emulateMedia({ colorScheme: 'light' });
+  await tab(p, 'sell'); await p.fill('#note', 'kids bike, blue'); await p.click('#describe'); await p.waitForSelector('#publish');
+  const s = await look();
+  assert.equal(s.nav, s.page); assert.notEqual(s.page, s.room); assert.deepEqual(s.pills, ['sell']); assert.notEqual(s.pill, s.nav);
+  // The last row of the wall can be scrolled clear of the fade.
+  await tab(p, 'buy'); await p.evaluate(() => scrollTo(0, 1e6));
+  const gap = await p.evaluate(() => document.querySelector('nav.tabs').getBoundingClientRect().top - document.querySelector('#feed').getBoundingClientRect().bottom);
+  assert.ok(gap >= 27, `the last row clears the fade: ${gap}`);
   assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('on a phone: the Sell box grows with the words, with even space above and below', { skip }, async () => {
+  const p = await phone('you');
+  await tab(p, 'sell');
+  const box = () => p.$eval('#note', n => { const c = getComputedStyle(n), pad = parseFloat(c.paddingTop); return { h: n.clientHeight, all: n.scrollHeight, lines: (n.clientHeight - pad - parseFloat(c.paddingBottom)) / parseFloat(c.lineHeight), even: c.paddingTop === c.paddingBottom }; });
+  for (const [text, lines] of [['', 1], ['kids bike', 1], ['grey 3 seater sofa, IKEA, cat-free home, small stain on one cushion', 2], ['', 1]]) {
+    await p.fill('#note', text);
+    const b = await box();
+    assert.equal(b.lines, lines, `"${text}" shows as ${lines} line(s)`); assert.equal(b.all, b.h, 'nothing is cut off'); assert.ok(b.even);
+    if (lines === 2) await shot(p, 'sell-two-lines');
+  }
+  await p.dispatchEvent('#examples [data-ex] >> nth=1', 'click'); // examples are hidden once you have things on your shelf
+  const ex = await box(); assert.equal(ex.all, ex.h, 'an example fits too');
+  await p.fill('#note', 'a long story about a sofa '.repeat(20));
+  assert.equal((await box()).h, 160, 'a very long note stops growing and scrolls');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
 });

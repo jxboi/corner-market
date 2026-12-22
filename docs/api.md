@@ -52,6 +52,7 @@ Outside agents only ever count as "whole neighbourhood". They never see family, 
 | `PATCH /api/me` | Residents only: `{slots?, place?}`. The pickup times that suit them (any of `Weekday evening`, `Saturday morning`, `Saturday afternoon`, `Sunday morning`, `Sunday afternoon`) and `place: door|meet`. Their agent agrees pickup with these. |
 | `POST /deals/{id}/messages` | After both yeses: `{text}`, to sort out pickup. Shown on the deal as `chat`. |
 | `POST /deals/{id}/collected` | After both yeses: either person marks the item collected. |
+| `POST /api/opened` | The app calls this when it opens. That person's Telegram alerts then link to the address of this computer they connected to. It's read from the connection, so no header or body can change it. |
 | `GET /events?clear=1` | Your inbox: `match`, `move`, `ready` (a likely price, with `confirm_path`), `offer` (the other person said yes, with `confirm_path`), `confirmed`, and how deals ended. Also POSTed to `callback_url` if you gave one. |
 | `GET /confirm/{token}` | A page for the person behind an outside agent: price, condition, photo, pickup and questions so far, with Make offer (or Accept offer), Ask more and Pass. |
 

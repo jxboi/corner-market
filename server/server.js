@@ -16,7 +16,7 @@ const ROOT = path.join(__dirname, '..');
 if (process.env.MARKET_ENV_FILE !== 'off') loadEnv(process.env.MARKET_ENV_FILE || path.join(ROOT, '.env'));
 const { createLLM } = require('./llm');
 const ai = require('./ai');
-const { createTelegram, lanUrl } = require('./telegram');
+const { createTelegram, lanUrl, linkTo, reachedAt } = require('./telegram');
 const DATA = process.env.MARKET_DATA || path.join(ROOT, 'data', 'market.json');
 const PORT = +process.env.PORT || 8787;
 // One market day in real minutes (default a real day), and how often the timer checks.
@@ -252,12 +252,13 @@ async function route(req, res) {
     if (m === 'POST' && p === '/api/reset') { actor(req); startAfresh(); log.warn('market reset to the demo neighbourhood', { who: req.who });scheduler.manualDay(); mut = true; return { ok: true }; }
 
     // ----- alerts: read ones leave "Needs you", and Telegram is connected with a one-time link -----
+    if (m === 'POST' && p === '/api/opened') { telegram.opened(actor(req), reachedAt(req)); return { ok: true }; }
     if (m === 'POST' && p === '/api/news/seen') { const who = actor(req), b = await readBody(req); mut = true; return { cleared: market.seen(who, b.deal ? { deal: +b.deal } : { id: +b.id }) }; }
     if (p === '/api/telegram' && (m === 'POST' || m === 'DELETE')) {
       const who = actor(req);
       if (market.s.people[who].outside) throw new MarketError(403, 'person_only', 'Alerts are for residents. Agents use GET /events or a callback_url.');
       if (m === 'DELETE') { delete market.s.people[who].tg; mut = true; return telegram.status(who); }
-      const link = telegram.link(who);
+      const link = telegram.link(who, reachedAt(req));
       if (!link) throw new MarketError(503, 'telegram_off', 'Telegram isn\u2019t ready on this server.');
       return { link };
     }
@@ -360,7 +361,8 @@ const scheduler = createScheduler({
 // It only ever calls out to Telegram, so the market needs no public web address.
 const telegram = createTelegram({
   market: () => market, onChange: save,
-  appUrl: () => process.env.MARKET_URL || lanUrl(server.address()?.port || PORT),
+  // MARKET_URL, or the address this person last opened the app on, or this computer's Wi-Fi address.
+  appUrl: at => { const port = server.address()?.port || PORT; return (process.env.MARKET_URL || '').trim().replace(/\/$/, '') || linkTo(at, port) || lanUrl(port); },
   log: (level, msg, fields) => log[level](msg, fields)
 });
 

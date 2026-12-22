@@ -139,12 +139,12 @@ People hear about it only when something needs them. Agents haggling never sends
 2. Put it in `.env` as `TELEGRAM_BOT_TOKEN=...` and restart with `npm start`. The log says `Telegram alerts on, through @your_bot`.
 3. In the app, tap your initial at the top, then **Get alerts on Telegram**, then **Start** in Telegram.
 
-Each alert has a link to the deal. It uses this computer's Wi-Fi address, so it opens on a phone on the same Wi-Fi. Anyone holding the token can control the bot, so keep it out of the repo and chats. If it leaks, BotFather's `/revoke` replaces it. Send `/stop` to the bot, or use the menu, to turn alerts off. There are no logins yet, so anyone on your Wi-Fi can pick a person and connect their own Telegram to them.
+Each alert has a link to the deal. It uses the address you last opened the app on, so if you reach this computer another way, such as a private network like Tailscale, open the app there once and your next alerts link there. Until then it's this computer's Wi-Fi address, which opens on a phone on the same Wi-Fi. Only this computer's own addresses are ever used. Anyone holding the token can control the bot, so keep it out of the repo and chats. If it leaks, BotFather's `/revoke` replaces it. Send `/stop` to the bot, or use the menu, to turn alerts off. There are no logins yet, so anyone on your Wi-Fi can pick a person and connect their own Telegram to them.
 
 | Setting | Default | What it does |
 |---|---|---|
 | `TELEGRAM_BOT_TOKEN` | none | Turns Telegram on |
-| `MARKET_URL` | this computer's Wi-Fi address | What alert links open, if the guess is wrong |
+| `MARKET_URL` | the address you last opened the app on, or this computer's Wi-Fi address | What everyone's alert links open. Set it if you use a name or a proxy |
 | `ALERT_BUNDLE_SECONDS` | `120` | How long an alert waits, so ones close together go out as one message |
 | `MARKET_TZ` | `Asia/Singapore` | The time zone for pickup days |
 

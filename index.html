@@ -82,8 +82,9 @@ header{position:absolute;inset:0 0 auto;z-index:3;padding:calc(10px + env(safe-a
 body[data-tab=open] header{color:#fff}body.drafting header{color:#141a3c}body[data-tab=open] .brand .ag{--c:#ffb3cf}
 /* the three rooms, each painted its own colour */
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);padding-bottom:var(--safe);box-shadow:0 -1px 0 var(--line)}
-nav.tabs button{display:grid;place-items:center;align-content:center;gap:1px;height:var(--navh);padding:0;border-radius:0;background:none;color:var(--mute);font:700 13px/1.2 var(--f);position:relative}
-nav.tabs button[aria-selected=true]{background:var(--mine);color:var(--ink)}
+nav.tabs button{display:grid;place-items:center;align-content:center;gap:1px;height:var(--navh);padding:0;border-radius:0;background:none;color:var(--mute);font:700 13px/1.2 var(--f);position:relative;isolation:isolate}
+nav.tabs button::before{content:'';position:absolute;inset:5px 10px;border-radius:20px;z-index:-1}
+nav.tabs button[aria-selected=true]{color:var(--ink)}nav.tabs button[aria-selected=true]::before{background:var(--mine)}
 nav.tabs button:active{transform:none}
 nav.tabs svg{width:28px;height:28px}
 nav .n{position:absolute;top:7px;left:calc(50% + 8px);background:var(--hot);color:#141a3c;border-radius:99px;min-width:22px;padding:0 6px;font:800 14px/22px var(--f)}
@@ -106,7 +107,8 @@ body:has(#scNote:not([hidden])) header{color:#fff}body:has(#scNote:not([hidden])
 .row::-webkit-scrollbar{display:none}.row:empty{display:none}
 .pill{flex:none;min-height:44px;padding:8px 16px;border-radius:99px;background:color-mix(in srgb,var(--card) 55%,transparent);color:var(--ink);font-size:16px;font-weight:650;white-space:nowrap}
 .pill span{font-weight:500;opacity:.75}
-form.watch{flex:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--card);border-radius:20px;padding:12px;width:min(100%,420px)}
+.row .watch{flex:none}
+form.watch{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--card);border-radius:20px;padding:12px;width:min(100%,420px)}
 form.watch label{margin:0}form.watch input{width:86px}
 .tell{display:flex;align-items:flex-end;gap:12px;margin:14px 0 -22px;min-height:70px;justify-content:flex-end}
 .tell .ag{--z:92px;margin-bottom:-10px;animation:peek .5s cubic-bezier(.2,1.5,.5,1) both}
@@ -179,7 +181,8 @@ form.watch label{margin:0}form.watch input{width:86px}
 .want-row{display:flex;gap:10px;align-items:center;padding:9px 0;font-size:17px;list-style:none}
 #theirWants{padding:0;margin:8px 0 26px}#theirWants .ag{--z:34px}
 /* deals */
-#tab-deals{background:var(--sky);min-height:100dvh;padding:calc(74px + env(safe-area-inset-top)) 12px 28px}
+#deals{scroll-margin-top:200px}/* opened at #deals, the page still starts at the very top */
+#tab-deals{background:var(--sky);min-height:calc(100dvh - var(--navh) - var(--safe));padding:calc(74px + env(safe-area-inset-top)) 12px 28px}
 .grp{display:flex;align-items:baseline;gap:10px;margin:30px 6px 12px}#deals>.grp:first-child{margin-top:0}
 #deals>.grp:first-child h2{font-size:clamp(52px,15.4vw,84px)}
 .grp span{font:900 34px/1 var(--d);opacity:.55}
@@ -226,7 +229,7 @@ form.watch label{margin:0}form.watch input{width:86px}
 .ticket .stub{background:var(--key);color:#fff;padding:18px;display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:6px 12px;align-items:end;border-bottom:3px dashed var(--sky)}
 .ticket .when{font:900 50px/.88 var(--d)}.ticket .where{font-size:16px;font-weight:600;line-height:1.3;margin-top:8px}
 .ticket .th{width:104px;height:104px;border-radius:18px}
-.quiet{display:grid;grid-template-rows:auto auto 1fr;justify-items:start;gap:12px;margin:0 6px;min-height:calc(100dvh - 180px - var(--navh))}.quiet p{font-size:19px;font-weight:600;max-width:20em}.quiet .ag{--z:200px;align-self:end;justify-self:center;margin-bottom:-29px}
+.quiet{display:grid;justify-items:start;gap:16px;margin:0 6px}.quiet>div{display:flex;align-items:center;gap:14px}.quiet p{font-size:19px;font-weight:600;line-height:1.25;max-width:20em}.quiet .ag{--z:68px}
 /* item page and menu */
 dialog{border:0;padding:0;margin:auto 0 0;width:100%;max-width:none;max-height:none;background:var(--card);color:var(--ink);overscroll-behavior:contain}
 dialog::backdrop{background:#141a3c99}
@@ -267,6 +270,7 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  :root{--navh:0px}
  nav.tabs{position:absolute;inset:14px auto auto 50%;transform:translateX(-50%);width:360px;border-radius:18px;overflow:hidden;box-shadow:none}
  nav.tabs button{height:52px;display:flex;justify-content:center;align-items:center;gap:8px;font-size:16px}nav .n{position:static}
+ nav.tabs button::before{inset:4px;border-radius:14px}
  nav.tabs svg{width:24px;height:24px}
  .field{padding-top:104px}#tab-deals{padding:104px 24px 48px}
  .ask{max-width:620px}.compose .in{max-width:620px}.compose h1{text-align:center}main .sec.in{padding-inline:0}.shelf{margin-inline:0}
@@ -878,11 +882,15 @@ function render(){
  // Keep anything typed in a message box across the 4-second refresh.
  const typed={};let focus=null;
  document.querySelectorAll('#deals form[data-fk] input').forEach(i=>{if(!i.form.matches('.own'))typed[i.form.dataset.fk]=i.value;if(i===document.activeElement)focus=i.form.dataset.fk;});
- const group=(t,list,news=[])=>list.length+news.length?`<div class="grp"><h2>${t}</h2><span>${list.length+news.length}</span></div><div class="deals">${news.map(newsRow).join('')}${list.map(dealCard).join('')}</div>`:'';
+ const group=(t,list,news=[],n=list.length+news.length)=>n?`<div class="grp"><h2>${t}</h2><span>${n}</span></div><div class="deals">${news.map(newsRow).join('')}${list.map(dealCard).join('')}</div>`:'';
  const busy=live.length||spotted.length||collect.length||needs.length||recent.length||NEWS.length;
- setHTML($('deals'),(busy?'':`<div class="quiet"><h1>All quiet</h1><p>${SERVER?'Nothing to decide. Your agent will come and get you.':'Skip ahead a day from the menu to see the agents work.'}</p>${face('you','look-u')}</div>`)
+ // With nothing to decide: what your agent is busy with, and the latest past deal in view.
+ const looking=myWatches().filter(w=>!w.expired).length,selling=mine.filter(l=>l.status==='live').length,things=n=>`${n} thing${n>1?'s':''}`;
+ const doing=!SERVER?'Skip ahead a day from the menu to see the agents work.':looking?`Watching ${things(looking)} for you${selling?`, selling ${selling}`:''}`:selling?`Selling ${things(selling)} for you`:'';
+ const pastList=(t,list)=>list.length?`<details data-k="past" style="margin:20px 6px 0"><summary>${t} (${list.length})</summary><div class="deals">${list.map(dealCard).join('')}</div></details>`:'';
+ setHTML($('deals'),(busy?'':`<div class="quiet"><h1>All quiet</h1><div>${face('you','look-r')}${doing?`<p>${doing}</p>`:''}</div><button data-go="buy">Find something</button></div>`)
   +group('Needs you',needs,NEWS)+group('Spotted for you',spotted)+group('To collect',collect)+group('Waiting for them',waiting)+group('Agents chatting',going)+group('Just ended',recent)
-  +(past.length?`<details data-k="past" style="margin:20px 6px 0"><summary>Past deals (${past.length})</summary><div class="deals">${past.map(dealCard).join('')}</div></details>`:''));
+  +(busy?pastList('Past deals',past):past.length?group('Past deals',past.slice(0,1),[],past.length)+pastList('Earlier deals',past.slice(1)):''));
  document.querySelectorAll('#deals form[data-fk]').forEach(f=>{const i=f.querySelector('input'),k=f.dataset.fk;if(!i)return;if(k in typed)i.value=typed[k];if(focus===k&&document.activeElement!==i){i.focus();if(i.type==='text')i.setSelectionRange(i.value.length,i.value.length);}});
  // The badge and the browser tab count "Needs you" alone. A match your agent spotted can wait.
  const asks=[...needs,...spotted.filter(d=>!d.waiting)],n=asks.length;
@@ -1312,9 +1320,11 @@ $('wantState').onclick=async e=>{
  await api('PATCH','/watches/'+t.dataset.merge,{max:w.max});$('want').value='';$('addWant').hidden=true;
  $('wantState').textContent=`Updated. Your agent now goes up to ${sgd(w.max)}.`;load();
 };
+// What you've asked your agent to look for: not the ones behind a deal, or pinned to one item.
+const myWatches=()=>S.wants.filter(w=>w.who==='you'&&!w.hidden&&!w.done&&!w.listing);
 function renderWants(){
  if(wEditing!=null)return; // don't wipe the box while the buyer types
- const ws=S.wants.filter(w=>w.who==='you'&&!w.hidden&&!w.done&&!w.listing).reverse();
+ const ws=myWatches().reverse();
  $('wantEx').hidden=ws.length>0||!!$('want').value;
  setHTML($('myWants'),ws.map(w=>`<div class="watch"><button type="button" class="pill"${SERVER?` data-wedit="${w.id}"`:''} aria-label="Watching for ${esc(w.label||w.q)}, up to ${sgd(w.max)}. Change">${esc(w.label||w.q)} <span>up to ${sgd(w.max)}</span></button></div>`).join(''));
 }
@@ -1426,7 +1436,7 @@ async function load(){
  TODAY=v.today;NEWS=v.news||[];TG=v.telegram||{};renderTg();
  S.day=v.day;SLOTS=v.slot_options||[];if(v.prefs&&(!PREFS||!$('sheet').open))PREFS=v.prefs;renderPrefs();
  S.listings=v.listings.map(L);
- S.wants=v.watches.map(w=>({id:w.id,who:id(w.buyer),q:w.q,label:w.label,listing:w.listing,max:w.max,done:w.done,outside:w.outside}));
+ S.wants=v.watches.map(w=>({id:w.id,who:id(w.buyer),q:w.q,label:w.label,listing:w.listing,max:w.max,done:w.done,expired:w.expires<v.day,outside:w.outside}));
  S.deals=v.deals.map(d=>{
   if(!S.listings.some(l=>l.id===d.listing.id))S.listings.push(L(d.listing));
   const wid='d'+d.id;S.wants.push({id:wid,who:id(d.buyer.id),q:d.watch.q,max:d.watch.max,done:true,hidden:true});
@@ -1483,7 +1493,7 @@ async function boot(){
  await people();refreshPeople=people;
  $('asWrap').hidden=false;$('joinWrap').hidden=false;$('sheetT').classList.add('vh');
  const switchTo=id=>{me=id;PREFS=null;$('tgLink').hidden=true;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants','tell','theirWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
-  if(qs.has('as')){qs.delete('as');history.replaceState(null,'',location.pathname+(qs.size?'?'+qs:'')+location.hash);}return load().then(readyTg);};
+  if(qs.has('as')){qs.delete('as');history.replaceState(null,'',location.pathname+(qs.size?'?'+qs:'')+location.hash);}api('POST','/api/opened').catch(()=>{});return load().then(readyTg);};
  $('as').onchange=()=>switchTo($('as').value);
  $('newWho').onsubmit=async e=>{e.preventDefault();const name=$('newName').value.trim();if(!name)return $('newName').focus();
   const p=await api('POST','/api/people',{name,street:$('newStreet').value});$('newName').value='';await people();await switchTo(p.id);toast(`You’re ${p.name} in this window.`);};
@@ -1507,6 +1517,7 @@ async function boot(){
  $('reqEx').innerHTML=Object.keys(SREQ).map(k=>`<button type="button" data-r="${k}">${k}</button>`).join('');
  $('reqEx').onclick=e=>{const b=e.target.closest('[data-r]');if(b)$('req').value=JSON.stringify(SREQ[b.dataset.r],null,2);};
  $('req').value=JSON.stringify(SREQ.Search,null,2);
+ api('POST','/api/opened').catch(()=>{});
  await load();
  // Opened from an alert: go to that deal. Seeing it counts as reading what it said.
  const at=+qs.get('deal');

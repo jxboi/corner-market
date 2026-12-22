@@ -303,10 +303,18 @@ The Telegram tests talk to a stand-in on this computer (`test/fake-telegram.js`)
 | every situation: the only money an alert names is the price on the table | All 16 situations are played, and every alert is read for a stray price. |
 | titles and names | A title can't put a link or extra lines in an alert. |
 | Telegram: connect, send, bundle, retry, stop | The link works once, for one person. Groups are ignored. Failed sends are retried, and Telegram's own wait is respected. A blocked bot disconnects. Reset keeps the connection. |
+| Telegram: links open where you use the app | Each person's alerts link to the address of this computer they last opened the app on. A forged `Host`, `X-Forwarded-Host` or `Origin`, or an address in the body, never gets into an alert. Opening it on the computer itself changes nothing. An address the computer no longer has falls back to Wi-Fi, and `MARKET_URL` wins over everything. |
 | Telegram: secrets | The token, chat ids and connect codes aren't in the log, the app's data or the health page, even when Telegram can't be reached. |
 | on a phone: buyer and seller | Both connect, follow alert links to the right deal, offer, accept on the last day, message and collect. The tab count and page title match and return to nothing. A second journey covers a question and a pass. |
 
 Not covered: the real Telegram. Sending through a real bot, the Start button opening from Safari, and whether Telegram makes a home Wi-Fi address tappable all need a real token and an iPhone.
+
+## The empty Deals screen (`test/ui.test.js`)
+
+| Test | What it checks |
+|---|---|
+| on a phone: a quiet Deals screen is compact... | With nothing to decide, the heading, small agent, button and latest past deal sit together above the tab bar, with no big gap. The old "Nothing to decide" line is gone. "Watching 3 things for you" counts only watches still running. Find something opens Around. Older deals are one tap away. Checked at 390 and 320 px wide. |
+| on a phone: the tab you're on is a rounded pill... | The selected tab has rounded corners in its room's colour, inside the bar. Opening the app at `#deals` starts at the top, and watches on Around don't overlap. |
 
 ## Not covered yet (overnight additions)
 

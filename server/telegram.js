@@ -9,6 +9,7 @@
 // The token is part of every Telegram URL, so errors are logged by name or status, never with a URL.
 'use strict';
 const crypto = require('node:crypto');
+const net = require('node:net');
 const os = require('node:os');
 
 const CODE_MS = 30 * 60_000; // a connect link works once, for up to 30 minutes
@@ -21,6 +22,18 @@ function lanUrl(port, nets = os.networkInterfaces()) {
     .filter(x => (x.family === 'IPv4' || x.family === 4) && !x.internal && !/^(utun|docker|br-|bridge|veth|vmnet)/.test(x.name));
   const home = all.find(x => /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address)) || all[0];
   return `http://${home ? home.address : 'localhost'}:${port}`;
+}
+
+// The address of this computer that a request came in on, or null for one opened on the computer itself.
+// It's read from the connection and never from a header, so nobody can put another site's address in an alert.
+function reachedAt(req) {
+  const a = String(req.socket?.localAddress || '').replace(/^::ffff:/, '');
+  return !net.isIP(a) || /^(127\.|::1$|fe80:)/i.test(a) ? null : a;
+}
+// Its link, while this computer still has that address.
+function linkTo(address, port, nets = os.networkInterfaces()) {
+  if (!address || !Object.values(nets).flat().some(x => x && !x.internal && x.address === address)) return null;
+  return `http://${net.isIPv6(address) ? `[${address}]` : address}:${port}`;
 }
 
 function createTelegram({ market, onChange, appUrl, log = () => {}, env = process.env, tickMs = 5000, retryMs = 5000 }) {
@@ -50,13 +63,22 @@ function createTelegram({ market, onChange, appUrl, log = () => {}, env = proces
   const firstName = p => p.name.split(/,| \(/)[0];
 
   // ---------- connecting ----------
-  function link(who) {
+  // at: the address the app was opened on, which that person's alerts will link to.
+  function link(who, at = null) {
     if (!bot) return null;
     const now = Date.now();
     for (const [c, x] of codes) if (x.until < now) codes.delete(c);
     let code = [...codes].find(([, x]) => x.who === who && x.until - now > CODE_MS / 2)?.[0];
     if (!code) { code = crypto.randomBytes(18).toString('base64url'); codes.set(code, { who, until: now + CODE_MS }); }
+    if (at) codes.get(code).at = at;
     return `https://t.me/${bot}?start=${code}`;
+  }
+
+  // They opened the app: their next alerts link to the address that just worked for them.
+  function opened(who, at) {
+    const t = market().s.people[who]?.tg;
+    if (!t || !at || t.at === at) return;
+    t.at = at; onChange();
   }
 
   async function heard(msg) {
@@ -66,7 +88,7 @@ function createTelegram({ market, onChange, appUrl, log = () => {}, env = proces
       const x = codes.get(code), p = x && x.until > Date.now() && market().s.people[x.who];
       if (!p) return say(chat, 'That link has expired. Open Corner market, tap your initial at the top, and tap Get alerts on Telegram again.');
       codes.delete(code);
-      p.tg = { chat };
+      p.tg = { chat, ...(x.at && { at: x.at }) };
       for (const a of market().s.alerts || []) if (a.to === x.who) a.sent = true; // start from now, not with a backlog
       onChange();
       log('info', 'telegram connected', { who: x.who });
@@ -119,7 +141,7 @@ function createTelegram({ market, onChange, appUrl, log = () => {}, env = proces
         const chat = m.s.people[b.to]?.tg?.chat;
         if (chat == null) continue; // not connected: the app shows it, and that's enough
         const shared = people().filter(([, p]) => p.tg?.chat === chat).length > 1;
-        const r = Date.now() < pauseUntil ? { ok: false, status: 'paused' } : await say(chat, compose(b.lines, appUrl(), b.to, shared));
+        const r = Date.now() < pauseUntil ? { ok: false, status: 'paused' } : await say(chat, compose(b.lines, appUrl(m.s.people[b.to].tg.at), b.to, shared));
         if (r.ok) { log('info', 'telegram alert sent', { to: b.to, alerts: b.lines.length }); continue; }
         if (r.status === 403) { // they blocked the bot
           if (m.s.people[b.to]?.tg?.chat === chat) delete m.s.people[b.to].tg;
@@ -149,9 +171,9 @@ function createTelegram({ market, onChange, appUrl, log = () => {}, env = proces
   function stop() { running = false; clearInterval(timer); stopping?.abort(); }
 
   return {
-    on: good, start, stop, link, deliver,
+    on: good, start, stop, link, opened, deliver,
     status: who => ({ on: !!bot, connected: !!(bot && market().s.people[who]?.tg) })
   };
 }
 
-module.exports = { createTelegram, lanUrl };
+module.exports = { createTelegram, lanUrl, linkTo, reachedAt };

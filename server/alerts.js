@@ -1,15 +1,15 @@
 // Alerts: tell a person only when something is theirs to do, or when the other person makes a move.
 // Agent-to-agent haggling never raises one. An alert holds a deal, a side and a kind, never any text:
 // the words are written when it is read or sent, from what is true then, so one that has been dealt
-// with simply disappears. The words never include a secret price or anything the other side typed.
+// with simply disappears. The words never include a secret price, and the only things people typed in them
+// are titles, names and pickup spots, which go through plain().
 'use strict';
+const { partOf, sayTime, sayWhen, sayPlace } = require('./pickup');
 
 const DAY = 864e5;
 const TZ = process.env.MARKET_TZ || 'Asia/Singapore';
 const REMIND_HOUR = 8;  // pickup reminders go out from 8 in the morning
 const KEEP = 60;        // most alerts kept per person
-// The hour each kind of pickup slot begins. After it, "Saturday morning" means next Saturday.
-const STARTS = { morning: 9, afternoon: 13, evening: 18 };
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // Kinds with something to decide on the deal's own card. Only the most pressing one per deal is sent.
@@ -80,11 +80,15 @@ const methods = {
 
   // ---------- pickup days ----------
   // Once both people have said yes and a time is agreed, "Saturday morning" becomes a date: the next one,
-  // or with a hold, the last one inside it.
+  // or with a hold, the last one inside it. Once its hours have started, it means next week's.
   datePickup(d) {
     const pk = d.pickup;
     if (d.state !== 'confirmed' || pk?.state !== 'agreed') return;
-    const now = this.calendar(), start = STARTS[pk.slot.split(' ')[1]], left = d.hold?.state === 'agreed' ? d.hold.until - this.s.day : null;
+    const now = this.calendar(), t = parts(now), start = partOf(pk.slot).from, was = pk.was;
+    delete pk.was;
+    // Only the time moved: the day both people agreed still stands, unless that time has passed.
+    if (was?.slot === pk.slot && (was.date > t.date || (was.date === t.date && pk.time && t.hour < +pk.time.slice(0, 2)))) { pk.date = was.date; pk.reminded = false; return; }
+    const left = d.hold?.state === 'agreed' ? d.hold.until - this.s.day : null;
     const days = Array.from({ length: 8 }, (_, i) => ({ i, ...parts(now + i * DAY) })).filter(x => fits(pk.slot, x.dow) && (x.i > 0 || x.hour < start));
     const pick = (left != null && days.filter(x => x.i <= left).at(-1)) || days[0];
     if (pk.date !== pick.date) { pk.date = pick.date; pk.reminded = false; }
@@ -129,7 +133,8 @@ const methods = {
     const who = plain(this.publicPerson(this.personOn(d, other(a.side)), a.to).name.split(/,| \(/)[0], 40);
     const item = plain(l.title) + (d.extra?.length ? ` and ${d.extra.length} more` : ''), it = `${sell ? 'your' : 'the'} ${item}`;
     const swap = d.swap?.state === 'agreed', price = `S$${Math.round(d.price)}`;
-    const place = pk?.place && plain(sell ? pk.place.replace('the seller\u2019s door', 'your door') : pk.place, 80);
+    const place = pk?.place && plain(sell ? sayPlace(pk.place).replace('the seller\u2019s door', 'your door') : sayPlace(pk.place), 80);
+    const at = pk?.time ? sayTime(pk.time) : pk?.slot?.split(' ')[1]; // agreed before times existed: just "morning"
     const choices = sell ? 'Accept, ask more or pass.' : 'Make offer, ask more or pass.';
     const decide = swap ? `${who} is happy to swap for ${it}. ${choices}`
       : d.yes?.[other(a.side)] === true ? (sell ? `${who} offers ${price} for ${it}. ${choices}` : `${who} is happy with ${price} for ${it}. ${choices}`)
@@ -138,14 +143,14 @@ const methods = {
       case 'question':
         if (sell && d.swap?.state === 'asked') return `${who} offers a swap for ${it}. Only you can decide.`;
         if (sell && d.hold?.state === 'asked') return `${who} asks you to hold ${it} for longer than your agent can agree.`;
-        if (!(sell ? d.question : d.buyerQuestion) && pk?.state === 'proposed') return `${who} suggests ${pk.slot.replace(/^Weekday/, 'a weekday')} for picking up ${it}. Does that work?`;
+        if (!(sell ? d.question : d.buyerQuestion) && pk?.state === 'proposed') return `${who} suggests ${pk.was?.slot === pk.slot ? `${pk.was.date === this.today() ? 'today' : sayDate(pk.was.date)}, ${at}` : sayWhen(pk).replace(/^Weekday/, 'a weekday')}, for picking up ${it}. Does that work?`;
         return `${who} has a question about ${it} that your agent couldn\u2019t answer.`;
       case 'answer': return `${who} answered your question. ${decide}`;
       case 'lapse': return d.state === 'talking' ? `Last day to answer ${who}\u2019s swap offer for ${it}.` : `Last day to decide. ${decide}`;
-      case 'agreed': return `${who} said yes to ${swap ? 'the swap' : price} for ${it}. ${pk?.date ? `Pickup ${pk.date === this.today() ? 'today' : sayDate(pk.date)}, ${pk.slot.split(' ')[1]}, ${place}.` : 'Next, sort out a pickup time.'}`;
+      case 'agreed': return `${who} said yes to ${swap ? 'the swap' : price} for ${it}. ${pk?.date ? `Pickup ${pk.date === this.today() ? 'today' : sayDate(pk.date)}, ${at}, ${place}.` : 'Next, sort out a pickup time.'}`;
       case 'message': return `${who} sent you a message about picking up ${it}.`;
       case 'out': return d.why === 'sold_to_other' ? `${item} went to another buyer.` : d.why === 'paused' || d.why === 'circle' ? `${who} took ${item} off the market.` : `${who} backed out of ${it}.`;
-      case 'pickup': return `Pickup today: ${item}, ${pk.slot.split(' ')[1]}, ${place}. ${swap && !d.price ? 'It\u2019s a swap, so no cash.' : `${sell ? 'Collect' : 'Bring'} ${price} cash.`}`;
+      case 'pickup': return `Pickup today: ${item}, ${at}, ${place}. ${swap && !d.price ? 'It\u2019s a swap, so no cash.' : `${sell ? 'Collect' : 'Bring'} ${price} cash.`}`;
       default: return decide;
     }
   },

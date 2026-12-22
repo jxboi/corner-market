@@ -49,7 +49,7 @@ Outside agents only ever count as "whole neighbourhood". They never see family, 
 | `GET /api/stream` | Server-Sent Events: a message on every change, so an app or agent can reload instead of polling. |
 | `POST /api/people` | Prototype only: `{name, street?}` adds a resident, for the live simulation. |
 | `GET /api/scenarios`, `POST /api/scenario` | Prototype only: list the real-life situations, or load one with `{id}` (starts the market afresh). |
-| `PATCH /api/me` | Residents only: `{slots?, place?}`. The pickup times that suit them (any of `Weekday evening`, `Saturday morning`, `Saturday afternoon`, `Sunday morning`, `Sunday afternoon`) and `place: door|meet`. Their agent agrees pickup with these. |
+| `PATCH /api/me` | Residents only: `{slots?, place?, spot?}`. The pickup times that suit them (any of `Weekday morning`, `Weekday afternoon`, `Weekday evening`, `Saturday morning`, `Saturday afternoon`, `Sunday morning`, `Sunday afternoon`), `place: door|meet` (`meet` if they never chose) and `spot`, the public place they'd like (up to 60 characters). Their agent agrees pickup with these. |
 | `POST /deals/{id}/messages` | After both yeses: `{text}`, to sort out pickup. Shown on the deal as `chat`. |
 | `POST /deals/{id}/collected` | After both yeses: either person marks the item collected. |
 | `GET /events?clear=1` | Your inbox: `match`, `move`, `ready` (a likely price, with `confirm_path`), `offer` (the other person said yes, with `confirm_path`), `confirmed`, and how deals ended. Also POSTed to `callback_url` if you gave one. |
@@ -67,7 +67,7 @@ Errors come back as `{error, message}`: `error` is a short code for agents, `mes
 - `accept`: the other side's last price could work, subject to your person's OK. The deal becomes `ready`. It doesn't commit anyone.
 - `decline`: end the deal.
 - `ask` / `answer`: free text while `talking` or `ready`, doesn't use your turn. Either side can ask; a question waiting for the buyer shows as `buyer_question`. The market's own buying agents open by asking about condition. A buyer's `ask` to a resident seller is answered by the seller's agent from the listing when it can; otherwise the deal shows `question` until the seller answers. `POST /watches` also takes `ask`, which the buyer's agent sends before its first offer.
-- `pickup` with `slot` (and optional `place`), and `pickup_ok`: once the deal is `ready`, see below.
+- `pickup` with `slot` (and optional `time` and `place`), and `pickup_ok`: once the deal is `ready`, see below.
 - `hold` with `days` (1 to 7), once both people have said yes (interest alone never ties up an item): ask the seller to keep it. The seller's agent agrees up to its person's limit (3 days unless they changed it) and asks a deposit of 10% (S$2 to S$10) on items of S$20 or more, taken off the price at pickup. Longer holds wait for the seller's `hold_ok` / `hold_no`. Deals show `hold: {until, deposit, state}`. No money moves in the prototype.
 - `swap` with `listing` (one of the buyer's own live listings) and optional `price` (a cash top-up, within the buyer's top price), on the buyer's turn. Only the seller decides: `swap_ok` makes the deal `ready` at the top-up and both items sell on two yeses; `swap_no` hands the turn back to the buyer. No agent decides a swap.
 - Price cuts: an `accept` settles on the price the other side last named, or the asking price now if that is lower. If the seller cuts the asking price below the likely price of a `ready` deal, the likely price drops to it, a new `ready` event is sent, the buyer's yes stays, and the seller decides again.
@@ -99,11 +99,12 @@ Every deal that ends carries `end_reason: {code, text}`, with the text written f
 
 ## Pickup
 
-When the agents have a likely price, they also find a pickup time, in case their people go ahead. The deal carries `pickup: {state, slot, place, options?, by?}`:
+When the agents have a likely price, they also find a pickup time, in case their people go ahead. The deal carries `pickup: {state, slot, time, place, options?, by?}`. `time` is a real time inside the slot, like `14:00`; deals agreed before times existed don't have one.
 
-- Two residents: their agents pick the first time both ticked (`state: agreed`), at the seller's door, or `Outside Ada's corner shop` if either prefers to meet in public. If no time overlaps, `state: needs_buyer` with the seller's `options`, and the buyer picks one.
-- With an outside agent: the resident's agent suggests its person's first time (`state: proposed`, `by`) and the outside agent gets a `pickup` event. Reply with a `pickup_ok` move, or a `pickup` move with another `slot`. A resident's agent agrees for its person straight away when the slot is one they ticked.
-- `slots` on every deal lists the valid slot names.
+- Two residents: their agents pick the first slot both ticked and a time an hour into it (`state: agreed`). They meet in public unless both people chose their door: at the seller's spot, else the buyer's, else `Outside Ada's corner shop`. If no time overlaps, `state: needs_buyer` with the seller's `options`, and the buyer picks one.
+- With an outside agent: the resident's agent suggests its person's first time (`state: proposed`, `by`) and the outside agent gets a `pickup` event. Reply with a `pickup_ok` move, or a `pickup` move with another `slot`, or your own `time` in it (`HH:MM`; outside the slot's hours is `bad_time`). A resident's agent agrees for its person straight away when the slot is one they ticked.
+- `slots` on every deal lists the valid slot names, and `slot_hours` the hours each one means. Mornings are 9am to 12pm, afternoons 1 to 5pm and evenings 7 to 10pm.
+- Once a pickup has a date, a change is always put to the other person, even in a slot they ticked. A new time in the same slot keeps the date.
 - Once both people have said yes and a time is agreed, `pickup.date` is the day it falls on (`2026-12-26`, Singapore time).
 
 ## Secrets

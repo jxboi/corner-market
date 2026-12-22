@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Market, SLOTS, MEET_PLACE } = require('../server/market');
+const { DEFAULT_SLOTS, SLOT_HOURS, suggestTime, timeIn, sayWhen } = require('../server/pickup');
 const seed = require('../server/seed');
 const agents = require('../server/agents');
 
@@ -12,16 +13,18 @@ const fresh = () => new Market(seed());
 const talk = m => { for (let i = 0; i < 20 && m.replyAll(); i++); };
 const bike = { title: 'Kids bike', desc: 'Blue kids bike, 20 inch wheels. Bit of rust on the chain. Comes with stabilisers.', price: 40, floor: 30, cat: 'Bikes', cond: 'Used, works well', circle: 4 };
 
-test('pickup: when both people\u2019s times overlap, the agents agree the first shared time and the seller\u2019s door', () => {
+test('pickup: when both people\u2019s times overlap, the agents agree a real time in the first shared slot, at the seller\u2019s door if both chose door', () => {
   const m = fresh();
+  m.setPrefs('you', { place: 'door' }); m.setPrefs('priya', { place: 'door' });
   const l = m.createListing('you', bike); // Priya's agent watches for a kids bike
   talk(m);
   const d = m.s.deals.find(x => x.lid === l.id);
   assert.equal(d.state, 'ready');
-  assert.deepEqual(d.pickup, { slot: 'Saturday afternoon', place: 'Elm Road, at the seller\u2019s door', state: 'agreed' });
+  assert.deepEqual(d.pickup, { slot: 'Saturday afternoon', time: '14:00', place: 'Elm Road, at the seller\u2019s door', state: 'agreed' });
   const pk = d.moves.filter(x => x.type.startsWith('pickup'));
   assert.equal(pk.length, 2, 'the seller\u2019s agent suggests, the buyer\u2019s agent agrees');
-  assert.equal(m.publicDeal(d, 'you').pickup.slot, 'Saturday afternoon');
+  assert.match(pk[0].text, /Saturday afternoon, 2pm, Elm Road, at the seller\u2019s door\?$/);
+  assert.equal(m.publicDeal(d, 'you').pickup.time, '14:00');
 });
 
 test('pickup: with no shared time, only the buyer is asked, and one tap from the seller\u2019s times settles it', () => {
@@ -38,15 +41,16 @@ test('pickup: with no shared time, only the buyer is asked, and one tap from the
   assert.equal(d.pickup.slot, 'Weekday evening');
 });
 
-test('pickup: someone who prefers to meet in public gets a public place, and bad slots are refused', () => {
+test('pickup: strangers meet in public unless both chose their door, and bad slots are refused', () => {
   const m = fresh();
-  m.setPrefs('you', { place: 'meet' });
+  m.setPrefs('you', { place: 'door' }); // Priya never chose, so it's public
   const l = m.createListing('you', bike);
   talk(m);
   const d = m.s.deals.find(x => x.lid === l.id);
   assert.equal(d.pickup.place, MEET_PLACE);
   assert.throws(() => m.pickup(d.id, 'priya', { slot: 'Midnight' }), { code: 'bad_slot' });
   assert.throws(() => m.setPrefs('you', { slots: [] }), { code: 'bad_slots' });
+  assert.throws(() => m.setPrefs('you', { place: 'moon' }), { code: 'bad_place' });
   assert.throws(() => m.pickup(d.id, 'grace', { slot: SLOTS[0] }), { code: 'not_party' });
 });
 
@@ -72,6 +76,65 @@ test('pickup: with an outside agent, the resident\u2019s agent suggests a time a
   assert.equal(d.pickup.state, 'proposed');
   m.move(d.id, 'you', { type: 'pickup_ok' });
   assert.equal(d.pickup.state, 'agreed');
+});
+
+// Robin lists a bike and Priya's agent gets to a likely price on it.
+const bikeDeal = m => { const l = m.createListing('you', bike); talk(m); return m.s.deals.find(x => x.lid === l.id); };
+
+test('pickup spot: the seller\u2019s spot comes first, then the buyer\u2019s, and one saved under "my door" is not used', () => {
+  let m = fresh();
+  assert.equal(m.setPrefs('priya', { spot: '  Bishan MRT,\n Exit A ' }).spot, 'Bishan MRT, Exit A');
+  const d = bikeDeal(m);
+  assert.equal(d.pickup.place, 'Bishan MRT, Exit A');
+  assert.match(d.moves.find(x => x.type === 'pickup').text, /2pm, Bishan MRT, Exit A\?$/, 'names keep their capitals');
+  m = fresh(); m.setPrefs('priya', { spot: 'Bishan MRT' }); m.setPrefs('you', { spot: 'Void deck, Block 12' });
+  assert.equal(bikeDeal(m).pickup.place, 'Void deck, Block 12');
+  m.setPrefs('you', { place: 'door' });
+  assert.equal(m.prefs('you').spot, 'Void deck, Block 12', 'kept for next time');
+  assert.equal(bikeDeal(m).pickup.place, 'Bishan MRT');
+  assert.equal(m.setPrefs('you', { spot: 'x'.repeat(200) }).spot.length, 60);
+});
+
+test('pickup hours: every slot has hours, and the time suggested falls inside them', () => {
+  assert.deepEqual(SLOT_HOURS['Weekday evening'], '7 to 10pm');
+  assert.equal(SLOT_HOURS['Saturday morning'], '9am to 12pm');
+  for (const s of SLOTS) { assert.ok(SLOT_HOURS[s]); assert.equal(timeIn(s, suggestTime(s)), suggestTime(s)); }
+  assert.equal(timeIn('Weekday evening', '22:00'), null); assert.equal(timeIn('Weekday evening', '7pm'), null);
+  assert.equal(sayWhen({ slot: 'Weekday evening', time: '19:30' }), 'Weekday evening, 7.30pm');
+});
+
+test('weekday daytime: people who tick it get matched on it, and nobody is assumed free then', () => {
+  const m = fresh();
+  assert.deepEqual(m.prefs('mum').slots, DEFAULT_SLOTS);
+  assert.ok(!DEFAULT_SLOTS.includes('Weekday morning'));
+  m.setPrefs('you', { slots: ['Weekday afternoon', 'Saturday afternoon'] }); m.setPrefs('priya', { slots: ['Saturday afternoon', 'Weekday afternoon'] });
+  const d = bikeDeal(m);
+  assert.equal(d.pickup.slot, 'Weekday afternoon'); assert.equal(d.pickup.time, '14:00');
+});
+
+test('saved before: ticked times and a chosen door stay, no choice becomes public, and a deal in progress keeps its place', () => {
+  const s = seed(); s.people.you.place = 'door';
+  const m = new Market(s);
+  assert.equal(m.prefs('you').place, 'door'); assert.deepEqual(m.prefs('you').slots, seed().people.you.slots);
+  assert.equal(m.prefs('alex').place, 'meet');
+  const d = bikeDeal(m); d.pickup = { slot: 'Saturday afternoon', place: 'Elm Road, at the seller\u2019s door', state: 'agreed' };
+  const again = new Market(JSON.parse(JSON.stringify(m.s))), old = again.deal(d.id);
+  again.confirm(old.id, 'you', true); // Priya is a demo neighbour, so that settles it
+  assert.equal(old.state, 'confirmed'); assert.ok(old.pickup.date);
+  assert.equal(old.pickup.place, 'Elm Road, at the seller\u2019s door'); assert.equal(old.pickup.time, undefined);
+});
+
+test('an outside agent can name its own time inside the slot, and the hours are on the deal', () => {
+  const m = fresh();
+  const { agent_id } = m.registerAgent({ name: 'bot', owner: 'Ada' });
+  const l = m.createListing('you', { ...bike, title: 'Garden ladder', desc: 'Aluminium ladder', cat: 'Tools & garden', price: 30, floor: 20, compete: true });
+  m.createWatch(agent_id, { q: 'ladder', max: 40 });
+  const d = m.s.deals.find(x => x.lid === l.id && m.watch(x.wid).buyer === agent_id);
+  m.move(d.id, agent_id, { type: 'offer', price: 30 }); talk(m);
+  assert.equal(m.publicDeal(d, agent_id).slot_hours['Sunday afternoon'], '1 to 5pm');
+  assert.throws(() => m.move(d.id, agent_id, { type: 'pickup', slot: 'Sunday afternoon', time: '20:00' }), { code: 'bad_time' });
+  m.move(d.id, agent_id, { type: 'pickup', slot: 'Sunday afternoon', time: '15:30' });
+  assert.equal(d.pickup.state, 'agreed'); assert.equal(d.pickup.time, '15:30');
 });
 
 test('questions: the seller\u2019s agent answers from the listing, and asks its person only when the listing doesn\u2019t say', () => {

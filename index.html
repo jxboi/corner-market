@@ -54,7 +54,15 @@ label{font-weight:700;font-size:15px;display:block;margin:14px 0 5px}
 .switch{display:flex;gap:12px;align-items:center;min-height:48px;margin:0;font-size:16px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .chips button{min-height:44px;padding:6px 16px;font-size:16px;font-weight:650;background:var(--soft);color:var(--ink);border-radius:99px}
-.chips button[aria-pressed=true]{background:var(--key);color:#fff}
+.chips button,.when-t button,.either button{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--mute) 65%,transparent)}
+.chips button[aria-pressed=true],.when-t button[aria-pressed=true],.either button[aria-pressed=true]{background:var(--key);color:#fff;box-shadow:none}
+.chips small,.when-t small{display:block;font-size:13px;font-weight:500;opacity:.85}
+/* pickup settings: days down the side, times across */
+.when-t{display:grid;grid-template-columns:auto repeat(3,1fr);gap:8px;align-items:center;margin-top:10px}
+.when-t b{grid-column:1;font-size:15px;padding-right:4px}
+.when-t button,.either button{min-height:52px;padding:6px 4px;font-size:16px;font-weight:650;background:var(--soft);color:var(--ink);border-radius:16px}
+.either{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.either button{border-radius:99px}
+@media(max-width:359px){.when-t{grid-template-columns:repeat(3,1fr)}.when-t b{grid-column:1/-1}}
 .inline{display:flex;gap:8px;align-items:center}.inline input{flex:1 1 120px;width:auto}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.acts>button{flex:1}
@@ -364,8 +372,12 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
   <h2 id="sheetT" tabindex="-1" autofocus style="outline:0">You</h2>
   <div id="asWrap" hidden><label for="as" class="vh">I am</label><select id="as"></select></div></div></div>
  <div class="part" id="prefsWrap" hidden><h3>When can you do pickups?</h3>
-  <div class="chips" id="prefSlots"></div>
-  <label class="switch" style="margin-top:8px"><input type="checkbox" id="prefMeet"> Meet in public, not at my door</label></div>
+  <div class="when-t" id="prefSlots"></div>
+  <h3 style="margin-top:20px" id="prefPlaceT">Where?</h3>
+  <div class="either" id="prefPlace" role="group" aria-labelledby="prefPlaceT"><button type="button" data-place="door">My door</button><button type="button" data-place="meet">Public spot</button></div>
+  <div id="prefSpotWrap"><label for="prefSpot">Which spot?</label>
+   <input id="prefSpot" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="MRT exit or void deck">
+   <p class="hint" id="prefSpotHint"></p></div></div>
  <div class="part" id="tgWrap" hidden><h3>Alerts on your phone</h3>
   <p class="hint" id="tgSay"></p>
   <a class="btn tg" id="tgLink" target="_blank" rel="noopener" hidden>Get alerts on Telegram</a>
@@ -621,15 +633,21 @@ function pickupHTML(d,you,other){
  const pin='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:2px"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
  const line=t=>`<p class="pk">${pin}<span>${t}</span></p>`;
  const place=esc(you==='s'?pk.place.replace('the seller\u2019s door','your door'):pk.place);
- if(pk.state==='agreed')return line(`${d.stage==='ready'?'If you go ahead: ':''}<b>${esc(pk.slot)}</b> · ${place}`);
- const chips=(opts,label)=>`<p class="q" style="margin-top:10px">${label}</p><div class="chips" style="margin-top:6px">${opts.map(o=>`<button type="button" data-slot="${esc(o)}" data-deal="${d.id}">${esc(o)}</button>`).join('')}</div>`;
+ if(pk.state==='agreed')return line(`${d.stage==='ready'?'If you go ahead: ':''}<b>${esc(sayWhen(pk))}</b> · ${place}`);
+ const chips=(opts,label)=>`<p class="q" style="margin-top:10px">${label}</p><div class="chips" style="margin-top:6px">${opts.map(o=>`<button type="button" data-slot="${esc(o)}" data-deal="${d.id}">${esc(o)}<small>${esc(HOURS[o]||'')}</small></button>`).join('')}</div>`;
  if(pk.state==='needs_buyer')return you==='b'?line(place)+chips(pk.options,`When could you collect? ${esc(other)} can do:`):line(`Waiting for ${esc(other)} to pick a pickup time.`);
  if(pk.state==='proposed'){
-  if(pk.by===(you==='s'?'seller':'buyer'))return line(`You suggested <b>${esc(pk.slot)}</b> · ${place}. Waiting for ${esc(other)}.`);
-  return line(`${esc(other)} suggests <b>${esc(pk.slot)}</b> · ${place}`)+`<div class="acts"><button data-pkok="${d.id}">That works</button></div>`+`<details><summary>Suggest another time</summary>${chips(SLOTS.filter(x=>x!==pk.slot),'')}</details>`;
+  if(pk.by===(you==='s'?'seller':'buyer'))return line(`You suggested <b>${esc(sayWhen(pk))}</b> · ${place}. Waiting for ${esc(other)}.`);
+  return line(`${esc(other)} suggests <b>${esc(sayWhen(pk))}</b> · ${place}`)+`<div class="acts"><button data-pkok="${d.id}">That works</button></div>`+`<details><summary>Suggest another time</summary>${chips(SLOTS.filter(x=>x!==pk.slot),'')}</details>`;
  }
  return'';
 }
+// "14:00" -> "2pm". Deals agreed before times existed only have the part of the day. A new time on a day already agreed names the day.
+const sayTime=t=>{const [h,m]=t.split(':').map(Number);return`${h%12||12}${m?'.'+String(m).padStart(2,'0'):''}${h<12?'am':'pm'}`;};
+const sayWhen=pk=>pk.time&&pk.was?.slot===pk.slot?`${pickupDay(pk.was.date)}, ${sayTime(pk.time)}`:pk.time?`${pk.slot}, ${sayTime(pk.time)}`:pk.slot;
+// Both have a day: either can ask for another hour of it, and the other person says if that works.
+const TIMES={morning:[9,10,11],afternoon:[13,14,15,16],evening:[19,20,21]};
+const changeTime=(d,pk)=>`<details data-k="time${d.id}"><summary>Change time</summary><div class="chips" style="margin-top:0">${TIMES[pk.slot.split(' ')[1]].map(h=>String(h).padStart(2,'0')+':00').filter(t=>t!==pk.time).map(t=>`<button type="button" data-slot="${esc(pk.slot)}" data-time="${t}" data-deal="${d.id}">${sayTime(t)}</button>`).join('')}</div></details>`;
 const pickupDay=x=>x===TODAY?'Today':new Date(x+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'}).replace(',','');
 const pickupNeedsYou=d=>{const pk=d.pickup,l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);if(!pk)return false;const you=l.seller==='you'?'seller':w.who==='you'?'buyer':null;if(!you)return false;
  return(pk.state==='needs_buyer'&&you==='buyer')||(pk.state==='proposed'&&pk.by!==you);};
@@ -963,8 +981,8 @@ function dealCard(d){
  if(d.stage==='done'){
   const pk=d.pickup?.state==='agreed'?d.pickup:null,cash=sw&&!d.price?'Swap, no cash':`${you==='b'?'Bring':'Collect'} ${sgd(d.price)} cash`;
   if(!SERVER||!you||d.collected)return`<article data-card="${d.id}" class="deal"><div class="body">${mini(sw?`Swapped with ${esc(other)}${d.price?`, plus ${sgd(d.price)}`:''}`:`${sgd(d.price)}, ${you==='b'?'bought from':'sold to'} ${esc(other)}`)}${!SERVER&&you?`<p class="muted" style="margin-top:8px">Arrange pickup with ${esc(o1)}.</p>`:''}${all('What the agents said')}</div></article>`;
-  return`<article data-card="${d.id}" class="deal ticket"><div class="stub"><div><div class="when">${pk?esc(pk.slot):'Pick a time'}</div><p class="where">${pk?.date?`${pickupDay(pk.date)}<br>`:''}${pk?esc(you==='s'?pk.place.replace('the seller\u2019s door','your door'):pk.place):`with ${esc(other)}${d.contactStreet&&!other.includes(d.contactStreet)?`, ${esc(d.contactStreet)}`:''}`}<br>${cash}</p></div>${thumb(l)}</div>
-  <div class="body"><h3>${title}</h3><p class="muted">${you==='b'?'From':'To'} ${esc(other)}</p>${path(d,'you',otherId)}${pk?'':pickupHTML(d,you,o1)}${swapLine(d)}${holdLine(d)}
+  return`<article data-card="${d.id}" class="deal ticket"><div class="stub"><div><div class="when">${pk?esc(pk.slot):'Pick a time'}</div><p class="where">${pk?.date?`${pickupDay(pk.date)}${pk.time?`, ${sayTime(pk.time)}`:''}<br>`:''}${pk?esc(you==='s'?pk.place.replace('the seller\u2019s door','your door'):pk.place):`with ${esc(other)}${d.contactStreet&&!other.includes(d.contactStreet)?`, ${esc(d.contactStreet)}`:''}`}<br>${cash}</p></div>${thumb(l)}</div>
+  <div class="body"><h3>${title}</h3><p class="muted">${you==='b'?'From':'To'} ${esc(other)}</p>${path(d,'you',otherId)}${pk?changeTime(d,pk):pickupHTML(d,you,o1)}${swapLine(d)}${holdLine(d)}
   <div class="chat">${(d.chat||[]).map(c=>{const m=(c.side==='seller')===(you==='s');return`<div class="msg${m?' mine':''}"><p><span class="vh">${m?'You':esc(o1)}: </span>${esc(c.text)}</p></div>`;}).join('')}</div>
   <form class="say" data-say="${d.id}" data-fk="say${d.id}"><div class="inline" style="margin-top:12px"><input name="t" maxlength="500" placeholder="Message ${esc(o1)}" aria-label="Message ${esc(o1)} about pickup"><button type="submit">Send</button></div></form>
   <button class="ghost wide" style="margin-top:10px" data-collected="${d.id}">${you==='b'?'I\u2019ve got it':'It\u2019s been collected'}</button>${extra}${all('What the agents said')}</div></article>`;
@@ -1239,7 +1257,7 @@ function setOwn(form,p){
 $('deals').addEventListener('input',e=>{const f=e.target.closest('form.own');if(f)setOwn(f,Math.round(+e.target.value)||0);});
 $('deals').onclick=e=>{
  const t=e.target.closest('button');if(!t)return;
- if(t.dataset.slot)return api('POST',`/deals/${t.dataset.deal}/moves`,{type:'pickup',slot:t.dataset.slot}).then(()=>{toast('Pickup time sent.');return load();});
+ if(t.dataset.slot)return api('POST',`/deals/${t.dataset.deal}/moves`,{type:'pickup',slot:t.dataset.slot,time:t.dataset.time}).then(()=>{toast('Pickup time sent.');return load();});
  const go=(path,body,msg)=>api('POST',path,body).then(()=>{toast(msg);$('deals')._h=null;return load();});
  if(t.dataset.news){const id=t.dataset.deal;return api('POST','/api/news/seen',{id:+t.dataset.news}).then(load).then(()=>showDeal(id));}
  if(t.dataset.interest)return interest(t.dataset.interest);
@@ -1383,16 +1401,23 @@ $('send').onclick=()=>{
 // ---------- shared server mode ----------
 // When this page is served by server/server.js, everything above runs against the real shared market.
 // Opened as a file or as a Claude artifact, it stays the self-contained simulation.
-let TODAY='',refreshPeople=null,SERVER=false,me='you',outsideKey=null,SLOTS=[],PREFS=null;
+let TODAY='',refreshPeople=null,SERVER=false,me='you',outsideKey=null,SLOTS=[],HOURS={},SPOT='',PREFS=null;
 function renderPrefs(){
  if(!PREFS)return;$('prefsWrap').hidden=false;
- setHTML($('prefSlots'),SLOTS.map(x=>`<button type="button" data-pslot="${esc(x)}" aria-pressed="${PREFS.slots.includes(x)}">${esc(x)}</button>`).join(''));
- $('prefMeet').checked=PREFS.place==='meet';
+ const days=[...new Set(SLOTS.map(x=>x.split(' ')[0]))];
+ setHTML($('prefSlots'),days.map(day=>`<b>${esc(day.replace('Weekday','Mon to Fri'))}</b>`+SLOTS.filter(x=>x.startsWith(day)).map(x=>{const part=x.split(' ')[1];return`<button type="button" data-pslot="${esc(x)}" aria-label="${esc(`${x}, ${HOURS[x]}`)}" aria-pressed="${PREFS.slots.includes(x)}">${esc(part[0].toUpperCase()+part.slice(1))}<small>${esc(HOURS[x])}</small></button>`;}).join('')).join(''));
+ for(const b of $('prefPlace').children)b.setAttribute('aria-pressed',b.dataset.place===PREFS.place);
+ $('prefSpotWrap').hidden=PREFS.place!=='meet';
+ if(document.activeElement!==$('prefSpot'))$('prefSpot').value=PREFS.spot;
+ $('prefSpotHint').textContent=PREFS.spot?'':`Until you add one: ${SPOT[0].toLowerCase()+SPOT.slice(1)}.`;
 }
+const savePrefs=b=>api('PATCH','/api/me',b).then(p=>{PREFS=p;renderPrefs();});
 $('prefSlots').onclick=e=>{const b=e.target.closest('[data-pslot]');if(!b)return;const x=b.dataset.pslot,on=PREFS.slots.includes(x);
  const slots=on?PREFS.slots.filter(y=>y!==x):[...PREFS.slots,x];if(!slots.length)return toast('Keep at least one pickup time.');
- api('PATCH','/api/me',{slots}).then(p=>{PREFS=p;renderPrefs();});};
-$('prefMeet').onchange=()=>api('PATCH','/api/me',{place:$('prefMeet').checked?'meet':'door'}).then(p=>{PREFS=p;renderPrefs();});
+ savePrefs({slots});};
+$('prefPlace').onclick=e=>{const b=e.target.closest('[data-place]');if(b)savePrefs({place:b.dataset.place});};
+$('prefSpot').onchange=()=>savePrefs({spot:$('prefSpot').value}).then(()=>{if(PREFS.spot)toast('Saved. Your agent will suggest it.');});
+$('prefSpot').onkeydown=e=>{if(e.key==='Enter')$('prefSpot').blur();};
 // Telegram alerts: the link is ready before it's tapped, because phones block a page that opens late.
 let TG={};
 function renderTg(){
@@ -1424,7 +1449,7 @@ async function load(){
  for(const [k,p] of Object.entries(v.people))PEOPLE[id(k)]={name:k===v.me?'You':p.name,rel:v.relation[k],outside:p.outside};
  const L=l=>({compete:l.buyers==='several compete',id:l.id,seller:id(l.seller.id),title:l.title,desc:l.description,cat:l.category,cond:l.condition,price:l.price,floor:l.floor,circle:l.circle,status:l.status,fresh:l.fresh,views:l.views||0,log:l.log||[],kw:l.keywords,img:l.img,day:l.listed_day});
  TODAY=v.today;NEWS=v.news||[];TG=v.telegram||{};renderTg();
- S.day=v.day;SLOTS=v.slot_options||[];if(v.prefs&&(!PREFS||!$('sheet').open))PREFS=v.prefs;renderPrefs();
+ S.day=v.day;SLOTS=v.slot_options||[];HOURS=v.slot_hours||{};SPOT=v.default_spot||'';if(v.prefs&&(!PREFS||!$('sheet').open))PREFS=v.prefs;renderPrefs();
  S.listings=v.listings.map(L);
  S.wants=v.watches.map(w=>({id:w.id,who:id(w.buyer),q:w.q,label:w.label,listing:w.listing,max:w.max,done:w.done,outside:w.outside}));
  S.deals=v.deals.map(d=>{

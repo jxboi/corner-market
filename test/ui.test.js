@@ -199,7 +199,7 @@ test('buyer: "I\u2019m interested" commits to nothing; the agent comes back with
   const text = await c.innerText();
   assert.match(text, /Ready for you/i);
   assert.match(text, /Condition\s+Used, good/);
-  assert.match(text, /If you go ahead: Weekday evening.*Ash Lane, at the seller\u2019s door/);
+  assert.match(text, /If you go ahead: Weekday evening, 8pm.*Outside Ada\u2019s corner shop/);
   assert.match(await c.locator('[data-yes]').innerText(), /^Make offer: S\$\d+$/);
   assert.equal(await c.locator('.path [aria-current]').innerText(), 'Ready for you');
   assert.equal(await c.locator('details', { hasText: 'What the agents said' }).evaluate(d => d.open), false, 'the chat is folded away');
@@ -383,7 +383,7 @@ test('questions: the seller is only asked when the listing doesn\u2019t say, and
   await p.context().close();
 });
 
-test('pickup settings: tick the times that suit you in the menu', { skip }, async () => {
+test('pickup settings: tick times with their hours, and pick your door or name a public spot', { skip }, async () => {
   const p = await phone('alex');
   await p.click('#who');
   await p.waitForSelector('#prefSlots [data-pslot]');
@@ -392,8 +392,60 @@ test('pickup settings: tick the times that suit you in the menu', { skip }, asyn
   await shot(p, '09-pickup-settings');
   const v = await fetch(base + '/api/view', { headers: { 'x-person': 'alex' } }).then(r => r.json());
   assert.ok(v.prefs.slots.includes('Sunday morning'));
+  assert.match(await p.innerText('#prefSlots [data-pslot="Weekday evening"]'), /7 to 10pm/);
+  const pressed = n => `#prefPlace [data-place=${n}][aria-pressed=true]`;
+  assert.equal(await p.isVisible(pressed('meet')), true, 'public unless you say otherwise');
+  // Typing a spot and going straight for a pill saves both.
+  await p.fill('#prefSpot', 'Bishan MRT, Exit A');
+  await p.click('#prefSlots [data-pslot="Weekday morning"]');
+  await p.waitForSelector('#prefSlots [data-pslot="Weekday morning"][aria-pressed=true]');
+  await p.click('#prefPlace [data-place=door]');
+  await p.waitForSelector(pressed('door'));
+  assert.equal(await p.isVisible('#prefSpot'), false);
+  await p.click('#prefPlace [data-place=meet]');
+  await p.waitForSelector(pressed('meet'));
+  assert.equal(await p.inputValue('#prefSpot'), 'Bishan MRT, Exit A');
+  await p.reload(); await p.click('#who'); await p.waitForSelector(pressed('meet'));
+  assert.equal(await p.inputValue('#prefSpot'), 'Bishan MRT, Exit A');
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  // Leave Alex as before for the tests that follow.
+  await as('alex', 'PATCH', '/api/me', { slots: ['Weekday evening', 'Saturday morning', 'Sunday morning'], spot: '' });
   assert.deepEqual(p.errors, []);
   await p.context().close();
+});
+
+test('pickup in two windows: the spot Robin named reaches Alex, who asks for another hour, and Robin agrees in a tap', { skip }, async () => {
+  await as('you', 'PATCH', '/api/me', { spot: 'Bishan MRT, Exit A', slots: ['Weekday afternoon'] });
+  await as('alex', 'PATCH', '/api/me', { slots: ['Weekday afternoon'] });
+  const l = await as('you', 'POST', '/listings', { title: 'Folding stool', description: 'Folds flat.', category: 'Furniture', condition: 'Good', price: 30, floor: 20, circle: 4 });
+  await as('alex', 'POST', '/watches', { listing: l.id, max: 30 });
+  await as('alex', 'POST', '/api/tick'); await as('alex', 'POST', '/api/tick');
+  const a = await phone('alex'), r = await phone('you');
+  for (const p of [a, r]) {
+    await tab(p, 'deals');
+    const c = card(p, 'Folding stool'); await c.locator('[data-yes]').waitFor({ timeout: 10000 });
+    assert.match(await c.innerText(), /If you go ahead: Weekday afternoon, 2pm.*Bishan MRT, Exit A/);
+    if (p === a) await shot(p, '12-ready-with-spot');
+    await c.locator('[data-yes]').click();
+  }
+  const ticket = p => p.locator('#deals .ticket', { hasText: 'Folding stool' });
+  await ticket(r).waitFor(); await a.reload(); await tab(a, 'deals');
+  await ticket(a).waitFor();
+  assert.match(await ticket(a).innerText(), /, 2pm\s+Bishan MRT, Exit A/);
+  await shot(a, '13-ticket');
+  await ticket(a).locator('summary', { hasText: 'Change time' }).click();
+  await ticket(a).locator('[data-time="15:00"]').click();
+  await ticket(a).getByText('Waiting for Robin').waitFor();
+  await r.reload(); await tab(r, 'deals'); await ticket(r).locator('[data-pkok]').waitFor();
+  assert.match(await ticket(r).locator('.pk').innerText(), /Alex suggests \w+( \d+ \w+)?, 3pm/, 'the day is named, not just "weekday"');
+  assert.match(await r.textContent('#deals .grp h2'), /Needs you/);
+  await shot(r, '14-new-time');
+  await ticket(r).locator('[data-pkok]').click();
+  await ticket(r).locator('.where', { hasText: ', 3pm' }).waitFor();
+  assert.deepEqual([...a.errors, ...r.errors], []);
+  await as('you', 'PATCH', '/api/me', { spot: '', slots: ['Saturday morning', 'Saturday afternoon', 'Sunday afternoon'] });
+  await as('alex', 'PATCH', '/api/me', { slots: ['Weekday evening', 'Saturday morning', 'Sunday morning'] });
+  await a.context().close(); await r.context().close();
 });
 
 test('the person menu switches who you are', { skip }, async () => {

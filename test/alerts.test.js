@@ -38,7 +38,7 @@ test('their move: an offer, then a yes, each reach only the other person', () =>
   m.confirm(d.id, 'alex', true);
   assert.deepEqual(send(m), { you: [`Alex offers S$${d.price} for your Oak bookcase. Accept, ask more or pass.`] });
   m.confirm(d.id, 'you', true);
-  assert.deepEqual(send(m), { alex: [`Robin said yes to S$${d.price} for the Oak bookcase. Pickup Sat 26 Dec, morning, Elm Road, at the seller\u2019s door.`] });
+  assert.deepEqual(send(m), { alex: [`Robin said yes to S$${d.price} for the Oak bookcase. Pickup Sat 26 Dec, 10am, outside Ada\u2019s corner shop.`] });
   assert.equal(m.news('alex').length, 1, 'and it waits in the app until it is read');
   assert.equal(m.news('you').length, 0);
 });
@@ -142,8 +142,8 @@ test('pickup: both people are reminded once, on the real day, from 8 in the morn
   m.t.ms = Date.parse('2026-12-26T07:59:00+08:00'); assert.equal(m.remindPickups(), 0);
   m.t.ms = Date.parse('2026-12-26T08:00:00+08:00'); assert.equal(m.remindPickups(), 1);
   const out = send(m);
-  assert.deepEqual(out.you, [`Pickup today: Oak bookcase, morning, Elm Road, at your door. Collect S$${d.price} cash.`]);
-  assert.match(out.alex[0], /at the seller\u2019s door\. Bring S\$\d+ cash\.$/);
+  assert.deepEqual(out.you, [`Pickup today: Oak bookcase, 10am, outside Ada\u2019s corner shop. Collect S$${d.price} cash.`]);
+  assert.match(out.alex[0], /corner shop\. Bring S\$\d+ cash\.$/);
   assert.equal(m.remindPickups(), 0);
   m.collected(d.id, 'alex');
   assert.deepEqual(m.news('you'), []);
@@ -170,6 +170,32 @@ test('pickup days: skipped days move the calendar, real days don\u2019t drift, a
   assert.equal(c.remindPickups(), 0, 'the yes already said today');
   c.move(r.d.id, 'alex', { type: 'hold', days: 3 });
   assert.equal(r.d.pickup.date, '2026-12-25');
+});
+
+test('pickup days: weekday daytime becomes the next working day, and the reminder says the hour and the spot', () => {
+  const t = { ms: Date.parse('2026-12-25T18:00:00+08:00') }, m = market(t); // a Friday evening
+  for (const p of ['you', 'alex']) m.setPrefs(p, { slots: ['Weekday morning'] });
+  m.setPrefs('you', { spot: 'Bishan MRT, Exit A' });
+  const { d } = ready(m);
+  m.confirm(d.id, 'alex', true); m.confirm(d.id, 'you', true); send(m);
+  assert.equal(d.pickup.date, '2026-12-28', 'Monday');
+  t.ms = Date.parse('2026-12-28T08:00:00+08:00'); assert.equal(m.remindPickups(), 1);
+  assert.match(send(m).alex[0], /^Pickup today: Oak bookcase, 10am, Bishan MRT, Exit A\. Bring/);
+});
+
+test('changing the time: the other person is asked, the day stays, and a deal agreed before times existed still reminds', () => {
+  const { m, d } = ready();
+  m.confirm(d.id, 'alex', true); m.confirm(d.id, 'you', true); send(m);
+  m.t.ms = Date.parse('2026-12-26T09:30:00+08:00'); m.remindPickups(); send(m);
+  m.move(d.id, 'alex', { type: 'pickup', slot: 'Saturday morning', time: '11:00' });
+  assert.equal(d.pickup.state, 'proposed', 'Robin ticked Saturday morning, but has 10am in mind');
+  assert.deepEqual(send(m).you, ['Alex suggests today, 11am, for picking up your Oak bookcase. Does that work?']);
+  m.move(d.id, 'you', { type: 'pickup_ok' });
+  assert.equal(d.pickup.date, '2026-12-26', 'still today, though the morning has started');
+  assert.equal(m.remindPickups(), 1);
+  assert.match(send(m).alex[0], /^Pickup today: Oak bookcase, 11am/);
+  delete d.pickup.time; d.pickup.reminded = false; m.seen('you', { deal: d.id }); m.remindPickups();
+  assert.match(send(m).you[0], /^Pickup today: Oak bookcase, morning, /);
 });
 
 test('bundling: alerts close together wait and go out as one, with only the most pressing per deal', () => {

@@ -17,6 +17,7 @@ const ROOT = path.join(__dirname, '..');
 if (process.env.MARKET_ENV_FILE !== 'off') loadEnv(process.env.MARKET_ENV_FILE || path.join(ROOT, '.env'));
 const { createLLM } = require('./llm');
 const ai = require('./ai');
+const chat = require('./chat');
 const { createTelegram, lanUrl, linkTo, reachedAt } = require('./telegram');
 const DATA = process.env.MARKET_DATA || path.join(ROOT, 'data', 'market.json');
 const PORT = +process.env.PORT || 8787;
@@ -276,6 +277,15 @@ async function route(req, res) {
         : await ai.parseWant(llm, { text: b.text, categories: b.categories });
       if (!out) throw new MarketError(503, 'ai_failed', 'Your agent couldn\u2019t reach the AI just now. Using quick mode.');
       return out;
+    }
+
+    // ----- talking to your own agent in plain words -----
+    if (p === '/api/agent/chat' && m === 'GET') return chat.open(market, actor(req));
+    if (m === 'POST' && (p === '/api/agent/chat' || p === '/api/agent/chat/undo')) {
+      const who = actor(req);
+      if (limited('chat:' + who)) throw new MarketError(429, 'slow_down', 'Too many messages. Try again in a minute.');
+      const b = await readBody(req); mut = true;
+      return p.endsWith('undo') ? chat.undo(market, who, b.change) : chat.send(market, who, b, { llm, current: () => market });
     }
 
     // ----- open API (built-in app and outside agents share it) -----

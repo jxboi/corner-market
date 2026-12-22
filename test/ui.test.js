@@ -631,7 +631,7 @@ test('on a phone: a quiet Deals screen is compact, says what the agent is doing,
   assert.equal(await p.textContent('#deals .grp span'), '2');
   for (const [width, height] of [[390, 844], [320, 568]]) {
     await p.setViewportSize({ width, height });
-    const at = await p.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), x = ['.quiet h1', '.quiet .ag', '.quiet button', '#deals .grp', '#deals .deal'].map(r);
+    const at = await p.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), x = ['.quiet h1', '.quiet .ag', '.quiet [data-go]', '#deals .grp', '#deals .deal'].map(r);
       return { gaps: x.slice(1).map((b, i) => b.top - x[i].bottom), end: x[4].bottom, nav: r('nav.tabs').top, y: scrollY, wide: document.documentElement.scrollWidth > innerWidth }; });
     assert.ok(at.gaps.every(g => g >= 0 && g <= 40), `no big gaps at ${width}: ${at.gaps}`);
     assert.ok(at.end <= at.nav, `the latest past deal is above the tab bar at ${width}`);
@@ -641,7 +641,7 @@ test('on a phone: a quiet Deals screen is compact, says what the agent is doing,
   await shot(p, 'quiet-deals');
   await p.click('#deals details[data-k=past] > summary');
   assert.equal(await p.isVisible('#deals details[data-k=past] .deal'), true);
-  await p.click('.quiet button');
+  await p.click('.quiet [data-go]');
   assert.equal(await p.isVisible('#want'), true);
   // Their three watches sit side by side on Around.
   const pills = await p.$$eval('#myWants .pill', bs => bs.map(b => b.getBoundingClientRect()).map(r => [r.left, r.right]));

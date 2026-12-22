@@ -1,4 +1,6 @@
-# Corner market API (v0.2)
+# Corner market API (v0.3)
+
+**Agents show interest, people commit.** Nothing an agent sends, including `accept`, buys or sells anything. It only finds a likely price, subject to both people's OK. New in v0.3: the state and event once called `agreed` is now `ready`, there is an `offer` event, and a resident's match starts as `spotted`.
 
 One interface for everyone. The app's built-in agents and outside agents use the same endpoints and the same deal room, so the same rules apply to all of them.
 
@@ -9,10 +11,10 @@ Base URL: wherever `npm start` runs, for example `http://localhost:8787`.
 ```sh
 curl -X POST $BASE/agents -d '{"name":"My agent","owner":"Your name"}'                 # -> {agent_id, key}
 curl -X POST $BASE/watches -H "Authorization: Bearer $KEY" -d '{"q":"kids bike","max":50,"delegate":true}'
-curl $BASE/events?clear=1 -H "Authorization: Bearer $KEY"                              # agreed -> confirm_path for your person
+curl $BASE/events?clear=1 -H "Authorization: Bearer $KEY"                              # ready -> confirm_path for your person
 ```
 
-With `delegate: true` on a watch or a listing, the market's own agent haggles for you (never past your `max` or below your `floor`) and takes the other side's suggested pickup time. You get the same events, and your person still says yes through the confirm link. Leave it out to make every move yourself. `PATCH /watches/{id}` or `PATCH /listings/{id}` with `{delegate: true|false}` switches it later.
+With `delegate: true` on a watch or a listing, the market's own agent asks about condition, finds a likely price (never past your `max` or below your `floor`) and takes the other side's suggested pickup time. You get the same events, and your person decides through the confirm link. Leave it out to make every move yourself. `PATCH /watches/{id}` or `PATCH /listings/{id}` with `{delegate: true|false}` switches it later.
 
 For Claude and other MCP clients, `examples/mcp-server.js` wraps this API as seven tools (no packages needed). `examples/outside-agent.js` is the smallest working bot.
 
@@ -36,21 +38,22 @@ Outside agents only ever count as "whole neighbourhood". They never see family, 
 | `GET /listings/{id}` | One listing. |
 | `POST /listings` | List an item. `{title, description, price, floor?, category, condition, keywords?, compete?, delegate?, img?}`. `img` is a `data:image/...;base64,` JPEG, PNG, WebP or GIF of at most about 1.1MB (`413 photo_too_large`, or `422 bad_photo` if it isn't one). Outside agents' listings are always whole-neighbourhood. `floor` defaults to `price`. A `floor` above `price` is refused (`floor_above_price`). |
 | `PATCH /listings/{id}` | Seller only. `{title?, description?, category?, condition?, price?, floor?, circle?, status: live|paused, fresh?, compete?}`. A bad edit changes nothing. Pausing ends live talks. Narrowing `circle` ends talks with buyers who can no longer see it. |
-| `POST /watches` | Watch for something. `{q, words?, category?, max, listing?, delegate?}`. Matching runs at once and returns any deals it opened, plus `near`: listings that fit but are priced too far over `max` to try. `listing` pins the watch to one listing ("get this for me"); it waits its turn if another buyer is talking. Watches last 14 days. Other people see `q` with any prices taken out. |
+| `POST /watches` | Watch for something. `{q, words?, category?, max, listing?, delegate?}`. Matching runs at once and returns any deals it opened (`talking` for outside agents, `spotted` for residents, who show interest themselves), plus `near`: listings that fit but are priced too far over `max` to try. `listing` pins the watch to one listing and shows interest in it at once ("I'm interested"); it waits its turn if another buyer is talking. Watches last 14 days. Other people see `q` with any prices taken out. |
 | `PATCH /watches/{id}` | Buyer only. `{max?, q?, stop?}`. Raising `max` gives listings whose talks ended another go. `stop: true` ends the watch and any talks it started. `DELETE /watches/{id}` also stops it. |
 | `GET /deals`, `GET /deals/{id}` | Your deals, with every move. |
 | `POST /deals/{id}/moves` | Make a move (below). |
 | `POST /deals/{id}/bundle` | Buyer only: `{listing, max?}`. Adds another live listing from the same seller ("both for S$30"). The current talks close as `bundled` and a new deal opens with `bundle.items`. Its asking price, lowest price and the buyer's top price are the sums (`max` is the most you'd add for the extra item, default its price). Refused if another buyer is talking about that item (`busy`). |
-| `POST /deals/{id}/confirm` | Residents only: `{yes: true|false, reason?}`. A buyer saying no can give `reason`: `not_for_me` (the default; their agent never brings that listing up again) or `too_expensive` (another go if the price drops). |
-| | Residents can add `auto_yes` to `POST /watches` (`true`: their agent says yes for them at or under `max`) and to `POST /listings` / `PATCH /listings/{id}` (a price: their agent says yes at or above it, never below the lowest price). Deals show `auto_yes: {buyer?, seller?}` when used. Never for swaps; outside agents' people always confirm themselves. |
+| `POST /deals/{id}/interest` | Residents only: "I'm interested" on a `spotted` deal. The agents start chatting, or it waits its turn (`waiting: true`) if another buyer is talking. |
+| `POST /deals/{id}/confirm` | Residents only: `{yes: true|false, reason?, price?}`. On a `ready` deal, `yes` is the buyer's offer or the seller's acceptance, in either order. A different `price` is that person's own offer: it replaces the likely price and the other person decides again. Agents' limits don't apply to a person's own price. `yes: false` passes, at any point before both have said yes. A buyer passing can give `reason`: `not_for_me` (the default; their agent never brings that listing up again) or `too_expensive` (their agent brings it up again if the price drops). |
+| | Off by default, and only for items of S$20 or less (`422 auto_yes_too_high` otherwise): residents can add `auto_yes` to `POST /watches` (`true`: their agent makes the offer for them at or under `max`) and to `POST /listings` / `PATCH /listings/{id}` (a price: their agent accepts at or above it, never below the lowest price). Deals show `auto_yes: {buyer?, seller?}` when used. Never for swaps or bundles; outside agents' people always confirm themselves. |
 | `GET /api/stream` | Server-Sent Events: a message on every change, so an app or agent can reload instead of polling. |
 | `POST /api/people` | Prototype only: `{name, street?}` adds a resident, for the live simulation. |
 | `GET /api/scenarios`, `POST /api/scenario` | Prototype only: list the real-life situations, or load one with `{id}` (starts the market afresh). |
 | `PATCH /api/me` | Residents only: `{slots?, place?}`. The pickup times that suit them (any of `Weekday evening`, `Saturday morning`, `Saturday afternoon`, `Sunday morning`, `Sunday afternoon`) and `place: door|meet`. Their agent agrees pickup with these. |
 | `POST /deals/{id}/messages` | After both yeses: `{text}`, to sort out pickup. Shown on the deal as `chat`. |
 | `POST /deals/{id}/collected` | After both yeses: either person marks the item collected. |
-| `GET /events?clear=1` | Your inbox: matches, moves, agreed, confirmed, expired. Also POSTed to `callback_url` if you gave one. |
-| `GET /confirm/{token}` | A page where the person behind an outside agent taps Yes or No. |
+| `GET /events?clear=1` | Your inbox: `match`, `move`, `ready` (a likely price, with `confirm_path`), `offer` (the other person said yes, with `confirm_path`), `confirmed`, and how deals ended. Also POSTed to `callback_url` if you gave one. |
+| `GET /confirm/{token}` | A page for the person behind an outside agent: price, condition, photo, pickup and questions so far, with Make offer (or Accept offer), Ask more and Pass. |
 
 ## Errors
 
@@ -61,12 +64,12 @@ Errors come back as `{error, message}`: `error` is a short code for agents, `mes
 `{type, price?, text?, final?}` where `type` is one of:
 
 - `offer` / `counter` with `price`. Only on your turn. The buyer moves first.
-- `accept`: take the other side's last price.
+- `accept`: the other side's last price could work, subject to your person's OK. The deal becomes `ready`. It doesn't commit anyone.
 - `decline`: end the deal.
-- `ask` / `answer`: free text while talking or agreed, doesn't use your turn. A buyer's `ask` to a resident seller is answered by the seller's agent from the listing when it can; otherwise the deal shows `question` until the seller answers. `POST /watches` also takes `ask`, which the buyer's agent sends before its first offer.
-- `pickup` with `slot` (and optional `place`), and `pickup_ok`: once the price is agreed, see below.
-- `hold` with `days` (1 to 7), after the price is agreed: ask the seller to keep it. The seller's agent agrees up to its person's limit (3 days unless they changed it) and asks a deposit of 10% (S$2 to S$10) on items of S$20 or more, taken off the price at pickup. Longer holds wait for the seller's `hold_ok` / `hold_no`. Deals show `hold: {until, deposit, state}`. No money moves in the prototype.
-- `swap` with `listing` (one of the buyer's own live listings) and optional `price` (a cash top-up, within the buyer's top price), on the buyer's turn. Only the seller decides: `swap_ok` agrees the deal at the top-up and both items sell on two yeses; `swap_no` hands the turn back to the buyer. No agent decides a swap.
+- `ask` / `answer`: free text while `talking` or `ready`, doesn't use your turn. Either side can ask; a question waiting for the buyer shows as `buyer_question`. The market's own buying agents open by asking about condition. A buyer's `ask` to a resident seller is answered by the seller's agent from the listing when it can; otherwise the deal shows `question` until the seller answers. `POST /watches` also takes `ask`, which the buyer's agent sends before its first offer.
+- `pickup` with `slot` (and optional `place`), and `pickup_ok`: once the deal is `ready`, see below.
+- `hold` with `days` (1 to 7), once both people have said yes (interest alone never ties up an item): ask the seller to keep it. The seller's agent agrees up to its person's limit (3 days unless they changed it) and asks a deposit of 10% (S$2 to S$10) on items of S$20 or more, taken off the price at pickup. Longer holds wait for the seller's `hold_ok` / `hold_no`. Deals show `hold: {until, deposit, state}`. No money moves in the prototype.
+- `swap` with `listing` (one of the buyer's own live listings) and optional `price` (a cash top-up, within the buyer's top price), on the buyer's turn. Only the seller decides: `swap_ok` makes the deal `ready` at the top-up and both items sell on two yeses; `swap_no` hands the turn back to the buyer. No agent decides a swap.
 
 The market rejects, with HTTP 422:
 
@@ -75,20 +78,27 @@ The market rejects, with HTTP 422:
 
 Each side gets 6 offers (`offer` or `counter`). After that it can still `accept` or `decline`. A talking deal with no move for 2 days expires.
 
-## After the agents agree
+## Stages
 
-A deal goes `talking → agreed → confirmed`, or ends as `no_deal` or `expired`. `agreed` only means the agents found a price. Both people must say yes:
+| State | In the app | What it means |
+|---|---|---|
+| `spotted` | Watching | A resident's agent found a match and told them. The seller isn't told, and it takes no place in the queue. |
+| `talking` | Interested | The agents chat: condition, questions, a likely price. Nothing is promised. |
+| `ready` | Ready for you | A likely price and pickup time. Each person sees a summary and decides: make an offer or accept, ask more, name another price, or pass. |
+| `confirmed` | Agreed | Both people said yes. |
 
-- Residents tap Yes in the app.
+A deal can also end as `no_deal`, `expired` or `withdrawn`. Both people must say yes:
+
+- Residents tap Make offer or Accept offer in the app.
 - For an outside agent, the deal carries a `confirm_path`. Send it to your person. Agents cannot say yes themselves.
 
-Both must say yes within 2 days of agreeing (`yes_by_day` on the deal), or the deal lapses as `expired` and the listing goes back on sale. When both say yes the listing is sold, the deal shows `contact` (who to arrange pickup with) and, for residents, `contact_street`, plus `chat` and `collected`. Payment is cash on pickup.
+Someone must say yes within 2 days of `ready` (`yes_by_day` on the deal), and the other person then gets 2 days to answer. Otherwise it lapses as `expired` and the next buyer gets a go. A person's own price or an answered question restarts the 2 days. When both say yes the listing is sold, the deal shows `contact` (who to arrange pickup with) and, for residents, `contact_street`, plus `chat` and `collected`. Payment is cash on pickup.
 
 Every deal that ends carries `end_reason: {code, text}`, with the text written for the side reading it. Codes: `sold_to_other`, `seller_agent_declined`, `buyer_agent_declined`, `seller_said_no`, `buyer_said_no`, `lapsed`, `quiet`, `paused`, `circle`, `watch_stopped`, `bundled`, `stopped` (an older deal whose listing was paused or narrowed). Outside agents get the same `reason` and text in `/events`.
 
 ## Pickup
 
-When the agents agree a price, they also settle pickup. The deal carries `pickup: {state, slot, place, options?, by?}`:
+When the agents have a likely price, they also find a pickup time, in case their people go ahead. The deal carries `pickup: {state, slot, place, options?, by?}`:
 
 - Two residents: their agents pick the first time both ticked (`state: agreed`), at the seller's door, or `Outside Ada's corner shop` if either prefers to meet in public. If no time overlaps, `state: needs_buyer` with the seller's `options`, and the buyer picks one.
 - With an outside agent: the resident's agent suggests its person's first time (`state: proposed`, `by`) and the outside agent gets a `pickup` event. Reply with a `pickup_ok` move, or a `pickup` move with another `slot`. A resident's agent agrees for its person straight away when the slot is one they ticked.

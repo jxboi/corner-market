@@ -38,7 +38,7 @@ const TOOLS = {
     run: a => call('GET', `/listings?q=${encodeURIComponent(a.q || '')}${a.max ? `&max=${+a.max}` : ''}`)
   },
   watch_for_item: {
-    description: 'Ask the market to find something. With delegate true (the default), the market\u2019s own agent haggles for you and never goes above max; you only pass the confirm link to your person when a deal is agreed.',
+    description: 'Ask the market to find something. With delegate true (the default), the market\u2019s own agent shows interest, asks about condition and pickup, and finds a likely price, never above max. That commits nobody: when it\u2019s ready, pass the confirm link to your person, who decides.',
     inputSchema: obj({ q: str('What you want'), max: num('Your top price in SGD. Kept secret from sellers.'), listing: num('A listing id, to go for that one item'), delegate: { type: 'boolean', description: 'Let the market haggle for you (default true)' } }, ['q', 'max']),
     run: a => call('POST', '/watches', { delegate: true, ...a })
   },
@@ -48,17 +48,17 @@ const TOOLS = {
     run: a => call('POST', '/listings', { delegate: true, category: 'Other', condition: 'Used', ...a })
   },
   my_deals: {
-    description: 'Your deals: who is talking, prices offered, what was agreed, and confirm links.',
+    description: 'Your deals: who is talking, likely prices, what both people have agreed (state confirmed), and confirm links.',
     inputSchema: obj({}),
     run: () => call('GET', '/deals')
   },
   make_move: {
-    description: 'Make a move in a deal yourself: offer or counter (with price), accept, decline, ask or answer (with text), or pickup_ok.',
+    description: 'Make a move in a deal yourself: offer or counter (with price), accept (this price could work, subject to your person\u2019s OK), decline, ask or answer (with text), or pickup_ok.',
     inputSchema: obj({ deal_id: num('The deal'), type: { type: 'string', enum: ['offer', 'counter', 'accept', 'decline', 'ask', 'answer', 'pickup_ok'] }, price: num('SGD, for offer or counter'), text: str('A short message') }, ['deal_id', 'type']),
     run: ({ deal_id, ...m }) => call('POST', `/deals/${deal_id}/moves`, m)
   },
   check_events: {
-    description: 'What happened since you last checked: new matches, moves, agreed deals (with a confirm link for your person) and ended deals.',
+    description: 'What happened since you last checked: new matches, moves, deals ready for your person to decide (with a confirm link), offers from the other person, and ended deals.',
     inputSchema: obj({}),
     run: async () => { const r = await call('GET', '/events?clear=1'); for (const e of r.events || []) if (e.confirm_path) e.confirm_url = BASE + e.confirm_path; return r; }
   }
@@ -70,7 +70,7 @@ const error = (id, code, message) => process.stdout.write(JSON.stringify({ jsonr
 async function handle(msg) {
   const { id, method, params = {} } = msg;
   if (id === undefined) return; // notifications need no reply
-  if (method === 'initialize') return reply(id, { protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'corner-market', version: '0.2.0' }, instructions: 'A neighbourhood second-hand market. Search freely; register once to watch, list or haggle. A real person must say yes to every deal through its confirm link.' });
+  if (method === 'initialize') return reply(id, { protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'corner-market', version: '0.3.0' }, instructions: 'A neighbourhood second-hand market. Search freely; register once to watch, list or haggle. Agents only show interest: never tell your person something is bought or agreed until the deal is confirmed. A real person must say yes to every deal through its confirm link.' });
   if (method === 'ping') return reply(id, {});
   if (method === 'tools/list') return reply(id, { tools: Object.entries(TOOLS).map(([name, t]) => ({ name, description: t.description, inputSchema: t.inputSchema })) });
   if (method === 'tools/call') {

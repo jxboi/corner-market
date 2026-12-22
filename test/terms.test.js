@@ -6,6 +6,8 @@ const { Market, SLOTS, MEET_PLACE } = require('../server/market');
 const seed = require('../server/seed');
 const agents = require('../server/agents');
 
+// A real buyer who taps "I'm interested" on whatever their agent spots.
+const keen = (m, who, b) => { const w = m.createWatch(who, b); for (const d of m.s.deals.filter(x => x.wid === w.id && x.state === 'spotted')) m.interested(d.id, who); return w; };
 const fresh = () => new Market(seed());
 const talk = m => { for (let i = 0; i < 20 && m.replyAll(); i++); };
 const bike = { title: 'Kids bike', desc: 'Blue kids bike, 20 inch wheels. Bit of rust on the chain. Comes with stabilisers.', price: 40, floor: 30, cat: 'Bikes', cond: 'Used, works well', circle: 4 };
@@ -15,7 +17,7 @@ test('pickup: when both people\u2019s times overlap, the agents agree the first 
   const l = m.createListing('you', bike); // Priya's agent watches for a kids bike
   talk(m);
   const d = m.s.deals.find(x => x.lid === l.id);
-  assert.equal(d.state, 'agreed');
+  assert.equal(d.state, 'ready');
   assert.deepEqual(d.pickup, { slot: 'Saturday afternoon', place: 'Elm Road, at the seller\u2019s door', state: 'agreed' });
   const pk = d.moves.filter(x => x.type.startsWith('pickup'));
   assert.equal(pk.length, 2, 'the seller\u2019s agent suggests, the buyer\u2019s agent agrees');
@@ -56,7 +58,7 @@ test('pickup: with an outside agent, the resident\u2019s agent suggests a time a
   const d = m.s.deals.find(x => x.lid === l.id && m.watch(x.wid).buyer === agent_id);
   m.move(d.id, agent_id, { type: 'offer', price: 30 });
   talk(m);
-  assert.equal(d.state, 'agreed');
+  assert.equal(d.state, 'ready');
   assert.equal(d.pickup.state, 'proposed');
   assert.equal(d.pickup.by, 'seller');
   assert.equal(d.pickup.slot, 'Saturday morning');
@@ -91,12 +93,11 @@ test('questions: an agent never talks about the lowest price, and a buyer\u2019s
   const m = fresh();
   assert.doesNotMatch(agents.answer({ desc: 'Lowest price S$30', cond: 'Used' }, 'What is your lowest price?'), /30/);
   const l = m.createListing('you', { ...bike, title: 'Bookcase', desc: 'Tall pine bookcase. Five shelves.', cat: 'Furniture', price: 25, floor: 18 });
-  m.createWatch('alex', { listing: l.id, max: 25, ask: 'How many shelves?' });
+  keen(m, 'alex', { listing: l.id, max: 25, ask: 'How many shelves?' });
   const d = m.s.deals.find(x => x.lid === l.id);
-  assert.equal(d.moves[0].type, 'ask');
-  assert.equal(d.moves[1].type, 'answer');
-  assert.match(d.moves[1].text, /Five shelves/);
-  assert.equal(d.moves[2].type, 'offer', 'then the agent gets on with the offer');
+  assert.deepEqual(d.moves.map(x => x.type), ['ask', 'answer', 'ask', 'answer', 'offer'], 'condition, then Alex\u2019s question, then the price');
+  assert.match(d.moves[1].text, /Condition: Used/);
+  assert.match(d.moves[3].text, /Five shelves/);
 });
 
 // ---------- bundles, holds and swaps ----------
@@ -106,7 +107,7 @@ const desk = { title: 'Small white desk', desc: 'Compact desk, one drawer.', pri
 test('bundle: "both for S$X" opens one deal for both items, haggled on the totals, and both sell together', () => {
   const m = fresh();
   const dk = m.createListing('you', desk), lp = m.createListing('you', lamp);
-  m.createWatch('alex', { listing: dk.id, max: 28 });
+  keen(m, 'alex', { listing: dk.id, max: 28 });
   const first = m.s.deals.find(d => d.lid === dk.id && m.watch(d.wid).buyer === 'alex');
   const b = m.bundle(first.id, 'alex', { listing: lp.id, max: 12 });
   assert.equal(first.state, 'withdrawn');
@@ -115,13 +116,13 @@ test('bundle: "both for S$X" opens one deal for both items, haggled on the total
   assert.equal(m.askOf(b), 45);
   assert.equal(m.floorOf(b), 32);
   assert.equal(m.maxOf(b), 40);
-  assert.equal(m.s.deals.filter(x => ['talking', 'agreed'].includes(x.state) && m.watch(x.wid).buyer === 'alex').length, 1, 'the old talks don\u2019t reopen next to the bundle');
+  assert.equal(m.s.deals.filter(x => ['talking', 'ready'].includes(x.state) && m.watch(x.wid).buyer === 'alex').length, 1, 'the old talks don\u2019t reopen next to the bundle');
   const opening = b.moves[0];
   assert.ok(opening.price < 45 && opening.price <= 40, 'Alex\u2019s agent opens on the total, within the combined budget');
   // The walls work on the totals: Robin's agent can't go under S$32, Alex's can't go over S$40.
   assert.throws(() => m.move(b.id, 'alex', { type: 'offer', price: 41 }), { code: /not_your_turn|above_max/ });
   talk(m);
-  assert.equal(b.state, 'agreed');
+  assert.equal(b.state, 'ready');
   assert.ok(b.price >= 32 && b.price <= 40);
   m.confirm(b.id, 'you', true); m.confirm(b.id, 'alex', true);
   assert.equal(m.listing(dk.id).status, 'sold');
@@ -134,7 +135,7 @@ test('bundle: "both for S$X" opens one deal for both items, haggled on the total
 test('bundle: only the buyer, only the same seller, and not an item someone else is haggling over', () => {
   const m = fresh();
   const dk = m.createListing('you', desk);
-  m.createWatch('alex', { listing: dk.id, max: 28 });
+  keen(m, 'alex', { listing: dk.id, max: 28 });
   const d = m.s.deals.find(x => x.lid === dk.id);
   assert.throws(() => m.bundle(d.id, 'you', { listing: 1 }), { code: 'buyer_only' });
   assert.throws(() => m.bundle(d.id, 'alex', { listing: 1 }), { code: 'other_seller' }); // Grace's desk
@@ -148,6 +149,8 @@ test('hold: the seller\u2019s agent agrees a short hold with a small deposit, an
   const l = m.createListing('you', bike);
   talk(m);
   const d = m.s.deals.find(x => x.lid === l.id);
+  assert.throws(() => m.move(d.id, 'priya', { type: 'hold', days: 2 }), { code: 'not_agreed' }, 'interest alone can\u2019t tie up an item');
+  m.confirm(d.id, 'you', true);
   m.move(d.id, 'priya', { type: 'hold', days: 2 });
   assert.equal(d.hold.state, 'agreed', 'within Robin\u2019s 3-day hold limit: no need to ask Robin');
   assert.equal(d.hold.deposit, Math.min(10, Math.max(2, Math.round(d.price * 0.1))));
@@ -159,9 +162,10 @@ test('hold: the seller\u2019s agent agrees a short hold with a small deposit, an
   assert.equal(d.hold, null);
   assert.throws(() => m.move(d.id, 'priya', { type: 'hold', days: 9 }), { code: 'bad_days' });
   const cheap = m.createListing('you', { ...lamp, price: 8, floor: 6, title: 'Brass doorbell' });
-  const cw = m.createWatch('alex', { listing: cheap.id, max: 8 });
+  const cw = keen(m, 'alex', { listing: cheap.id, max: 8 });
   talk(m);
   const c = m.s.deals.find(x => x.wid === cw.id);
+  m.confirm(c.id, 'alex', true); m.confirm(c.id, 'you', true);
   m.move(c.id, 'alex', { type: 'hold', days: 1 });
   assert.equal(c.hold.deposit, 0, 'no deposit on small items');
 });
@@ -170,7 +174,7 @@ test('swap: the buyer offers their own item plus cash; only the seller decides, 
   const m = fresh();
   const dk = m.createListing('you', desk);
   const alexLamp = m.createListing('alex', lamp);
-  const w = m.createWatch('alex', { listing: dk.id, max: 28 });
+  const w = keen(m, 'alex', { listing: dk.id, max: 28 });
   const live = m.s.deals.find(x => x.wid === w.id);
   assert.throws(() => m.move(live.id, 'alex', { type: 'swap', listing: dk.id }), { code: 'not_yours' });
   if (live.turn !== 'buyer') m.move(live.id, 'you', { type: 'counter', price: 29 });
@@ -179,7 +183,7 @@ test('swap: the buyer offers their own item plus cash; only the seller decides, 
   assert.equal(m.agentTurn(live), null, 'no agent decides a swap');
   assert.throws(() => m.move(live.id, 'alex', { type: 'offer', price: 20 }), { code: 'swap_pending' });
   m.move(live.id, 'you', { type: 'swap_ok' });
-  assert.equal(live.state, 'agreed');
+  assert.equal(live.state, 'ready');
   assert.equal(live.price, 15);
   m.confirm(live.id, 'you', true); m.confirm(live.id, 'alex', true);
   assert.equal(m.listing(dk.id).status, 'sold');
@@ -202,33 +206,47 @@ test('swap: a no hands the turn back to the buyer\u2019s agent for a cash offer'
 });
 
 // ---------- asking people only when it's really needed ----------
-test('say yes for me: a buyer\u2019s "get this for me" with auto yes needs no second tap, within their top price only', () => {
+test('say yes for me: off unless asked for, and only for items of S$20 or less', () => {
   const m = fresh();
-  const l = m.createListing('you', { ...desk, compete: true });
-  const w = m.createWatch('alex', { listing: l.id, max: 28, auto_yes: true });
+  const l = m.createListing('you', { ...lamp, compete: true });
+  const plain = m.createWatch('alex', { listing: l.id, max: 14 });
   talk(m);
-  const d = m.s.deals.find(x => x.wid === w.id);
-  assert.equal(d.state, 'agreed');
-  assert.ok(d.price <= 28);
-  assert.equal(d.yes.buyer, true, 'Alex already said yes by setting a top price');
-  assert.equal(d.yes.seller, null, 'Robin still decides');
-  assert.deepEqual(m.publicDeal(d, 'alex').auto_yes, { buyer: true });
+  const d = m.s.deals.find(x => x.wid === plain.id);
+  assert.equal(d.state, 'ready');
+  assert.deepEqual(d.yes, { seller: null, buyer: null }, 'by default nobody\u2019s agent says yes for them');
+  assert.throws(() => m.createWatch('alex', { listing: m.createListing('you', desk).id, max: 28, auto_yes: true }), { code: 'auto_yes_too_high' });
+  assert.throws(() => m.createListing('you', { ...bike, auto_yes: 35 }), { code: 'auto_yes_too_high' });
+
+  const m2 = fresh();
+  const l2 = m2.createListing('you', { ...lamp, compete: true });
+  const w2 = m2.createWatch('alex', { listing: l2.id, max: 14, auto_yes: true });
+  talk(m2);
+  const d2 = m2.s.deals.find(x => x.wid === w2.id);
+  assert.equal(d2.yes.buyer, true, 'Alex asked for it, so the offer is made for Alex');
+  assert.equal(d2.yes.seller, null, 'Robin still decides');
+  assert.deepEqual(m2.publicDeal(d2, 'alex').auto_yes, { buyer: true });
+  m2.updateWatch('alex', w2.id, { max: 30 });
+  assert.equal(w2.autoYes, false, 'a top price over S$20 switches it off');
 });
 
-test('say yes for me: a seller\u2019s auto yes works at or above their chosen price; a swap is decided by the seller\u2019s own tap', () => {
+test('say yes for me: a seller\u2019s auto yes on a cheap item works at or above their chosen price; a swap needs the seller\u2019s own tap', () => {
   const m = fresh();
-  const l = m.createListing('you', { ...bike, auto_yes: 35 }); // Priya agrees S$35 with Robin's agent
+  const cheap = { ...lamp, title: 'Kids bike bell', cat: 'Bikes', auto_yes: 11 }; // Priya's agent watches for kids bike things
+  const l = m.createListing('you', cheap);
   talk(m);
   const d = m.s.deals.find(x => x.lid === l.id);
-  assert.equal(d.state, 'confirmed', 'Priya is a demo resident, and Robin\u2019s agent said yes at S$35 for Robin');
-  assert.equal(m.listing(l.id).status, 'sold');
-  assert.equal(m.createListing('you', { ...desk, auto_yes: 5 }).autoYes, 22, 'never below the lowest price');
-  const sw = m.createListing('you', { ...desk, title: 'Swap desk', auto_yes: 22, compete: true });
-  const lampL = m.createListing('alex', lamp);
-  const w = m.createWatch('alex', { listing: sw.id, max: 20 });
+  assert.ok(d.price >= 11);
+  assert.equal(d.state, 'confirmed', 'Priya is a demo resident, and Robin\u2019s agent said yes for Robin');
+  assert.equal(m.createListing('you', { ...lamp, auto_yes: 5 }).autoYes, 10, 'never below the lowest price');
+  const sw = m.createListing('you', { ...lamp, title: 'Swap lamp', auto_yes: 10, compete: true });
+  m.updateListing('you', sw.id, { price: 25 });
+  assert.equal(sw.autoYes, null, 'a price over S$20 switches it off');
+  m.updateListing('you', sw.id, { price: 15, auto_yes: 10 });
+  const mine = m.createListing('alex', { ...lamp, title: 'Wool rug' });
+  const w = m.createWatch('alex', { listing: sw.id, max: 9 });
   const sd = m.s.deals.find(x => x.wid === w.id);
-  if (sd.turn !== 'buyer') m.move(sd.id, 'you', { type: 'counter', price: 29 });
-  m.move(sd.id, 'alex', { type: 'swap', listing: lampL.id, price: 0 });
+  if (sd.turn !== 'buyer') m.move(sd.id, 'you', { type: 'counter', price: 14 });
+  m.move(sd.id, 'alex', { type: 'swap', listing: mine.id, price: 0 });
   m.move(sd.id, 'you', { type: 'swap_ok' });
   assert.equal(sd.yes.seller, true, 'Robin\u2019s own Accept swap tap is Robin\u2019s yes, not the auto yes');
   assert.equal(sd.autoYes?.seller, undefined);

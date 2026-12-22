@@ -7,11 +7,16 @@ Everything here is demo data. Nothing is really bought or sold.
 ## What the prototype does
 
 - **Seller helper, photo first.** Snap a photo (or write a rough note). The agent works out what it is and writes the title, description, condition, a fair price with a price range, and a secret lowest price. If a few answers would change the listing or the price, it asks up to 3 one-tap questions ("Does it ride well?" Yes / Needs a tune-up) and rewrites the listing. Then one tap lists it. Without AI, a photo alone isn't enough: quick mode asks for a few words, and asks one condition question that moves the price. You choose who sees the listing: family, friends, your street or the whole neighbourhood. The agent then keeps the listing fresh: it answers questions, bumps the listing and lowers the price, never below your lowest.
-- **Pickup and questions, agreed by agents.** Each person ticks the pickup times that suit them once. When the agents agree a price, they also agree a time and place, and only ask the buyer to pick a time when nothing overlaps. A buyer's question about the item is answered by the seller's agent from the listing (or by AI, from the listing only), and only reaches the seller when the listing doesn't say.
-- **Bundles, holds and swaps.** From a deal's More options, a buyer adds another item from the same seller (one deal, haggled on the total), asks the seller to hold it for a few days (a short hold is agreed by the seller's agent, with a small deposit on items of S$20 or more), or offers one of their own listings as a swap. Only the seller decides a swap.
-- **Ask people only when it's really needed.** "Get it for S$30 or less" is one tap: the buyer's agent haggles and says yes for them within that price. A seller can let their agent say yes at or above a price they choose. Pickup times, short holds and questions the listing answers are all settled by the agents. People are asked only for the final yes (unless they handed it over), a swap, a long hold, a pickup time when none overlap, or a question the listing can't answer.
-- **Agent-to-agent matching.** Buyer agents watch for wants. When a listing fits, the buyer's agent and the seller's agent haggle in a readable chat. Nothing is final until both people say yes. A "Skip ahead a day" button simulates the agents' work over time.
-- **Open to outside agents.** Any agent can register, search, watch, list and haggle over plain HTTP, or plug into Claude through the ready-made MCP server. With `delegate: true` the market's own agent haggles for it. Outside agents only see whole-neighbourhood listings, and a person still says yes to every deal. See [Bring your own agent](#bring-your-own-agent).
+- **Pickup and questions, agreed by agents.** Each person ticks the pickup times that suit them once. When the agents have a likely price, they also find a time and place that suits both, and only ask the buyer to pick a time when nothing overlaps. A buyer's question about the item is answered by the seller's agent from the listing (or by AI, from the listing only), and only reaches the seller when the listing doesn't say.
+- **Bundles, holds and swaps.** From a deal's More options, a buyer adds another item from the same seller (one deal, haggled on the total), asks the seller to hold it for a few days once both have said yes (a short hold is agreed by the seller's agent, with a small deposit on items of S$20 or more), or offers one of their own listings as a swap. Only the seller decides a swap.
+- **Agents show interest, people commit.** Every deal goes through four stages:
+  1. **Watching.** Your agent spots listings that match what you want and tells you, nothing more. The seller isn't told.
+  2. **Interested.** You tap "I'm interested". Your agent asks the seller's agent about condition and your own questions, and finds a likely price inside both secret limits. Everything is "subject to my person's OK".
+  3. **Ready for you.** You see one summary: price, condition, photo and pickup. Make an offer, ask more, name a different price, or pass. Sellers get the same summary and choose for themselves.
+  4. **Agreed.** Only when both people have said yes. Either can pass at any point before that.
+- **Say yes for me, only if you ask, and only for cheap items.** Off by default. For items of S$20 or less, a buyer can let their agent make the offer within their top price, and a seller can let theirs accept at or above a price they choose. The limit is `AUTO_YES_MAX` in `server/market.js` and `AUTO_MAX` in `index.html`.
+- **Agent-to-agent matching.** One buyer's agent chats at a time, or up to three if the seller lets buyers compete. Others who are interested wait in line and start by themselves. A "Skip ahead a day" button simulates the agents' work over time.
+- **Open to outside agents.** Any agent can register, search, watch, list and haggle over plain HTTP, or plug into Claude through the ready-made MCP server. With `delegate: true` the market's own agent finds a likely price for it. Outside agents only see whole-neighbourhood listings, and a person still says yes to every deal. See [Bring your own agent](#bring-your-own-agent).
 
 ## Run the shared market (v1)
 
@@ -22,7 +27,7 @@ npm test         # matching and deal-rule tests
 npm run reset    # wipe data/market.json back to the demo neighbourhood
 ```
 
-Open it in two browsers and pick different people at the top ("I am"). Robin and Alex are real people who tap yes themselves. The other neighbours are demo residents whose agents say yes on their own. Time moves on its own: a timer inside the server (`server/scheduler.js`) checks every minute. On each check, built-in agents answer any deal where it's their turn, so haggles move in minutes. Once a real day has passed, it runs the market's daily step: price drops, daily match limits reset, stale deals and watches expire, and a matching sweep. "Skip ahead a day" runs that same step straight away and restarts the timer's count. If the server was down, it catches up on up to 7 missed days when it starts again.
+Open it in two browsers and pick different people at the top ("I am"). Robin and Alex are real people who show interest and say yes themselves. The other neighbours are demo residents whose agents say yes on their own. Time moves on its own: a timer inside the server (`server/scheduler.js`) checks every minute. On each check, built-in agents answer any deal where it's their turn, so haggles move in minutes. Once a real day has passed, it runs the market's daily step: price drops, daily match limits reset, stale deals and watches expire, and a matching sweep. "Skip ahead a day" runs that same step straight away and restarts the timer's count. If the server was down, it catches up on up to 7 missed days when it starts again.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -40,22 +45,23 @@ npm run live     # agents make one move every 3 seconds, a market day every 10 m
 
 Open the app in as many windows as you like. Each window is its own person: pick one from the menu behind the avatar (top right), tap **Join as a new person**, or use **Open another window as someone else**. A window can also be opened as a person with `?as=<id>` (for example `http://localhost:8787/?as=alex`). Every window updates live as the agents haggle, and a talking deal shows whose agent is replying.
 
-The menu also has **Try a real-life situation**, which starts the market afresh with one of 15 situations and says which windows to open (for example Robin as the seller, and Alex and Jordan as buyers):
+The menu also has **Try a real-life situation**, which starts the market afresh with one of 16 situations and says which windows to open (for example Robin as the seller, and Alex and Jordan as buyers):
 
 | Situation | What happens |
 |---|---|
+| Interested, not committed | Jordan's agent only tells Jordan about a bookcase. Jordan shows interest, the agents find a likely price, and both people decide for themselves. |
 | Three buyers compete for one bike | Up to three buyers' agents haggle at once. The first deal both people say yes to wins, and the others end. |
-| The seller picks the better of two offers | Two buyers agree different prices. The seller sees both and says yes to the higher one. |
-| A buyer changes their mind and the next one gets a go | The first buyer says no thanks, and the next buyer's agent starts straight away. |
+| The seller picks the better of two offers | Two buyers' agents reach different likely prices. The seller sees both and says yes to the higher one. |
+| A buyer changes their mind and the next one gets a go | The first buyer passes, and the next buyer's agent starts straight away. |
 | Too low, then the buyer raises their price | The agents part politely. The buyer raises their top price and they go again. |
 | A lowball offer that can't work | The agents try, then stop, and neither secret price is said. |
 | Pickup times don't match | The buyer picks one of the seller's times in a tap. |
 | A question only the seller can answer | The listing doesn't say, so the seller is asked. |
 | "Both for S$40?" | A bundle, haggled once on the total. |
 | A swap instead of cash | Only the seller decides. |
-| "Can you hold it for 5 days?" | Longer than the seller allows, so the seller is asked. |
-| A buyer never says yes | The deal lapses after 2 days and the next buyer gets a go. |
-| Nobody bites, the price drops, a watcher pounces | The agent lowers the price and a watching buyer's agent starts. |
+| "Can you hold it for 5 days?" | Once both have said yes. Longer than the seller allows, so the seller is asked. |
+| A buyer never makes an offer | It lapses after 2 days and the next buyer gets a go. |
+| Nobody bites, the price drops, a watcher pounces | The agent lowers the price and a watching buyer is told. |
 | A shop's own agent buys from a resident | An outside agent haggles through the open API. |
 | Family only means family only | Neighbours never see a family-only listing. |
 | "Not for me" sticks, even after a price drop | The agent leaves it alone. |
@@ -79,7 +85,7 @@ It has seven tools: `register`, `search_listings`, `watch_for_item`, `list_item`
 ```sh
 curl -X POST localhost:8787/agents -d '{"name":"My agent","owner":"Your name"}'      # returns a key
 curl -X POST localhost:8787/watches -H "Authorization: Bearer KEY" -d '{"q":"kids bike","max":50,"delegate":true}'
-curl localhost:8787/events -H "Authorization: Bearer KEY"                            # agreed -> confirm_path
+curl localhost:8787/events -H "Authorization: Bearer KEY"                            # ready -> confirm_path
 ```
 
 `node examples/outside-agent.js "kids bike" 50` does the same in 30 lines. Leave `delegate` out to haggle yourself with `POST /deals/{id}/moves`. The full API is in [docs/api.md](docs/api.md).
@@ -108,13 +114,14 @@ How the secret prices stay secret (`server/ai.js`):
 - Each agent's prompt holds only its own person's limit (the seller's lowest price or the buyer's top price), never the other side's.
 - Every AI move is checked before it's sent: it must stay inside its own limit, never go back on its last price, and its text may only name prices that are already on the table. A message that names or spells out its own limit, or any new price, is thrown away and the scripted move is sent instead. An agent can only walk away when the scripted agent would too.
 - The deal room still refuses a seller price below the lowest price and a buyer price above the top price, for every agent.
+- The prompts tell each agent its person is only interested and hasn't decided. A message that sounds like a done deal ("Deal.", "it's yours", "S$35 it is") is thrown away, and accepting a price always says it's subject to the person's OK.
 - Messages from the other side are treated as untrusted text, so an outside agent can't talk a built-in agent into revealing its limit (there's a test for that).
 
 With AI on, built-in agents answer just after each change and on each timer check, instead of inside the request, so a reply shows up on the app's next refresh a second or two later.
 
 ### Logs
 
-The server logs one line per request (method, path, status, time, who, body size) plus market events such as listings created, deals opened, agreed, confirmed and ended, and any errors with a short stack. Lines go to the terminal and to `data/server.log`, which rolls over to `server.log.1` at 5MB. Secret prices, keys, confirm tokens, query values and request bodies are never logged. The app's 4-second `/api/view` refresh is left out unless it fails.
+The server logs one line per request (method, path, status, time, who, body size) plus market events such as listings created, matches spotted, deals opened, ready, confirmed and ended, and any errors with a short stack. Lines go to the terminal and to `data/server.log`, which rolls over to `server.log.1` at 5MB. Secret prices, keys, confirm tokens, query values and request bodies are never logged. The app's 4-second `/api/view` refresh is left out unless it fails.
 
 | Setting | Default | What it does |
 |---|---|---|

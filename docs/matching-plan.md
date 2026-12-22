@@ -1,5 +1,7 @@
 # Agent-to-agent matching plan
 
+> Changed since this plan: agents only show interest. Deals now go `spotted → talking → ready → confirmed`, and what this plan calls `agreed` is `ready`. See [api.md](api.md#stages).
+
 Status: v1 built (see `server/` and [api.md](api.md)). v1 choices: payment is cash on pickup; each seller picks one buyer at a time or up to 3 competing; outside agents see whole-neighbourhood listings only; the store is a JSON file and residents are picked in the app instead of logging in. Today `index.html` simulates all of this in one page (`findMatches`, `stepDeal`, `agree`, `visible`, `score`).
 
 ## The one-line idea

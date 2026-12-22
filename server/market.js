@@ -42,12 +42,23 @@ const MONEY = new RegExp(`\\s*[,;(-]?\\s*(?:(?:for |at |of )?\\b(?:${LIMIT}|arou
 const cleanQ = q => String(q ?? '').replace(MONEY, '').replace(/^\s*for\s+/i, '').replace(/\s+(?:for|at|of|around|about)\s*$/i, '').replace(/[\s,;:-]+$/, '').trim() || 'something';
 // A seller's "say yes for me at or above S$X": at least the lowest price, at most the asking price.
 const autoPrice = (v, floor, price) => v == null || v === false || v === '' ? null : Math.min(price, Math.max(floor, Math.round(+v) || price));
+// Deals saved before end reasons existed ended without a `why`. Work it out from what they do hold,
+// so a deal the agents agreed never shows as a bare "No deal".
+function missingWhy(d) {
+  if (d.why || ['talking', 'agreed', 'confirmed'].includes(d.state)) return d.why;
+  if (d.state === 'withdrawn') return 'stopped';
+  if (d.state === 'expired') return d.price != null ? 'lapsed' : 'quiet';
+  for (const side of ['seller', 'buyer']) if (d.yes?.[side] === false) return `${side}_said_no`;
+  const last = d.moves.at(-1);
+  return last?.type === 'decline' ? `${last.side}_agent_declined` : 'sold_to_other';
+}
 const token = () => crypto.randomBytes(18).toString('base64url');
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 
 class Market {
   constructor(state, { trace = () => {}, deferAgents = false } = {}) {
     this.s = state;
+    for (const d of state.deals || []) { const why = missingWhy(d); if (why) d.why = why; }
     this.deferAgents = deferAgents; // true when AI agents move from an async runner instead of inline
     this.trace = trace; // (event, fields) for server logs: ids and states only, never prices
     this.events = []; // outbound notifications for outside agents, drained by the server
@@ -665,10 +676,11 @@ class Market {
       case 'seller_said_no': return buyer ? `${them} decided not to sell at this price.` : 'You said no to this buyer.';
       case 'quiet': return `The talks went quiet for ${QUIET_DAYS} days.`;
       case 'lapsed': {
-        const late = [d.yes?.[side] !== true ? 'You' : null, d.yes?.[buyer ? 'seller' : 'buyer'] !== true ? them : null].filter(Boolean);
-        return `${late.join(' and ')} didn't say yes within ${YES_DAYS} days, so the deal lapsed.`;
+        const late = [d.yes?.[side] !== true ? 'you' : null, d.yes?.[buyer ? 'seller' : 'buyer'] !== true ? them : null].filter(Boolean);
+        return `The agents agreed ${d.swap?.state === 'agreed' ? 'a swap' : sgd(d.price)}, but ${late.join(' and ')} didn't say yes within ${YES_DAYS} days, so the deal lapsed.`;
       }
       case 'paused': return buyer ? `${them} paused the listing. Your agent will try again if it comes back.` : 'You paused the listing.';
+      case 'stopped': return 'The listing was paused, or who can see it changed.';
       case 'circle': return buyer ? `${them} changed who can see it.` : 'You changed who can see it.';
       case 'bundled': return buyer ? 'Your agent moved this into a bundle deal.' : `${them} asked for a bundle, so the talks moved to a new deal.`;
       case 'watch_stopped': return buyer ? 'You stopped watching for this.' : `${them} stopped looking.`;

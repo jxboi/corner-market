@@ -321,3 +321,29 @@ test('polish: competing offers sit together, best price first, and a long chat s
   assert.deepEqual([...p.errors, ...a.errors], []);
   await p.context().close(); await a.context().close();
 });
+
+test('a deal that was agreed and then lapsed says so to both people, not "No deal"', { skip }, async () => {
+  const { market } = require('../server/server');
+  const post = (who, p, body) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-person': who }, body: JSON.stringify(body) }).then(r => r.json());
+  const l = await post('you', '/listings', { title: 'Blue scooter', desc: 'Kick scooter.', price: 40, floor: 30, cat: 'Outdoors', circle: 4 });
+  const { deals: [{ id }] } = await post('alex', '/watches', { listing: l.id, max: 36 });
+  for (let i = 0; i < 30 && market.replyAll(); i++);
+  const d = market.deal(id);
+  assert.equal(d.state, 'agreed');
+  await post('alex', `/deals/${id}/confirm`, { yes: true }); // Alex says yes, Robin never does
+  for (let i = 0; i < 3; i++) market.tick();
+  for (const [who, late] of [['you', 'you'], ['alex', 'Robin, no. 7']]) {
+    const p = await phone(who);
+    await tab(p, 'deals');
+    const card = p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: /^Blue scooter$/ }) });
+    await card.waitFor();
+    const text = await card.innerText();
+    assert.match(text, /Ran out of time/i);
+    assert.doesNotMatch(text, /No deal/i);
+    assert.ok(text.includes(`The agents agreed S$${d.price}, but ${late} didn't say yes within 2 days`), text);
+    await card.scrollIntoViewIfNeeded();
+    await shot(p, `15-lapsed-${who}`);
+    assert.deepEqual(p.errors, []);
+    await p.context().close();
+  }
+});

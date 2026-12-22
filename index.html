@@ -682,6 +682,8 @@ function render(){
  const n=needs.length;
  $('dealN').hidden=!n;$('dealN').textContent=n;
 }
+// "No deal" is only for talks that failed or a person's no. Other endings say what happened.
+const ENDED={lapsed:'Ran out of time',quiet:'Went quiet',sold_to_other:'Sold to someone else',paused:'Stopped',circle:'Stopped',stopped:'Stopped',watch_stopped:'Stopped',bundled:'Moved to a bundle'};
 function dealCard(d){
  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);
  const sN=PEOPLE[l.seller].name,bN=PEOPLE[w.who].name;
@@ -690,7 +692,7 @@ function dealCard(d){
  const tag=d.stage==='talking'?'<span class="tag">Talking</span>'
   :d.stage==='agreed'?(you&&!youYes?'':'<span class="tag">Waiting</span>')
   :d.stage==='done'?(SERVER&&!d.collected?'<span class="tag hot">To collect</span>':'<span class="tag ok">Done</span>')
-  :'<span class="tag">No deal</span>';
+  :`<span class="tag">${ENDED[d.endCode]||'No deal'}</span>`;
  const live=d.stage==='talking'||d.stage==='agreed';
  const whoLine=you==='s'?`Selling to ${esc(bN)}${PEOPLE[w.who].outside?' (outside agent)':''}`:you==='b'?`Buying from ${esc(sN)}`:`${esc(sN)} to ${esc(bN)}`;
  let note='';
@@ -1097,7 +1099,7 @@ async function load(){
   if(!S.listings.some(l=>l.id===d.listing.id))S.listings.push(L(d.listing));
   const wid='d'+d.id;S.wants.push({id:wid,who:id(d.buyer.id),q:d.watch.q,max:d.watch.max,done:true,hidden:true});
   return{id:d.id,lid:d.listing.id,wid,yesBy:d.yes_by_day,stage:STAGE[d.state]||'no deal',price:d.price,ok:{s:d.yes?.seller===true,b:d.yes?.buyer===true},msgs:d.moves.map(m=>({from:m.side==='seller'?'s':'b',text:m.text})),
-   endText:d.end_reason?.text,autoYes:d.auto_yes,endedDay:d.ended_day,turn:d.turn,pickup:d.pickup,question:d.question,bundle:d.bundle,hold:d.hold,swap:d.swap,compete:d.compete,others:d.others_talking,rivals:d.rivals,chat:d.chat,collected:d.collected,contactStreet:d.contact_street};
+   endText:d.end_reason?.text,endCode:d.end_reason?.code,autoYes:d.auto_yes,endedDay:d.ended_day,turn:d.turn,pickup:d.pickup,question:d.question,bundle:d.bundle,hold:d.hold,swap:d.swap,compete:d.compete,others:d.others_talking,rivals:d.rivals,chat:d.chat,collected:d.collected,contactStreet:d.contact_street};
  });
  S.wants=S.wants.filter(w=>!w.hidden||S.deals.some(d=>d.wid===w.id));
  render();

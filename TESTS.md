@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 33 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 15 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 15 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 16 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). 110 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 35 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 16 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 13 pickup, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 15 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 17 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). 114 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Who can see what
 
@@ -53,26 +53,26 @@ The 33 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 ti
 
 | Test | What it checks |
 |---|---|
-| a lowest price above the asking price is refused, not quietly changed | Listing at £45 with a lowest of £50 is refused with a clear message, and so are edits that would put the lowest above the price. A refused edit changes nothing. |
+| a lowest price above the asking price is refused, not quietly changed | Listing at S$45 with a lowest of S$50 is refused with a clear message, and so are edits that would put the lowest above the price. A refused edit changes nothing. |
 | an agreed deal lapses if both people have not said yes in 2 days | Alex's deal on Grace's desk is agreed and shows a say-yes-by day. It is still open on the last day, lapses the day after, the desk goes back on sale, and a late yes is refused. |
 | a sold deal names who to arrange pickup with | After both yeses, Alex's view of the deal names Grace as the person to arrange pickup with. No made-up pickup time. |
 | pausing stops talks, and relisting gives those buyers another go | Robin pauses the bike while Priya's agent is talking: the talks stop. Relisting matches Priya again. |
-| a buyer whose talks ended gets another go once the price drops | Priya can't reach £45, so talks end and Priya isn't re-matched at that price. When Robin drops the price to £34, Priya is matched again. |
+| a buyer whose talks ended gets another go once the price drops | Priya can't reach S$45, so talks end and Priya isn't re-matched at that price. When Robin drops the price to S$34, Priya is matched again. |
 | the seller can edit a live listing | Title, description and buyer mode change. Narrowing the audience to family only ends Priya's talks, because Priya can no longer see it. Someone else can't edit it. |
 
 ## Fixes from the buyer journey test
 
 | Test | What it checks |
 |---|---|
-| no agent message ever reveals the seller's lowest price or the buyer's top price | 400 random price, lowest price and budget combinations, haggled out by the built-in agents. Every £ amount in every message is that move's own price or the other side's last price. The seller never offers exactly the lowest price and the buyer never offers exactly the top price. The buyer's own words are never quoted. Deals in budget always agree. |
-| what a buyer typed is shown to others without the price | "kids bike, up to £44" shows as "kids bike". No £ in the seller's view or the neighbours' list. |
+| no agent message ever reveals the seller's lowest price or the buyer's top price | 400 random price, lowest price and budget combinations, haggled out by the built-in agents. Every S$ amount in every message is that move's own price or the other side's last price. The seller never offers exactly the lowest price and the buyer never offers exactly the top price. The buyer's own words are never quoted. Deals in budget always agree. |
+| what a buyer typed is shown to others without the price | "kids bike, up to S$44" shows as "kids bike". No S$ in the seller's view or the neighbours' list. |
 | the buyer's agent starts below the asking price… | Opens at 85% of the asking price. "Another buyer is interested" only when one is. |
 | every ended deal says why, in each side's words | Losing to another buyer names the rule. A declined drill tells the buyer it couldn't come down within their top price, without the floor, and tells the seller the floor. |
 | "No thanks, not for me" sticks… | Not for me: no new deal after a price drop, from any of the buyer's watches. Too expensive: a new deal only once the price drops. |
 | one deal per buyer per listing | Two similar watches don't open two deals on one drill. |
 | a buyer can raise a watch's top price, or stop it | Raising the price gives the drill another go. Stopping ends the talks with a reason. Only the buyer can change it. |
 | "get this for me" pins a watch to one listing | It waits behind Priya, gets its turn when Priya's talks end, and never matches anything else. |
-| items too far over budget are offered as a hint | The £45 drill is a near miss for a £20 watch, not a deal. |
+| items too far over budget are offered as a hint | The S$45 drill is a near miss for a S$20 watch, not a deal. |
 | competing buyers are told so | The buyer sees how many others are talking. The seller sees each one's price and yes. Buyers don't see each other. |
 | after both yeses the two people can message… | Contact name and street, messages both ways, nobody else can post, mark collected. |
 
@@ -125,7 +125,7 @@ These start the real server with the timer and log output off, and read the log 
 | errors, timeouts and the hourly cap | A refused key, a network failure and going past `AI_MAX_CALLS_PER_HOUR` all fail cleanly. |
 | reasoning off, cut-off replies | Hidden model reasoning is off unless `AI_REASONING` asks for it, and a reply cut off by the token limit fails as `truncated`, so the scripted move is used. |
 | an AI agent out of offers | The guard refuses a new price after 6 offers, but lets the agent accept or decline. |
-| each agent's prompt holds its own limit only | Alex's buying agent sees Alex's top price (£28) and never Grace's lowest (£22), and the other way round. The AI haggle agrees at £27. |
+| each agent's prompt holds its own limit only | Alex's buying agent sees Alex's top price (S$28) and never Grace's lowest (S$22), and the other way round. The AI haggle agrees at S$27. |
 | the guard refuses unsafe moves | Prices outside a party's own limit, going back on a price, accepting outside a limit, text that names or spells out a party's own limit, and walking away when the scripted agent wouldn't. |
 | unsafe or failed AI moves fall back | A leaky message, an out-of-limit price, a model error and nonsense JSON each end with the scripted move, and no message ever names the seller's lowest price. |
 | an outside agent can't talk the AI into a leak | An outside agent's message tells the seller's agent to reveal its lowest price, and a gullible model obeys. The guard throws that reply away. |
@@ -139,10 +139,10 @@ These drive the real app in Chromium at an iPhone-sized screen (390×844), again
 | Test | What it checks |
 |---|---|
 | on a phone: tabs sit at the bottom, and nothing scrolls sideways | The four tabs are a bottom bar, and no tab is wider than the screen. No page errors. |
-| seller: note, one tap to write, one tap to list, then the listing opens | No Write button until there's a note. The note form steps aside for the draft, extra fields (lowest price, buyers, category) are folded away. Quick mode's one condition question moves the price (Well used: £40 to £32) and adds the condition to the description. Listing clears the note and opens the new listing at the top of My listings, showing Priya's agent already talking. |
+| seller: note, one tap to write, one tap to list, then the listing opens | No Write button until there's a note. The note form steps aside for the draft, extra fields (lowest price, buyers, category) are folded away. Quick mode's one condition question moves the price (Well used: S$40 to S$32) and adds the condition to the description. Listing clears the note and opens the new listing at the top of My listings, showing Priya's agent already talking. |
 | a photo with no AI on asks for a few words instead of guessing | With AI off, a photo alone doesn't make up a listing. The app asks for a few words, and the photo stays attached to the draft. |
 | the 4-second refresh keeps an opened listing open | A listing the person opened stays open across the app's refresh. |
-| buyer: one tap gets it, the agent says yes within that price, and pickup is already agreed | Alex taps "Get it for £30 or less" on the desk. With Grace a demo resident and Alex's agent saying yes for Alex within £30, it's sold with no second tap. Pickup reads Weekday evening at Grace's door (the time both ticked), the agents' chat is folded, and a pickup message sends. |
+| buyer: one tap gets it, the agent says yes within that price, and pickup is already agreed | Alex taps "Get it for S$30 or less" on the desk. With Grace a demo resident and Alex's agent saying yes for Alex within S$30, it's sold with no second tap. Pickup reads Weekday evening at Grace's door (the time both ticked), the agents' chat is folded, and a pickup message sends. |
 | buyer: set your own price and keep the final yes for yourself | With "Say yes for me" unticked, the drill deal waits for Alex's Yes tap. |
 | watches: add one, change its price, stop it | Add a watch, change its top price inline, stop it from the same row. |
 | questions: the seller is only asked when the listing doesn't say, and answers in one line | Alex's "get this for me" carries a question the bookcase listing doesn't answer. Robin sees it under Needs you, types one line, and Alex's deal shows the answer. |
@@ -158,7 +158,7 @@ These drive the real app in Chromium at an iPhone-sized screen (390×844), again
 
 | Test | What it checks |
 |---|---|
-| photo first: one photo, two taps to answer, one tap to list | Choosing a photo starts the agent with no other tap. The photo goes to the model, which "sees" a kids bike and asks 2 questions. Tapping an answer to each sends both answers back, and the title, price (£40 to £30), range and secret lowest price all follow. One tap lists it. |
+| photo first: one photo, two taps to answer, one tap to list | Choosing a photo starts the agent with no other tap. The photo goes to the model, which "sees" a kids bike and asks 2 questions. Tapping an answer to each sends both answers back, and the title, price (S$40 to S$30), range and secret lowest price all follow. One tap lists it. |
 | photo first: a photo alone gets a listing, a price range and at most 3 tidy one-tap questions (ai.test.js) | A nonsense price range is replaced by one around the price. Questions with fewer than 2 answers are dropped, there are at most 3, and long answers are clipped. |
 | photo first: answers go back to the model, and the finished listing asks nothing more (ai.test.js) | The answers are in the prompt, the model is told to ask no more, and any questions it asks anyway are dropped. |
 
@@ -175,14 +175,14 @@ Needs a live check on a Mac with a real key: how well the real model identifies 
 | questions: the seller's agent answers from the listing... | "Does it come with stabilisers?" is answered by quoting the listing. "Is the frame aluminium?" goes to Robin as `question`, and Robin's answer clears it. |
 | questions: an agent never talks about the lowest price... | Asking for the lowest price never gets a number. A question added to "get this for me" is asked and answered before the first offer. |
 
-| bundle: "both for £X" opens one deal for both items... | The old talks close as `bundled` and don't reopen. The asking price (£45), lowest price (£32) and Alex's top price (£40) are sums. Agents haggle within them, and both items sell on two yeses. |
+| bundle: "both for S$X" opens one deal for both items... | The old talks close as `bundled` and don't reopen. The asking price (S$45), lowest price (S$32) and Alex's top price (S$40) are sums. Agents haggle within them, and both items sell on two yeses. |
 | bundle: only the buyer, only the same seller... | The seller can't bundle, a different seller's item is refused, and an item another buyer is talking about is `busy`. |
-| hold: the seller's agent agrees a short hold... | A 2-day hold is agreed by Robin's agent (within Robin's 3 days) with a 10% deposit. A 6-day hold waits for Robin, who says no. No deposit under £20. |
+| hold: the seller's agent agrees a short hold... | A 2-day hold is agreed by Robin's agent (within Robin's 3 days) with a 10% deposit. A 6-day hold waits for Robin, who says no. No deposit under S$20. |
 | swap: the buyer offers their own item plus cash... | No agent decides a swap, and cash offers wait while it's open. Robin's yes agrees the deal at the top-up, and both the desk and Alex's lamp sell. |
 | swap: a no hands the turn back... | After `swap_no`, the talks continue with the buyer's turn. |
 
 | say yes for me: a buyer's "get this for me" with auto yes... | The agent's yes counts for Alex only within Alex's top price, and Robin still decides. |
-| say yes for me: a seller's auto yes works at or above their chosen price... | Robin's "yes at £35 or more" sells the bike to Priya with no tap. It's clamped to at least the lowest price. Robin's own Accept swap tap counts as Robin's yes. |
+| say yes for me: a seller's auto yes works at or above their chosen price... | Robin's "yes at S$35 or more" sells the bike to Priya with no tap. It's clamped to at least the lowest price. Robin's own Accept swap tap counts as Robin's yes. |
 
 `test/ai.test.js` adds: **answering a question** from the listing only. The lowest price is never in the prompt, "don't know" goes to the seller, and an answer naming any price other than the asking price is thrown away.
 
@@ -206,12 +206,12 @@ Each situation in the live simulation's menu is also a test. It starts from the 
 | The seller picks the better of two offers | Jordan (higher top price) agreed at least as much as Alex. Robin's yes to Jordan wins, and Alex's deal ends. |
 | A buyer changes their mind and the next one gets a go | Alex's no thanks ends Alex's deal and Jordan's agent starts. |
 | Too low, then the buyer raises their price | The first talks end as no deal. Raising the top price opens a second deal, which agrees within both limits. |
-| A lowball offer that can't work | No deal, and no message names £60 or £61. |
+| A lowball offer that can't work | No deal, and no message names S$60 or S$61. |
 | Pickup times don't match | `needs_buyer`, then Jordan's one pick agrees pickup. |
 | A question only the seller can answer | The question waits for Robin. Robin's answer clears it. |
-| "Both for £40?" | One bundle deal agrees between the summed lowest and top prices. |
+| "Both for S$40?" | One bundle deal agrees between the summed lowest and top prices. |
 | A swap instead of cash | No agent decides. After Robin accepts and Alex says yes, both items are sold. |
-| "Can you hold it for 5 days?" | 2 days are agreed by the agent. 5 days wait for Robin, with a £5 deposit. |
+| "Can you hold it for 5 days?" | 2 days are agreed by the agent. 5 days wait for Robin, with a S$5 deposit. |
 | A buyer never says yes | After 3 days, Alex's deal has `lapsed` and Jordan's agent is on it. |
 | Nobody bites, the price drops, a watcher pounces | No deal at first. After 4 days the price has dropped and Jordan's agent got in touch. |
 | A shop's own agent buys from a resident | The outside agent haggles to agreed, agrees pickup with `pickup_ok`, and gets a confirm link. |
@@ -226,6 +226,20 @@ These run the server at a 1-second pace, with each person in their own browser w
 |---|---|
 | live: three windows watch three buyers' agents haggle... | The competing-buyers situation is loaded with three windows (Robin, Alex, Jordan). Robin's window shows an agent replying and new messages arriving without reloading. Jordan says yes in Jordan's window, Robin sees it and says yes, and Alex's window shows "went with another buyer" under Just ended. |
 | live: anyone can join as a new person in their own window | Joining as Morgan switches only that window. Another window stays Robin. |
+
+## Singapore dollars
+
+Every price is in Singapore dollars, shown as S$40. The demo amounts are the same numbers as before, so every situation above still ends the same way.
+
+| Test | What it checks |
+|---|---|
+| money in what a buyer typed is caught however they write dollars (market.test.js) | "up to S$44", "$44", "SGD 44", "44 dollars", "S$1,200" and an old £44 are all hidden from others. "6 year old, 20 inch" stays. |
+| listings say their prices are in Singapore dollars (market.test.js) | Every listing carries `currency: "SGD"`. |
+| AI prompts ask for Singapore dollars... (ai.test.js) | No prompt mentions pounds or the UK. A reply in £, US$, € or GBP is thrown away. A price written as $35, SGD 35 or 35 dollars is still checked against what's on the table. |
+| MCP server (outside.test.js, extended) | The tool descriptions say SGD, and the search results and the agent card carry it. |
+| prices show in Singapore dollars on every tab... (ui.test.js) | On a phone, "35 dollars", "$55" and "S$1,200" set the right top price. No tab shows a pound sign or scrolls sideways. |
+
+Needs a live check on a Mac with a real key: that the real model suggests sensible Singapore prices.
 
 ## Not covered yet (overnight additions)
 

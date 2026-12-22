@@ -31,11 +31,16 @@ const photo = img => {
   return img;
 };
 const words = s => String(s ?? '').toLowerCase().match(/[a-z]+/g) || [];
-const gbp = n => '£' + Math.round(n);
-// What a buyer typed, minus any money: "kids bike, up to £44" -> "kids bike". The top price is secret.
-const MONEY = /\s*[,;(-]?\s*(?:(?:for |at |of )?(?:under|below|max(?:imum)?|up ?to|no more than|less than|budget(?: of)?|around|about)\s*)?£\s?\d+(?:\.\d+)?\)?|\s*[,;]?\s*\b(?:under|below|max(?:imum)?|up ?to|budget(?: of)?)\s+\d+\b/gi;
+// Every price in the market is in Singapore dollars.
+const CURRENCY = 'SGD';
+const sgd = n => 'S$' + Math.round(n);
+// What a buyer typed, minus any money: "kids bike, up to S$44" -> "kids bike". The top price is secret.
+// People write S$44, $44, SGD 44, 44 SGD or 44 dollars; £ is still caught for data saved before the switch to dollars.
+const AMOUNT = '\\d+(?:,\\d{3})*(?:\\.\\d+)?', UNIT = '(?:sgd|dollars?|bucks)\\b';
+const LIMIT = 'under|below|max(?:imum)?|up ?to|no more than|less than|budget(?: of)?';
+const MONEY = new RegExp(`\\s*[,;(-]?\\s*(?:(?:for |at |of )?\\b(?:${LIMIT}|around|about)\\s*)?(?:(?:\\bSGD|\\bS\\$|[$£])\\s?${AMOUNT}(?:\\s?${UNIT})?|\\b${AMOUNT}\\s?${UNIT})\\)?|\\s*[,;]?\\s*\\b(?:${LIMIT})\\s+${AMOUNT}\\b`, 'gi');
 const cleanQ = q => String(q ?? '').replace(MONEY, '').replace(/^\s*for\s+/i, '').replace(/\s+(?:for|at|of|around|about)\s*$/i, '').replace(/[\s,;:-]+$/, '').trim() || 'something';
-// A seller's "say yes for me at or above £X": at least the lowest price, at most the asking price.
+// A seller's "say yes for me at or above S$X": at least the lowest price, at most the asking price.
 const autoPrice = (v, floor, price) => v == null || v === false || v === '' ? null : Math.min(price, Math.max(floor, Math.round(+v) || price));
 const token = () => crypto.randomBytes(18).toString('base64url');
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -89,10 +94,10 @@ class Market {
   createListing(seller, b) {
     const p = this.person(seller);
     const price = Math.round(+b.price);
-    if (!(price > 0)) fail(422, 'bad_price', 'Price must be more than £0.');
+    if (!(price > 0)) fail(422, 'bad_price', 'Price must be more than S$0.');
     let floor = b.floor == null || b.floor === '' ? price : Math.round(+b.floor);
     if (!(floor > 0)) floor = price;
-    if (floor > price) fail(422, 'floor_above_price', `Your lowest price (${gbp(floor)}) is above your asking price (${gbp(price)}). Lower it, or raise the price.`);
+    if (floor > price) fail(422, 'floor_above_price', `Your lowest price (${sgd(floor)}) is above your asking price (${sgd(price)}). Lower it, or raise the price.`);
     let circle = +b.circle || 4;
     if (!CIRCLES[circle]) fail(422, 'bad_circle', 'circle must be 1 (family), 2 (friends), 3 (street) or 4 (neighbourhood).');
     if (p.outside) circle = 4;
@@ -123,9 +128,9 @@ class Market {
     // Check prices first, so a bad edit changes nothing.
     const price = 'price' in b ? Math.round(+b.price) : l.price;
     const floor = 'floor' in b ? Math.round(+b.floor) : l.floor;
-    if (!(price > 0)) fail(422, 'bad_price', 'Price must be more than £0.');
-    if (!(floor > 0)) fail(422, 'bad_floor', 'Lowest price must be more than £0.');
-    if (floor > price) fail(422, 'floor_above_price', `Your lowest price (${gbp(floor)}) is above your asking price (${gbp(price)}). Lower it, or raise the price.`);
+    if (!(price > 0)) fail(422, 'bad_price', 'Price must be more than S$0.');
+    if (!(floor > 0)) fail(422, 'bad_floor', 'Lowest price must be more than S$0.');
+    if (floor > price) fail(422, 'floor_above_price', `Your lowest price (${sgd(floor)}) is above your asking price (${sgd(price)}). Lower it, or raise the price.`);
     if ('circle' in b && !CIRCLES[+b.circle]) fail(422, 'bad_circle', 'circle must be 1 (family), 2 (friends), 3 (street) or 4 (neighbourhood).');
     if ('title' in b && !String(b.title).trim()) fail(422, 'bad_title', 'A listing needs a title.');
 
@@ -141,8 +146,8 @@ class Market {
     if ('desc' in b || 'description' in b) l.desc = String(b.desc ?? b.description).slice(0, 1000);
     if ('cat' in b || 'category' in b) l.cat = String(b.cat ?? b.category).slice(0, 40);
     if ('cond' in b || 'condition' in b) l.cond = String(b.cond ?? b.condition).slice(0, 60);
-    if (price !== l.price) this.log(l, `You changed the price from ${gbp(l.price)} to ${gbp(price)}.`);
-    if (floor !== l.floor) this.log(l, `You changed your lowest price to ${gbp(floor)}.`);
+    if (price !== l.price) this.log(l, `You changed the price from ${sgd(l.price)} to ${sgd(price)}.`);
+    if (floor !== l.floor) this.log(l, `You changed your lowest price to ${sgd(floor)}.`);
     l.price = price; l.floor = floor;
     if ('circle' in b && +b.circle !== l.circle && !this.person(l.seller).outside) {
       l.circle = +b.circle;
@@ -165,7 +170,7 @@ class Market {
     }
     const q = String(b.q || pin?.title || '').trim().slice(0, 120) || fail(422, 'bad_query', 'Say what to watch for (q).');
     const max = Math.round(+b.max);
-    if (!(max > 0)) fail(422, 'bad_max', 'A watch needs a top price (max) above £0.');
+    if (!(max > 0)) fail(422, 'bad_max', 'A watch needs a top price (max) above S$0.');
     const w = {
       id: ++this.s.seq, buyer, q, label: cleanQ(q), max, lid: pin ? pin.id : null,
       words: (Array.isArray(b.words) && b.words.length ? b.words : words(cleanQ(q)).filter(x => x.length > 2)).slice(0, 12).map(x => String(x).toLowerCase()),
@@ -196,7 +201,7 @@ class Market {
     if ('delegate' in b && this.person(w.buyer).outside) { w.delegate = !!b.delegate; for (const d of this.s.deals) if (d.wid === w.id) this.agentStep(d); }
     if ('max' in b) {
       const max = Math.round(+b.max);
-      if (!(max > 0)) fail(422, 'bad_max', 'A watch needs a top price (max) above £0.');
+      if (!(max > 0)) fail(422, 'bad_max', 'A watch needs a top price (max) above S$0.');
       w.max = max;
     }
     if ('q' in b && String(b.q).trim()) {
@@ -344,18 +349,18 @@ class Market {
       // Only new prices count toward the limit, so a side that has used them all can still accept or walk away.
       if (d.moves.filter(m => m.side === side && (m.type === 'offer' || m.type === 'counter')).length >= MAX_MOVES) fail(409, 'too_many_moves', `Each side gets ${MAX_MOVES} offers. You can still accept or decline.`);
       const price = Math.round(+b.price);
-      if (!(price > 0)) fail(422, 'bad_price', 'price must be more than £0.');
+      if (!(price > 0)) fail(422, 'bad_price', 'price must be more than S$0.');
       // The two walls. The error only goes to the agent's own side, so it can name its own limit.
       if (side === 'seller' && price < this.floorOf(d)) fail(422, 'below_floor', 'That is below your lowest price. The market will not send it.');
       if (side === 'buyer' && price > this.maxOf(d)) fail(422, 'above_max', 'That is above your top price. The market will not send it.');
-      return this.record(d, side, type, price, text || (side === 'buyer' ? `We can do ${gbp(price)}.` : `Could you do ${gbp(price)}?`), true, !!b.final);
+      return this.record(d, side, type, price, text || (side === 'buyer' ? `We can do ${sgd(price)}.` : `Could you do ${sgd(price)}?`), true, !!b.final);
     }
     if (type === 'accept') {
       const p = this.standing(d, other);
       if (p == null) fail(409, 'nothing_to_accept', 'There is no price on the table yet.');
       if (side === 'seller' && p < this.floorOf(d)) fail(422, 'below_floor', 'That offer is below your lowest price.');
       if (side === 'buyer' && p > this.maxOf(d)) fail(422, 'above_max', 'That price is above your top price.');
-      this.record(d, side, 'accept', p, text || `${gbp(p)} works. Deal.`, false);
+      this.record(d, side, 'accept', p, text || `${sgd(p)} works. Deal.`, false);
       return this.agree(d, p);
     }
     // decline
@@ -367,7 +372,7 @@ class Market {
     d.moves.push({ side, type, price, text, final, day: this.s.day });
     d.lastDay = this.s.day;
     if (passTurn) d.turn = side === 'seller' ? 'buyer' : 'seller';
-    if (passTurn) this.notify(d, 'move', `${side} sent ${type} ${gbp(price)}`, side === 'seller' ? 'buyer' : 'seller');
+    if (passTurn) this.notify(d, 'move', `${side} sent ${type} ${sgd(price)}`, side === 'seller' ? 'buyer' : 'seller');
     else if (type === 'ask' || type === 'answer') this.notify(d, 'move', `${side} sent ${type}`, side === 'seller' ? 'buyer' : 'seller');
     return d;
   }
@@ -382,10 +387,10 @@ class Market {
     // gets their yes from their agent. Never for a swap or a bundle the seller hasn't priced as one.
     const swap = d.swap?.state === 'agreed';
     if (!d.yes.buyer && w.autoYes && price <= this.maxOf(d)) { d.yes.buyer = true; d.autoYes = { ...(d.autoYes || {}), buyer: true }; }
-    if (!d.yes.seller && !swap && !d.extra?.length && l.autoYes != null && price >= l.autoYes) { d.yes.seller = true; d.autoYes = { ...(d.autoYes || {}), seller: true }; this.log(l, `I said yes for you at ${gbp(price)}, as you asked.`); }
+    if (!d.yes.seller && !swap && !d.extra?.length && l.autoYes != null && price >= l.autoYes) { d.yes.seller = true; d.autoYes = { ...(d.autoYes || {}), seller: true }; this.log(l, `I said yes for you at ${sgd(price)}, as you asked.`); }
     d.tokens = { seller: token(), buyer: token() };
-    this.log(l, `Agreed ${gbp(price)} with ${this.name(w.buyer)}'s agent. Waiting for both people to say yes.`);
-    this.notify(d, 'agreed', `Agreed at ${gbp(price)}. Your person must now say yes.`);
+    this.log(l, `Agreed ${sgd(price)} with ${this.name(w.buyer)}'s agent. Waiting for both people to say yes.`);
+    this.notify(d, 'agreed', `Agreed at ${sgd(price)}. Your person must now say yes.`);
     this.settlePickup(d);
     return this.maybeConfirm(d);
   }
@@ -417,8 +422,8 @@ class Market {
     for (const x of this.items(d)) x.status = 'sold';
     if (d.swap?.state === 'agreed') { const sw = this.listing(d.swap.lid); sw.status = 'sold'; this.log(sw, `Swapped for ${l.title}.`); for (const o of this.dealsFor(sw.id)) if (ACTIVE.includes(o.state)) this.end(o, 'no_deal', 'sold_to_other'); }
     this.trace('deal confirmed', { deal: d.id, listing: l.id });
-    this.log(l, `Sold to ${this.name(w.buyer)} for ${gbp(d.price)}. Cash on pickup.`);
-    this.notify(d, 'confirmed', `Both people said yes at ${gbp(d.price)}. Arrange pickup, cash on collection.`);
+    this.log(l, `Sold to ${this.name(w.buyer)} for ${sgd(d.price)}. Cash on pickup.`);
+    this.notify(d, 'confirmed', `Both people said yes at ${sgd(d.price)}. Arrange pickup, cash on collection.`);
     // First to two yeses wins: close any competing deals.
     for (const x of this.items(d)) for (const o of this.dealsFor(x.id)) if (o !== d && ACTIVE.includes(o.state)) this.end(o, 'no_deal', 'sold_to_other');
     return d;
@@ -457,7 +462,7 @@ class Market {
   }
   effW(d) { const w = this.watch(d.wid); return d.maxAdd ? { ...w, max: this.maxOf(d) } : w; }
 
-  // "Both for £30": the buyer adds another listing from the same seller. The current talks close and a
+  // "Both for S$30": the buyer adds another listing from the same seller. The current talks close and a
   // bundle deal opens with both items, so the haggle starts fresh on the total.
   bundle(dealId, actor, b = {}) {
     const d = this.deal(dealId), side = this.side(d, actor);
@@ -469,7 +474,7 @@ class Market {
     if ([d.lid, ...(d.extra || [])].includes(add.id)) fail(409, 'already_in', 'That item is already in this deal.');
     if (!this.listingFree(add) && !this.dealsFor(add.id).every(o => this.watch(o.wid).buyer === actor)) fail(409, 'busy', 'Another buyer is talking about that item. Try again later.');
     const plus = b.max != null ? Math.round(+b.max) : add.price;
-    if (!(plus > 0)) fail(422, 'bad_max', 'max must be more than £0: the most you\u2019d pay for the extra item.');
+    if (!(plus > 0)) fail(422, 'bad_max', 'max must be more than S$0: the most you\u2019d pay for the extra item.');
     const w = this.watch(d.wid);
     const nd = { id: ++this.s.seq, lid: d.lid, extra: [...(d.extra || []), add.id], maxAdd: (d.maxAdd || 0) + plus, wid: d.wid, state: 'talking', turn: 'buyer', moves: [], day: this.s.day, lastDay: this.s.day, price: null, yes: null, tokens: null, from: d.id };
     // Open the bundle first, so ending the old talks doesn't hand the same items straight back to this buyer.
@@ -485,7 +490,7 @@ class Market {
 
   // "Can you hold it till Saturday?" After the price is agreed, the buyer asks the seller to keep it for
   // up to 7 days. The seller's agent says yes up to its person's hold limit (3 days unless they changed
-  // it), asking a small deposit on items of £20 or more; longer holds go to the seller to decide.
+  // it), asking a small deposit on items of S$20 or more; longer holds go to the seller to decide.
   hold(d, side, b) {
     if (side !== 'buyer') fail(403, 'buyer_only', 'Only the buyer asks for a hold.');
     if (!['agreed', 'confirmed'].includes(d.state)) fail(409, 'not_agreed', 'Ask for a hold once the price is agreed.');
@@ -496,14 +501,14 @@ class Market {
     d.hold = { until: this.s.day + days, deposit, state: 'asked' };
     this.record(d, 'buyer', 'hold', null, String(b.text || '').trim().slice(0, 300) || `Could you hold it for ${days} day${days > 1 ? 's' : ''}, until day ${d.hold.until}?`, false);
     if (!sp.outside && days <= (sp.holdDays ?? 3)) this.holdReply(d, true);
-    else this.notify(d, 'hold', `The buyer asks you to hold it until day ${d.hold.until}${deposit ? `, with a ${gbp(deposit)} deposit` : ''}. Reply with hold_ok or hold_no.`, 'seller');
+    else this.notify(d, 'hold', `The buyer asks you to hold it until day ${d.hold.until}${deposit ? `, with a ${sgd(deposit)} deposit` : ''}. Reply with hold_ok or hold_no.`, 'seller');
     return d;
   }
   holdReply(d, yes) {
     if (d.hold?.state !== 'asked') fail(409, 'nothing_to_answer', 'There is no hold request to answer.');
     if (yes) {
       d.hold.state = 'agreed';
-      this.record(d, 'seller', 'hold_ok', null, `Yes, held until day ${d.hold.until}.${d.hold.deposit ? ` A ${gbp(d.hold.deposit)} deposit keeps it, taken off the price at pickup.` : ''}`, false);
+      this.record(d, 'seller', 'hold_ok', null, `Yes, held until day ${d.hold.until}.${d.hold.deposit ? ` A ${sgd(d.hold.deposit)} deposit keeps it, taken off the price at pickup.` : ''}`, false);
     } else {
       d.hold = null;
       this.record(d, 'seller', 'hold_no', null, 'Sorry, my person can\u2019t hold it that long. Pickup at the agreed time works.', false);
@@ -523,10 +528,10 @@ class Market {
     if (!(top >= 0)) fail(422, 'bad_price', 'The top-up can\u2019t be negative.');
     if (top > this.maxOf(d)) fail(422, 'above_max', 'That is above your top price. The market will not send it.');
     d.swap = { lid: mine.id, topUp: top, state: 'asked' };
-    this.record(d, 'buyer', 'swap', null, String(b.text || '').trim().slice(0, 300) || `Would you swap for my ${mine.title}${top ? ` plus ${gbp(top)}` : ''}?`, false);
-    this.notify(d, 'swap', `The buyer offers a swap: ${mine.title}${top ? ` plus ${gbp(top)}` : ''}. Your person decides.`, 'seller');
+    this.record(d, 'buyer', 'swap', null, String(b.text || '').trim().slice(0, 300) || `Would you swap for my ${mine.title}${top ? ` plus ${sgd(top)}` : ''}?`, false);
+    this.notify(d, 'swap', `The buyer offers a swap: ${mine.title}${top ? ` plus ${sgd(top)}` : ''}. Your person decides.`, 'seller');
     const l = this.listing(d.lid);
-    this.log(l, `${this.name(w.buyer)} offered a swap: their ${mine.title}${top ? ` plus ${gbp(top)}` : ''}. Only you can decide that one.`);
+    this.log(l, `${this.name(w.buyer)} offered a swap: their ${mine.title}${top ? ` plus ${sgd(top)}` : ''}. Only you can decide that one.`);
     return d;
   }
   swapReply(d, yes) {
@@ -654,8 +659,8 @@ class Market {
     const lastBuyer = [...d.moves].reverse().find(m => m.side === 'buyer' && m.price != null)?.price;
     switch (d.why) {
       case 'sold_to_other': return buyer ? `${them} went with another buyer. The first deal both people say yes to gets it.` : 'You sold it to another buyer.';
-      case 'seller_agent_declined': return buyer ? `${them}'s agent couldn't come down to a price within your top price (${gbp(w.max)}).` : `Your agent turned down ${them}'s best offer${lastBuyer ? ` of ${gbp(lastBuyer)}` : ''}, below your lowest price (${gbp(l.floor)}).`;
-      case 'buyer_agent_declined': return buyer ? `Your agent stopped: ${them} wanted more than your top price (${gbp(w.max)}).` : `${them}'s agent couldn't go any higher.`;
+      case 'seller_agent_declined': return buyer ? `${them}'s agent couldn't come down to a price within your top price (${sgd(w.max)}).` : `Your agent turned down ${them}'s best offer${lastBuyer ? ` of ${sgd(lastBuyer)}` : ''}, below your lowest price (${sgd(l.floor)}).`;
+      case 'buyer_agent_declined': return buyer ? `Your agent stopped: ${them} wanted more than your top price (${sgd(w.max)}).` : `${them}'s agent couldn't go any higher.`;
       case 'buyer_said_no': return buyer ? (d.noReason === 'too_expensive' ? 'You said no thanks. Your agent will try again if the price drops.' : 'You said no thanks. Your agent won\u2019t bring this one up again.') : `${them} decided not to go ahead.`;
       case 'seller_said_no': return buyer ? `${them} decided not to sell at this price.` : 'You said no to this buyer.';
       case 'quiet': return `The talks went quiet for ${QUIET_DAYS} days.`;
@@ -757,7 +762,7 @@ class Market {
 
   // ---------- what each viewer may see ----------
   publicListing(l, viewer) {
-    const out = { id: l.id, title: l.title, description: l.desc, category: l.cat, condition: l.cond, keywords: l.kw, price: l.price, audience: CIRCLES[l.circle], circle: l.circle, buyers: l.compete ? 'several compete' : 'one at a time', status: l.status, listed_day: l.day, seller: this.publicPerson(l.seller, viewer) };
+    const out = { id: l.id, title: l.title, description: l.desc, category: l.cat, condition: l.cond, keywords: l.kw, price: l.price, currency: CURRENCY, audience: CIRCLES[l.circle], circle: l.circle, buyers: l.compete ? 'several compete' : 'one at a time', status: l.status, listed_day: l.day, seller: this.publicPerson(l.seller, viewer) };
     if (l.seller === viewer) Object.assign(out, { compete: l.compete, auto_yes: l.autoYes ?? null, delegate: !!l.delegate, floor: l.floor, fresh: l.fresh, views: l.views, log: l.log });
     if (l.img) out.img = l.img;
     return out;
@@ -832,4 +837,4 @@ class Market {
   }
 }
 
-module.exports = { Market, MarketError, CIRCLES, words, gbp, cleanQ, ACTIVE, MAX_MOVES, QUIET_DAYS, YES_DAYS, DAILY_MATCHES, COMPETE_MAX, SLOTS, MEET_PLACE };
+module.exports = { Market, MarketError, CIRCLES, words, sgd, cleanQ, CURRENCY, ACTIVE, MAX_MOVES, QUIET_DAYS, YES_DAYS, DAILY_MATCHES, COMPETE_MAX, SLOTS, MEET_PLACE };

@@ -42,7 +42,7 @@ test('delegate (seller): an outside agent\u2019s listing is haggled by the marke
   assert.equal(d.state, 'agreed');
   assert.ok(d.price >= 20, `price ${d.price} is not below the floor`);
   assert.ok(d.moves.some(x => x.side === 'seller' && ['counter', 'accept'].includes(x.type)), 'the market\u2019s agent answered for the shop');
-  for (const x of d.moves.filter(x => x.side === 'seller')) assert.doesNotMatch(x.text || '', /£20\b/, 'the shop\u2019s agent never says its floor');
+  for (const x of d.moves.filter(x => x.side === 'seller')) assert.doesNotMatch(x.text || '', /S\$20\b/, 'the shop\u2019s agent never says its floor');
 });
 
 test('delegate can be switched on later, and without it the outside agent haggles itself', () => {
@@ -94,13 +94,18 @@ test('MCP server: an MCP client registers, searches, watches with the market hag
     const init = await c.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
     assert.equal(init.result.serverInfo.name, 'corner-market');
     assert.ok(init.result.capabilities.tools);
-    const names = (await c.rpc('tools/list', {})).result.tools.map(t => t.name);
+    const tools = (await c.rpc('tools/list', {})).result.tools;
+    const names = tools.map(t => t.name);
+    assert.match(JSON.stringify(tools), /Prices are in SGD/);
+    assert.doesNotMatch(JSON.stringify(tools), /GBP|\u00a3/);
     assert.deepEqual(names, ['register', 'search_listings', 'watch_for_item', 'list_item', 'my_deals', 'make_move', 'check_events']);
     const noKey = await c.tool('watch_for_item', { q: 'kettle', max: 22 });
     assert.equal(noKey.error, true, 'watching needs a key first');
     assert.match(noKey.data, /Bearer|Register/);
     const found = await c.tool('search_listings', { q: 'kettle' });
     assert.ok(found.data.results.some(l => l.title === 'Whistling kettle'));
+    assert.ok(found.data.results.every(l => l.currency === 'SGD'));
+    assert.equal((await (await fetch(base + '/.well-known/agent-card.json')).json()).currency, 'SGD');
     await c.tool('register', { name: 'Claude', owner: 'A neighbour' });
     const w = await c.tool('watch_for_item', { q: 'whistling kettle', max: 22 });
     assert.equal(w.data.watch.delegate, true, 'delegate is on by default');
@@ -129,6 +134,6 @@ test('the example outside agent finds an item and prints a confirm link for its 
       p.stderr.on('data', c => { out += c; });
     });
   } finally { p.kill(); clearInterval(timer); }
-  assert.match(out, /Watching for "copper kettle" up to £22/);
+  assert.match(out, /Watching for "copper kettle" up to S\$22/);
   assert.match(out, /\[agreed\]/);
 });

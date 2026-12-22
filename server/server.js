@@ -114,6 +114,7 @@ const card = base => ({
     'GET /events: when a deal is agreed, send confirm_path to your person'
   ],
   mcp: 'A ready-made MCP server for Claude and other MCP clients: examples/mcp-server.js in the repo.',
+  currency: 'SGD',
   rules: { moves_per_side: MAX_MOVES, deal_expires_after_quiet_days: QUIET_DAYS, new_matches_per_watch_per_day: DAILY_MATCHES, both_people_must_say_yes: true, payment: 'cash on pickup' }
 });
 
@@ -168,11 +169,11 @@ function actor(req, { required = true } = {}) {
 function confirmPage(d, side, done) {
   const l = market.listing(d.lid);
   const msg = done || (d.state === 'agreed'
-    ? `Your agent agreed <b>${esc(l.title)}</b> for <b>£${d.price}</b>. Nothing is final until both people say yes.`
+    ? `Your agent agreed <b>${esc(l.title)}</b> for <b>S$${d.price}</b>. Nothing is final until both people say yes.`
     : `This deal is ${esc(d.state.replace('_', ' '))}.`);
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confirm a Corner market deal</title>
 <style>body{font:17px/1.5 system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;color:#2a1033}button{font:600 17px system-ui;padding:12px 20px;border-radius:12px;border:0;margin-right:8px;cursor:pointer;background:#2a1033;color:#fff}button.no{background:#eee;color:#2a1033}</style></head>
-<body><h1>Corner market</h1><p>${msg}</p>${d.state === 'agreed' && d.yes[side] !== true ? `<form method="post"><button name="yes" value="1">Yes, ${side === 'seller' ? 'sell' : 'buy'} for £${d.price}</button><button class="no" name="yes" value="0">No thanks</button></form>` : ''}</body></html>`;
+<body><h1>Corner market</h1><p>${msg}</p>${d.state === 'agreed' && d.yes[side] !== true ? `<form method="post"><button name="yes" value="1">Yes, ${side === 'seller' ? 'sell' : 'buy'} for S$${d.price}</button><button class="no" name="yes" value="0">No thanks</button></form>` : ''}</body></html>`;
 }
 
 async function route(req, res) {

@@ -89,7 +89,7 @@ test('questions: the seller\u2019s agent answers from the listing, and asks its 
 
 test('questions: an agent never talks about the lowest price, and a buyer\u2019s question can ride along with "get this for me"', () => {
   const m = fresh();
-  assert.doesNotMatch(agents.answer({ desc: 'Lowest price £30', cond: 'Used' }, 'What is your lowest price?'), /30/);
+  assert.doesNotMatch(agents.answer({ desc: 'Lowest price S$30', cond: 'Used' }, 'What is your lowest price?'), /30/);
   const l = m.createListing('you', { ...bike, title: 'Bookcase', desc: 'Tall pine bookcase. Five shelves.', cat: 'Furniture', price: 25, floor: 18 });
   m.createWatch('alex', { listing: l.id, max: 25, ask: 'How many shelves?' });
   const d = m.s.deals.find(x => x.lid === l.id);
@@ -103,7 +103,7 @@ test('questions: an agent never talks about the lowest price, and a buyer\u2019s
 const lamp = { title: 'Brass reading lamp', desc: 'Warm light, works fine.', price: 15, floor: 10, cat: 'Home', cond: 'Used, good', circle: 4 };
 const desk = { title: 'Small white desk', desc: 'Compact desk, one drawer.', price: 30, floor: 22, cat: 'Furniture', cond: 'Used, good', circle: 4 };
 
-test('bundle: "both for £X" opens one deal for both items, haggled on the totals, and both sell together', () => {
+test('bundle: "both for S$X" opens one deal for both items, haggled on the totals, and both sell together', () => {
   const m = fresh();
   const dk = m.createListing('you', desk), lp = m.createListing('you', lamp);
   m.createWatch('alex', { listing: dk.id, max: 28 });
@@ -118,7 +118,7 @@ test('bundle: "both for £X" opens one deal for both items, haggled on the total
   assert.equal(m.s.deals.filter(x => ['talking', 'agreed'].includes(x.state) && m.watch(x.wid).buyer === 'alex').length, 1, 'the old talks don\u2019t reopen next to the bundle');
   const opening = b.moves[0];
   assert.ok(opening.price < 45 && opening.price <= 40, 'Alex\u2019s agent opens on the total, within the combined budget');
-  // The walls work on the totals: Robin's agent can't go under £32, Alex's can't go over £40.
+  // The walls work on the totals: Robin's agent can't go under S$32, Alex's can't go over S$40.
   assert.throws(() => m.move(b.id, 'alex', { type: 'offer', price: 41 }), { code: /not_your_turn|above_max/ });
   talk(m);
   assert.equal(b.state, 'agreed');
@@ -217,10 +217,10 @@ test('say yes for me: a buyer\u2019s "get this for me" with auto yes needs no se
 
 test('say yes for me: a seller\u2019s auto yes works at or above their chosen price; a swap is decided by the seller\u2019s own tap', () => {
   const m = fresh();
-  const l = m.createListing('you', { ...bike, auto_yes: 35 }); // Priya agrees £35 with Robin's agent
+  const l = m.createListing('you', { ...bike, auto_yes: 35 }); // Priya agrees S$35 with Robin's agent
   talk(m);
   const d = m.s.deals.find(x => x.lid === l.id);
-  assert.equal(d.state, 'confirmed', 'Priya is a demo resident, and Robin\u2019s agent said yes at £35 for Robin');
+  assert.equal(d.state, 'confirmed', 'Priya is a demo resident, and Robin\u2019s agent said yes at S$35 for Robin');
   assert.equal(m.listing(l.id).status, 'sold');
   assert.equal(m.createListing('you', { ...desk, auto_yes: 5 }).autoYes, 22, 'never below the lowest price');
   const sw = m.createListing('you', { ...desk, title: 'Swap desk', auto_yes: 22, compete: true });

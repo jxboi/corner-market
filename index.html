@@ -200,7 +200,7 @@ dialog h2{font-size:20px;margin-bottom:4px}
   <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="feedQ" type="search" placeholder="Search around you" aria-label="Search listings around you"></div>
   <div class="card">
    <h3><label for="want" style="all:inherit">Have your agent watch for something</label></h3>
-   <div class="inline" style="margin-top:10px"><input id="want" placeholder="e.g. a desk, under £40"><button id="addWant">Watch</button></div>
+   <div class="inline" style="margin-top:10px"><input id="want" placeholder="e.g. a desk, under S$40"><button id="addWant">Watch</button></div>
    <div class="chips" id="wantEx"></div>
    <p class="muted" id="wantState" style="margin:8px 0 0" aria-live="polite"></p>
    <div id="myWants" style="margin-top:6px"></div>
@@ -226,7 +226,7 @@ dialog h2{font-size:20px;margin-bottom:4px}
   </div>
   <div class="card">
    <h3>Connect Claude</h3>
-   <p class="muted" style="margin:4px 0 0">Add this to Claude Desktop or Claude Code, then ask: “find me a kids bike under £50”. The market’s own agent haggles for it, and you get a link to say yes.</p>
+   <p class="muted" style="margin:4px 0 0">Add this to Claude Desktop or Claude Code, then ask: “find me a kids bike under S$50”. The market’s own agent haggles for it, and you get a link to say yes.</p>
    <pre id="mcpCfg"></pre>
    <button type="button" class="ghost" data-copy="mcpCfg">Copy</button>
   </div>
@@ -285,7 +285,7 @@ dialog h2{font-size:20px;margin-bottom:4px}
 {
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const gbp=n=>'£'+Math.round(n);
+const sgd=n=>'S$'+Math.round(n);
 const CIRCLES={1:'Family only',2:'Friends and family',3:'My street',4:'Whole neighbourhood'};
 
 // ---------- demo data ----------
@@ -386,9 +386,9 @@ async function agentDescribe(note,floor,imgBlob,answers=[]){
    if(imgBlob){try{const lim=await sample.limits();if(lim.images)opts.images=[imgBlob];}catch(e){}}
    if(note||opts.images){
    const v=await sample.json(
-`You are a friendly personal selling agent for a neighbourhood second-hand marketplace in the UK. Work out what the item is from the seller's ${opts.images?'photo and ':''}note and write the listing.
+`You are a friendly personal selling agent for a neighbourhood second-hand marketplace in Singapore. Work out what the item is from the seller's ${opts.images?'photo and ':''}note and write the listing.
 Be honest: mention any faults they mention or that are visible, invent no facts. Keep the description to 2-3 short sentences, warm and plain.
-Suggest a fair second-hand price in GBP for selling locally, a realistic range, and a lowest acceptable price around 70-80% of it.
+Suggest a fair second-hand price in SGD for selling locally, a realistic range, and a lowest acceptable price around 70-80% of it.
 Pick a category from: ${CATS().join(', ')}, Other. Write 3-6 lowercase search keywords.
 ${answers.length?'The seller answered: '+answers.map(a=>a.q+' '+a.a).join('; ')+'. Ask no more questions.':'If the answers would really change the listing or price, ask at most 3 quick questions with 2-4 short tap-able answers each.'}
 Seller's note: """${note||'(photo only)'}"""
@@ -410,19 +410,19 @@ Reply with JSON only: {"title":string,"description":string,"category":string,"co
  const c=answers.find(a=>a.q===COND_Q.q),[k,cond]=c?COND_K[c.a]||[1,g.cond]:[1,g.cond];
  const price=Math.max(1,Math.round(g.price*k));
  const desc=`${title}${rest?', '+rest:''}.${c?' Condition: '+cond.toLowerCase()+'.':''} Ready to collect locally, message me with any questions.`;
- return{title,desc,cat:g.cat,cond,price,low:Math.round(price*.8),high:Math.round(price*1.2),floor:floor||Math.round(price*.75),reason:`Similar ${g.cat.toLowerCase()} go for about ${gbp(price)} round here.`,kw,qs:answers.length?[]:[COND_Q],by:'quick mode'};
+ return{title,desc,cat:g.cat,cond,price,low:Math.round(price*.8),high:Math.round(price*1.2),floor:floor||Math.round(price*.75),reason:`Similar ${g.cat.toLowerCase()} go for about ${sgd(price)} round here.`,kw,qs:answers.length?[]:[COND_Q],by:'quick mode'};
 }
 
 async function agentParseWant(text){
- const m=text.match(/£\s?(\d+)/)||text.match(/under\s+(\d+)/i);
+ const m=text.match(/(?:\bSGD|\$)\s?(\d[\d,]*)/i)||text.match(/(\d[\d,]*)\s?(?:SGD|dollars?|bucks)\b/i)||text.match(/\b(?:under|below|max|up to)\s+(\d[\d,]*)/i);
  const g=guess(text);
- const fallback={q:text,words:words(text).filter(w=>w.length>2&&!['for','the','and','under','with','my','some'].includes(w)),cat:g.cat==='Other'?'':g.cat,max:m?+m[1]:g.price};
+ const fallback={q:text,words:words(text).filter(w=>w.length>2&&!['for','the','and','under','with','my','some','max','sgd','dollar','dollars','bucks'].includes(w)),cat:g.cat==='Other'?'':g.cat,max:m?+m[1].replace(/,/g,''):g.price};
  const sv=await serverAI('/api/agent/want',{text,categories:[...new Set(CATALOG.map(c=>c.cat))]});
  if(sv&&Array.isArray(sv.words))return{q:text,words:sv.words,cat:sv.category||'',max:+sv.max||fallback.max};
  if(!sample)return fallback;
  try{
-  const v=await sample.json(`A shopper told their personal buying agent what to watch for on a UK neighbourhood second-hand market: """${text}"""
-Return JSON only: {"words":[lowercase single-word keywords incl. synonyms, max 8],"category":one of ${[...new Set(CATALOG.map(c=>c.cat))].join(', ')} or "","max":number in GBP (their budget, or a sensible second-hand price if none given)}`,{modelTier:'quick'});
+  const v=await sample.json(`A shopper told their personal buying agent what to watch for on a Singapore neighbourhood second-hand market: """${text}"""
+Return JSON only: {"words":[lowercase single-word keywords incl. synonyms, max 8],"category":one of ${[...new Set(CATALOG.map(c=>c.cat))].join(', ')} or "","max":number in SGD (their budget, or a sensible second-hand price if none given)}`,{modelTier:'quick'});
   if(v&&Array.isArray(v.words))return{q:text,words:v.words.map(w=>String(w).toLowerCase()),cat:v.category||'',max:+v.max||fallback.max};
  }catch(e){}
  return fallback;
@@ -441,9 +441,9 @@ function findMatches(){
     const d={id:++seq,lid:l.id,wid:w.id,stage:'talking',msgs:[],offer:null,day:S.day};
     const offer=l.price<=w.max?Math.round(l.price*.85):Math.min(Math.round(w.max*.85),w.max-1);
     d.offer=offer;
-    d.msgs.push({from:'b',text:`Hi, I'm ${w.who==='you'?'your agent':agentOf(w.who)}. Is "${l.title}" still available? We could do ${gbp(offer)}.`});
+    d.msgs.push({from:'b',text:`Hi, I'm ${w.who==='you'?'your agent':agentOf(w.who)}. Is "${l.title}" still available? We could do ${sgd(offer)}.`});
     S.deals.push(d);
-    logL(l,'agent',`${PEOPLE[w.who].name}'s agent got in touch and offered ${gbp(offer)}.`);
+    logL(l,'agent',`${PEOPLE[w.who].name}'s agent got in touch and offered ${sgd(offer)}.`);
    }
   }
  }
@@ -453,20 +453,20 @@ function stepDeal(d){
  if(!l||!w||d.stage!=='talking')return;
  const last=d.msgs[d.msgs.length-1];
  if(last.from==='b'){
-  if(d.offer>=l.price){d.msgs.push({from:'s',text:`Yes, ${gbp(d.offer)} works. I'll check with ${l.seller==='you'?'you':PEOPLE[l.seller].name}.`});agree(d,l,w);}
-  else if(d.final){if(d.offer>=l.floor){d.msgs.push({from:'s',text:`Fair enough, ${gbp(d.offer)} it is.`});agree(d,l,w);}else{d.stage='no deal';d.msgs.push({from:'s',text:`Sorry, we can't go that low. Good luck with the search!`});logL(l,'agent',`No deal with ${agentOf(w.who)} (too low).`);}}
-  else if(d.offer>=l.floor){let c=Math.round((d.offer+l.price)/2);if(c<=l.floor)c=Math.min(l.price,l.floor+1);d.counter=c;d.msgs.push({from:'s',text:`Could you meet in the middle at ${gbp(c)}?`});}
-  else{const c=Math.min(l.price,Math.max(l.floor+1,Math.round(l.price*.9)));d.counter=c;d.msgs.push({from:'s',text:`That's a bit low for us, sorry. Could you do ${gbp(c)}?`});}
+  if(d.offer>=l.price){d.msgs.push({from:'s',text:`Yes, ${sgd(d.offer)} works. I'll check with ${l.seller==='you'?'you':PEOPLE[l.seller].name}.`});agree(d,l,w);}
+  else if(d.final){if(d.offer>=l.floor){d.msgs.push({from:'s',text:`Fair enough, ${sgd(d.offer)} it is.`});agree(d,l,w);}else{d.stage='no deal';d.msgs.push({from:'s',text:`Sorry, we can't go that low. Good luck with the search!`});logL(l,'agent',`No deal with ${agentOf(w.who)} (too low).`);}}
+  else if(d.offer>=l.floor){let c=Math.round((d.offer+l.price)/2);if(c<=l.floor)c=Math.min(l.price,l.floor+1);d.counter=c;d.msgs.push({from:'s',text:`Could you meet in the middle at ${sgd(c)}?`});}
+  else{const c=Math.min(l.price,Math.max(l.floor+1,Math.round(l.price*.9)));d.counter=c;d.msgs.push({from:'s',text:`That's a bit low for us, sorry. Could you do ${sgd(c)}?`});}
  }else{
-  if(d.counter<=w.max){d.offer=d.counter;d.msgs.push({from:'b',text:`${gbp(d.counter)} works for us. Deal.`});agree(d,l,w);}
-  else if(!d.final&&w.max-1>d.offer){d.offer=w.max-1;d.final=true;d.msgs.push({from:'b',text:`We can stretch to ${gbp(d.offer)}, and that's our best. Would that work?`});}
+  if(d.counter<=w.max){d.offer=d.counter;d.msgs.push({from:'b',text:`${sgd(d.counter)} works for us. Deal.`});agree(d,l,w);}
+  else if(!d.final&&w.max-1>d.offer){d.offer=w.max-1;d.final=true;d.msgs.push({from:'b',text:`We can stretch to ${sgd(d.offer)}, and that's our best. Would that work?`});}
   else{d.stage='no deal';d.msgs.push({from:'b',text:'That\u2019s more than we can do, sorry. Good luck with the sale!'});}
  }
 }
 function agree(d,l,w){
  d.stage='agreed';d.price=d.offer;
  d.ok={s:l.seller!=='you',b:w.who!=='you'}; // demo neighbours say yes straight away
- logL(l,'agent',`Agreed ${gbp(d.price)} with ${PEOPLE[w.who].name}'s agent. Waiting for both people to say yes.`);
+ logL(l,'agent',`Agreed ${sgd(d.price)} with ${PEOPLE[w.who].name}'s agent. Waiting for both people to say yes.`);
  if(l.seller==='you'||w.who==='you')toast('Your agent agreed a deal. Say yes in Deals.');
 }
 function keepFresh(){
@@ -478,7 +478,7 @@ function keepFresh(){
   const talking=S.deals.some(d=>d.lid===l.id&&d.stage!=='no deal');
   if(age>=2&&!talking&&l.price>l.floor&&age%2===0){
    const np=Math.max(l.floor,Math.round(l.price*.9));
-   logL(l,'agent',`No offers in ${age} days, so I lowered the price from ${gbp(l.price)} to ${gbp(np)}.`);
+   logL(l,'agent',`No offers in ${age} days, so I lowered the price from ${sgd(l.price)} to ${sgd(np)}.`);
    l.price=np;
   }
   if(l.seller==='you'&&age===1&&!l.asked){
@@ -532,17 +532,17 @@ function moreHTML(d,you,other){
  const l=S.listings.find(x=>x.id===d.lid);
  if(you==='s'){
   let h='';
-  if(d.swap?.state==='asked')h+=`<div class="note"><b>${esc(other)} offers a swap:</b> their ${esc(d.swap.listing.title)} (listed at ${gbp(d.swap.listing.price)})${d.swap.top_up?` plus ${gbp(d.swap.top_up)}`:''}, instead of cash.<div class="acts"><button data-swapok="${d.id}">Accept swap</button><button class="link" data-swapno="${d.id}" style="flex:none">No, cash only</button></div></div>`;
-  if(d.hold?.state==='asked')h+=`<div class="note"><b>${esc(other)} asks you to hold it</b> until day ${d.hold.until}${d.hold.deposit?`, with a ${gbp(d.hold.deposit)} deposit`:''}. That\u2019s longer than you let your agent agree.<div class="acts"><button data-holdok="${d.id}">OK, hold it</button><button class="link" data-holdno="${d.id}" style="flex:none">No</button></div></div>`;
+  if(d.swap?.state==='asked')h+=`<div class="note"><b>${esc(other)} offers a swap:</b> their ${esc(d.swap.listing.title)} (listed at ${sgd(d.swap.listing.price)})${d.swap.top_up?` plus ${sgd(d.swap.top_up)}`:''}, instead of cash.<div class="acts"><button data-swapok="${d.id}">Accept swap</button><button class="link" data-swapno="${d.id}" style="flex:none">No, cash only</button></div></div>`;
+  if(d.hold?.state==='asked')h+=`<div class="note"><b>${esc(other)} asks you to hold it</b> until day ${d.hold.until}${d.hold.deposit?`, with a ${sgd(d.hold.deposit)} deposit`:''}. That\u2019s longer than you let your agent agree.<div class="acts"><button data-holdok="${d.id}">OK, hold it</button><button class="link" data-holdno="${d.id}" style="flex:none">No</button></div></div>`;
   return h;
  }
  let h='';
- if(d.swap?.state==='asked')h+=`<p class="note">You offered your ${esc(d.swap.listing.title)}${d.swap.top_up?` plus ${gbp(d.swap.top_up)}`:''}. Waiting for ${esc(other)} to decide.</p>`;
+ if(d.swap?.state==='asked')h+=`<p class="note">You offered your ${esc(d.swap.listing.title)}${d.swap.top_up?` plus ${sgd(d.swap.top_up)}`:''}. Waiting for ${esc(other)} to decide.</p>`;
  if(d.hold?.state==='asked')h+=`<p class="note">You asked ${esc(other)} to hold it until day ${d.hold.until}. Waiting for them.</p>`;
  const opts=[];
  if(d.stage==='talking'&&!d.swap){
   const more=S.listings.filter(x=>x.seller===l.seller&&x.status==='live'&&x.id!==l.id&&!(d.bundle?.items||[]).some(i=>i.id===x.id));
-  if(more.length)opts.push(`<p class="q">Add another of ${esc(other)}\u2019s items</p><div class="chips">${more.map(x=>`<button type="button" data-bundle="${x.id}" data-deal="${d.id}">+ ${esc(x.title)} · ${gbp(x.price)}</button>`).join('')}</div>`);
+  if(more.length)opts.push(`<p class="q">Add another of ${esc(other)}\u2019s items</p><div class="chips">${more.map(x=>`<button type="button" data-bundle="${x.id}" data-deal="${d.id}">+ ${esc(x.title)} · ${sgd(x.price)}</button>`).join('')}</div>`);
   const mine=S.listings.filter(x=>x.seller==='you'&&x.status==='live');
   if(mine.length)opts.push(`<p class="q">Offer a swap instead of cash</p><div class="chips">${mine.map(x=>`<button type="button" data-swap="${x.id}" data-deal="${d.id}">⇄ ${esc(x.title)}</button>`).join('')}</div>`);
  }
@@ -550,8 +550,8 @@ function moreHTML(d,you,other){
  if(opts.length)h+=`<details class="fold" data-k="more${d.id}"><summary>More options</summary>${opts.join('')}</details>`;
  return h;
 }
-const holdLine=d=>d.hold?.state==='agreed'?`<p class="pk"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:2px"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Held until day ${d.hold.until}${d.hold.deposit?` · ${gbp(d.hold.deposit)} deposit, off the price at pickup`:''}</span></p>`:'';
-const swapLine=d=>d.swap?.state==='agreed'?`<p class="pk">⇄ <span>Swap for ${esc(d.swap.listing.title)}${d.swap.top_up?` plus ${gbp(d.swap.top_up)}`:''}</span></p>`:'';
+const holdLine=d=>d.hold?.state==='agreed'?`<p class="pk"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:2px"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Held until day ${d.hold.until}${d.hold.deposit?` · ${sgd(d.hold.deposit)} deposit, off the price at pickup`:''}</span></p>`:'';
+const swapLine=d=>d.swap?.state==='agreed'?`<p class="pk">⇄ <span>Swap for ${esc(d.swap.listing.title)}${d.swap.top_up?` plus ${sgd(d.swap.top_up)}`:''}</span></p>`:'';
 const questionNeedsYou=d=>!!(d.question&&S.listings.find(x=>x.id===d.lid)?.seller==='you');
 function questionHTML(d,you,other){
  if(!SERVER||!you)return'';
@@ -580,8 +580,8 @@ function sellerStatus(l){
  if(l.status==='paused')return['Paused, hidden from buyers',''];
  const ds=dealsOn(l.id);
  const yes=ds.find(d=>d.stage==='agreed'&&!d.ok?.s);
- if(yes)return[`${gbp(yes.price)} agreed. Needs your yes`,'hot'];
- const ag=ds.find(d=>d.stage==='agreed');if(ag)return[`${gbp(ag.price)} agreed. Waiting for the buyer`,''];
+ if(yes)return[`${sgd(yes.price)} agreed. Needs your yes`,'hot'];
+ const ag=ds.find(d=>d.stage==='agreed');if(ag)return[`${sgd(ag.price)} agreed. Waiting for the buyer`,''];
  const t=ds.filter(d=>d.stage==='talking').length;
  if(t)return[`Your agent is talking to ${t} buyer${t>1?'s':''}`,''];
  return[`${l.views} views · ${CIRCLES[l.circle]}`,''];
@@ -590,7 +590,7 @@ function buyerStatus(l){
  const sub=`${PEOPLE[l.seller]?.name||'Neighbour'} · ${l.cond}`;
  if(!SERVER)return[sub,''];
  const d=S.deals.filter(d=>d.lid===l.id&&S.wants.find(w=>w.id===d.wid)?.who==='you').find(x=>x.stage==='talking'||x.stage==='agreed');
- if(d)return d.stage==='talking'?['Your agent is talking to the seller','']:d.ok.b?[`${gbp(d.price)} agreed. Waiting for the seller`,'']:[`${gbp(d.price)} agreed. Say yes in Deals`,'hot'];
+ if(d)return d.stage==='talking'?['Your agent is talking to the seller','']:d.ok.b?[`${sgd(d.price)} agreed. Waiting for the seller`,'']:[`${sgd(d.price)} agreed. Say yes in Deals`,'hot'];
  if(S.wants.some(w=>w.who==='you'&&!w.done&&w.listing===l.id))return['Your agent is waiting its turn',''];
  return[sub,''];
 }
@@ -598,12 +598,12 @@ function buyerAction(l){
  if(!SERVER)return'';
  const busy=S.deals.some(d=>d.lid===l.id&&S.wants.find(w=>w.id===d.wid)?.who==='you'&&(d.stage==='talking'||d.stage==='agreed'))||S.wants.some(w=>w.who==='you'&&!w.done&&w.listing===l.id);
  if(busy)return'';
- if(getting===l.id)return`<form class="get" data-getform="${l.id}"><label for="gMax">Most you'd pay, £</label>
+ if(getting===l.id)return`<form class="get" data-getform="${l.id}"><label for="gMax">Most you'd pay, S$</label>
  <div class="inline"><input id="gMax" type="number" min="1" inputmode="decimal" value="${l.price}"><button type="submit">Go</button></div>
  <label class="switch"><input type="checkbox" id="gAuto" checked> Say yes for me at or under this price</label>
  <input id="gAsk" maxlength="200" placeholder="Question for the seller (optional)" aria-label="Question for the seller (optional)">
  <p class="hint">Kept secret. Your agent haggles below it. <button type="button" class="link" data-getcancel="1" style="padding:0 4px;min-height:0">Cancel</button></p></form>`;
- return`<button class="wide" data-get1="${l.id}">Get it for ${gbp(l.price)} or less</button><button class="link wide" data-get="${l.id}">Set my own price or ask a question</button>`;
+ return`<button class="wide" data-get1="${l.id}">Get it for ${sgd(l.price)} or less</button><button class="link wide" data-get="${l.id}">Set my own price or ask a question</button>`;
 }
 function listingCard(l,opts={}){
  const [st,hot]=opts.mine?sellerStatus(l):buyerStatus(l);
@@ -611,11 +611,11 @@ function listingCard(l,opts={}){
  const logHTML=e=>`<li><b>Day ${e.day}.</b> ${esc(e.text)}</li>`;
  return `<details class="item" data-k="${opts.mine?'m':'f'}${l.id}"><summary>
  ${thumb(l)}<span><span class="ttl">${esc(l.title)}</span><span class="sub ${hot}" style="display:block">${esc(st)}</span></span>
- <span class="amt">${gbp(l.price)}${l.status==='sold'?'<span class="tag ok">Sold</span>':''}</span></summary>
+ <span class="amt">${sgd(l.price)}${l.status==='sold'?'<span class="tag ok">Sold</span>':''}</span></summary>
  <div class="body">
  ${l.img?`<img class="big" src="${l.img}" alt="">`:''}
  <p>${esc(l.desc)}</p>
- ${opts.mine?`<p class="muted">${esc(l.cond)} · ${esc(CIRCLES[l.circle])}${l.compete?' · buyers compete':''} · lowest ${gbp(l.floor)} <span title="Buyers never see this">(secret)</span></p>
+ ${opts.mine?`<p class="muted">${esc(l.cond)} · ${esc(CIRCLES[l.circle])}${l.compete?' · buyers compete':''} · lowest ${sgd(l.floor)} <span title="Buyers never see this">(secret)</span></p>
  ${l.status!=='sold'?`<label class="switch"><input type="checkbox" data-fresh="${l.id}" ${l.fresh?'checked':''}> Keep it fresh</label>
  <div class="acts"><button class="ghost" data-edit="${l.id}">Edit</button>
   ${l.status==='live'?`<button class="ghost" data-pause="${l.id}">Pause</button>`:l.status==='paused'?`<button class="ghost" data-pause="${l.id}">Relist</button>`:''}</div>`:''}
@@ -630,8 +630,8 @@ function editForm(l){
  return `<form class="edit" data-form="${l.id}">
  <label for="eTitle">Title</label><input id="eTitle" value="${esc(l.title)}">
  <label for="eDesc">Description</label><textarea id="eDesc" rows="3">${esc(l.desc)}</textarea>
- <div class="two"><div><label for="ePrice">Price, £</label><input id="ePrice" type="number" min="1" inputmode="decimal" value="${l.price}"></div>
- <div><label for="eFloor">Lowest, £</label><input id="eFloor" type="number" min="1" inputmode="decimal" value="${l.floor}"></div></div>
+ <div class="two"><div><label for="ePrice">Price, S$</label><input id="ePrice" type="number" min="1" inputmode="decimal" value="${l.price}"></div>
+ <div><label for="eFloor">Lowest, S$</label><input id="eFloor" type="number" min="1" inputmode="decimal" value="${l.floor}"></div></div>
  <div class="two"><div><label for="eCircle">Who can see it</label><select id="eCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===l.circle?' selected':''}>${v}</option>`).join('')}</select></div>
  <div><label for="eCompete">Buyers</label><select id="eCompete"><option value="0">One at a time</option><option value="1"${l.compete?' selected':''}>Several compete</option></select></div></div>
  <p class="err" id="eErr" hidden></p>
@@ -639,9 +639,9 @@ function editForm(l){
 }
 // Lowest price can't be above the asking price: say so instead of quietly changing it.
 function priceError(price,floor){
- if(!(price>0))return'Set a price above £0.';
- if(!(floor>0))return'Set a lowest price above £0.';
- if(floor>price)return`Your lowest price (${gbp(floor)}) is above your asking price (${gbp(price)}). Lower it, or raise the price, so your agent has room to haggle.`;
+ if(!(price>0))return'Set a price above S$0.';
+ if(!(floor>0))return'Set a lowest price above S$0.';
+ if(floor>price)return`Your lowest price (${sgd(floor)}) is above your asking price (${sgd(price)}). Lower it, or raise the price, so your agent has room to haggle.`;
  return'';
 }
 function render(){
@@ -658,7 +658,7 @@ function render(){
  if(getting==null||forceFeed)setHTML($('feed'),feed.map(l=>listingCard(l,{buy:true})).join('')||`<div class="empty">${fq.length?'Nothing matches that yet. Ask your agent to watch for it above.':'Nothing listed around you yet.'}</div>`);
  forceFeed=false;
  renderWants();
- setHTML($('theirWants'),S.wants.filter(w=>w.who!=='you'&&!w.hidden).map(w=>`<li><b>${esc(PEOPLE[w.who]?.name||'Someone')}</b>${w.outside||PEOPLE[w.who]?.outside?' <span class="tag">outside agent</span>':''}: ${esc(w.q)}${!SERVER&&w.max?` <span class="muted">· up to ${gbp(w.max)}</span>`:''}</li>`).join('')||'<li class="muted">Nobody yet.</li>');
+ setHTML($('theirWants'),S.wants.filter(w=>w.who!=='you'&&!w.hidden).map(w=>`<li><b>${esc(PEOPLE[w.who]?.name||'Someone')}</b>${w.outside||PEOPLE[w.who]?.outside?' <span class="tag">outside agent</span>':''}: ${esc(w.q)}${!SERVER&&w.max?` <span class="muted">· up to ${sgd(w.max)}</span>`:''}</li>`).join('')||'<li class="muted">Nobody yet.</li>');
  forceMine=false;
  const ds=[...S.deals].reverse();
  const live=ds.filter(d=>d.stage==='talking'||d.stage==='agreed');
@@ -695,21 +695,21 @@ function dealCard(d){
  const whoLine=you==='s'?`Selling to ${esc(bN)}${PEOPLE[w.who].outside?' (outside agent)':''}`:you==='b'?`Buying from ${esc(sN)}`:`${esc(sN)} to ${esc(bN)}`;
  let note='';
  if(live&&you==='b'&&d.compete)note=`<p class="note">${d.others?`${d.others} other buyer${d.others>1?'s are':' is'} after this too. `:'Other buyers can go for this too. '}First deal you both say yes to wins.</p>`;
- if(live&&you==='s'&&d.rivals?.length)note=`<p class="note">Also interested: ${d.rivals.map(r=>`${esc(r.buyer)}${r.price?' '+gbp(r.price):''}${r.state==='agreed'&&r.buyer_said_yes?' (said yes)':r.state==='agreed'?' (agreed)':''}`).join(', ')}. First two-yes deal wins.</p>`;
+ if(live&&you==='s'&&d.rivals?.length)note=`<p class="note">Also interested: ${d.rivals.map(r=>`${esc(r.buyer)}${r.price?' '+sgd(r.price):''}${r.state==='agreed'&&r.buyer_said_yes?' (said yes)':r.state==='agreed'?' (agreed)':''}`).join(', ')}. First two-yes deal wins.</p>`;
  let main='';
  if(d.stage==='talking'&&!SERVER)main=`<p class="muted" style="margin:10px 0 0">Skip ahead a day to see the next reply.</p>`;
  if(d.stage==='agreed'){
   const autoMine=d.autoYes?.[you==='s'?'seller':'buyer'];
   const status=you?(youYes?`${autoMine?'Your agent said yes for you, within your price.':'Your yes is in.'} Waiting for ${esc(other)}.`:`${esc(other)} ${d.ok?.[them]?'said yes':'hasn\u2019t said yes yet'}${d.yesBy?` · say yes by day ${d.yesBy}`:''}`):`Seller ${d.ok.s?'said yes':'to say yes'} · buyer ${d.ok.b?'said yes':'to say yes'}`;
   const sw=d.swap?.state==='agreed';
-  main=`<div class="sum"><b>${sw?'Swap':gbp(d.price)}</b><span>${sw?(d.price?`plus ${gbp(d.price)} `:'')+'agreed':'agreed'}</span></div><p class="muted" style="margin:2px 0 0">${status}</p>${pickupHTML(d,you,other)}${holdLine(d)}${swapLine(d)}`;
+  main=`<div class="sum"><b>${sw?'Swap':sgd(d.price)}</b><span>${sw?(d.price?`plus ${sgd(d.price)} `:'')+'agreed':'agreed'}</span></div><p class="muted" style="margin:2px 0 0">${status}</p>${pickupHTML(d,you,other)}${holdLine(d)}${swapLine(d)}`;
   if(you&&!youYes)main+=noAsk===d.id
    ?`<p style="margin:12px 0 0;font-weight:600">Why not? It tells your agent what to do next.</p><div class="acts"><button class="ghost" data-nowhy="not_for_me" data-deal="${d.id}">Not for me</button><button class="ghost" data-nowhy="too_expensive" data-deal="${d.id}">Too pricey</button></div><button class="link" data-nocancel="1">Back</button>`
-   :`<div class="acts"><button data-yes="${d.id}">${sw?`Yes, swap${d.price?' + '+gbp(d.price):''}`:`Yes, ${you==='s'?'sell':'buy'} for ${gbp(d.price)}`}</button><button class="link" data-no="${d.id}" style="flex:none">No thanks</button></div>`;
+   :`<div class="acts"><button data-yes="${d.id}">${sw?`Yes, swap${d.price?' + '+sgd(d.price):''}`:`Yes, ${you==='s'?'sell':'buy'} for ${sgd(d.price)}`}</button><button class="link" data-no="${d.id}" style="flex:none">No thanks</button></div>`;
  }
  if(d.stage==='done'){
   const verb=you==='b'?'You bought it':you==='s'?'You sold it':'Sold';
-  main=`<div class="sum"><b>${gbp(d.price)}</b><span>${verb}${d.collected?', collected':''}. Cash on pickup.</span></div>`;
+  main=`<div class="sum"><b>${sgd(d.price)}</b><span>${verb}${d.collected?', collected':''}. Cash on pickup.</span></div>`;
   if(SERVER&&you&&!d.collected){
    main+=swapLine(d)+holdLine(d)+(pickupHTML(d,you,other)||`<p class="muted" style="margin:2px 0 0">Sort out pickup with ${esc(other)}${d.contactStreet&&!other.includes(d.contactStreet)?` (${esc(d.contactStreet)})`:''}.</p>`);
    main+=`<p class="hint">Need to change something? Message ${esc(other)}.</p>`;
@@ -734,8 +734,8 @@ function dealCard(d){
 const EX=['kids bike, blue, 20 inch wheels, bit of rust on the chain, my son outgrew it','grey 3 seater sofa, IKEA, cat-free home, small stain on one cushion','big box of Lego, mostly City sets, no instructions','set of Harry Potter books, paperback, good condition'];
 $('examples').innerHTML='<span class="muted" style="align-self:center">Try:</span>'+['Kids bike','Old sofa','Box of Lego','Books'].map((t,i)=>`<button type="button" data-ex="${i}">${t}</button>`).join('');
 $('examples').onclick=e=>{const b=e.target.closest('[data-ex]');if(b){$('note').value=EX[b.dataset.ex];$('note').focus();}};
-const WEX=['a desk for my daughter, under £40','camping tent, max £45','cordless drill'];
-$('wantEx').innerHTML=['Desk under £40','Tent, max £45','Cordless drill'].map((t,i)=>`<button type="button" data-w="${i}">${esc(t)}</button>`).join('');
+const WEX=['a desk for my daughter, under S$40','camping tent, max S$45','cordless drill'];
+$('wantEx').innerHTML=['Desk under S$40','Tent, max S$45','Cordless drill'].map((t,i)=>`<button type="button" data-w="${i}">${esc(t)}</button>`).join('');
 $('wantEx').onclick=e=>{const b=e.target.closest('[data-w]');if(b){$('want').value=WEX[b.dataset.w];$('want').focus();}};
 
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;show(b.dataset.tab);};
@@ -801,7 +801,7 @@ function renderDraft(){
  const qs=draft.qs||[];
  $('draft').innerHTML=`<div class="card">
  ${draft.img?`<img class="big" src="${draft.img}" alt="">`:''}
- <div class="sum" style="margin:0"><b id="pvPrice" style="font:800 30px Outfit,sans-serif;color:var(--plum)">${gbp(draft.price)}</b><span class="range" id="pvRange">${draft.low&&draft.high?`fair price ${gbp(draft.low)}\u2013${gbp(draft.high)}`:''}</span></div>
+ <div class="sum" style="margin:0"><b id="pvPrice" style="font:800 30px Outfit,sans-serif;color:var(--plum)">${sgd(draft.price)}</b><span class="range" id="pvRange">${draft.low&&draft.high?`fair price ${sgd(draft.low)}\u2013${sgd(draft.high)}`:''}</span></div>
  <h2 id="pvTitle" style="font-size:21px;margin-top:6px">${esc(draft.title)}</h2>
  <p id="pvDesc" style="margin:6px 0 0">${esc(draft.desc)}</p>
  <p class="hint" id="pvWhy">${esc(draft.reason||'')}</p>
@@ -813,11 +813,11 @@ function renderDraft(){
  <details class="more"><summary>Edit details</summary>
  <label for="dTitle">Title</label><input id="dTitle" value="${esc(draft.title)}">
  <label for="dDesc">Description</label><textarea id="dDesc" rows="3">${esc(draft.desc)}</textarea>
- <div class="two"><div><label for="dPrice">Price, £</label><input id="dPrice" type="number" inputmode="decimal" value="${Math.round(draft.price)}"></div>
- <div><label for="dFloor">Lowest, £ (secret)</label><input id="dFloor" type="number" inputmode="decimal" value="${Math.round(draft.floor)}"></div></div>
+ <div class="two"><div><label for="dPrice">Price, S$</label><input id="dPrice" type="number" inputmode="decimal" value="${Math.round(draft.price)}"></div>
+ <div><label for="dFloor">Lowest, S$ (secret)</label><input id="dFloor" type="number" inputmode="decimal" value="${Math.round(draft.floor)}"></div></div>
  <label for="dCompete">Buyers</label>
  <select id="dCompete"><option value="0">One at a time</option><option value="1">Let several compete</option></select>
- <label for="dAuto">Say yes for me at or above, £</label><input id="dAuto" type="number" inputmode="decimal" placeholder="Leave blank and your agent always asks you">
+ <label for="dAuto">Say yes for me at or above, S$</label><input id="dAuto" type="number" inputmode="decimal" placeholder="Leave blank and your agent always asks you">
  <div class="two"><div><label for="dCat">Category</label><input id="dCat" value="${esc(draft.cat)}"></div>
  <div><label for="dCond">Condition</label><input id="dCond" value="${esc(draft.cond)}"></div></div>
  </details>
@@ -828,7 +828,7 @@ function renderDraft(){
   draft.touched=true;
   if(e.target.id==='dTitle')$('pvTitle').textContent=e.target.value;
   if(e.target.id==='dDesc')$('pvDesc').textContent=e.target.value;
-  if(e.target.id==='dPrice')$('pvPrice').textContent=gbp(+e.target.value||0);
+  if(e.target.id==='dPrice')$('pvPrice').textContent=sgd(+e.target.value||0);
  });
  $('draft').onclick=e=>{const b=e.target.closest('[data-qi]');if(b)answer(+b.dataset.qi,b.dataset.qa,b);};
  $('draft').scrollIntoView({block:'start'});
@@ -849,8 +849,8 @@ function answer(i,a,btn){
   if(!v)return;
   if(!dr.touched){
    Object.assign(dr,{title:v.title,desc:v.desc,cat:v.cat,cond:v.cond,price:v.price,low:v.low,high:v.high,floor:v.floor,reason:v.reason,kw:v.kw?.length?v.kw:dr.kw});
-   $('pvTitle').textContent=dr.title;$('pvDesc').textContent=dr.desc;$('pvPrice').textContent=gbp(dr.price);
-   $('pvRange').textContent=dr.low&&dr.high?`fair price ${gbp(dr.low)}\u2013${gbp(dr.high)}`:'';$('pvWhy').textContent=dr.reason||'';
+   $('pvTitle').textContent=dr.title;$('pvDesc').textContent=dr.desc;$('pvPrice').textContent=sgd(dr.price);
+   $('pvRange').textContent=dr.low&&dr.high?`fair price ${sgd(dr.low)}\u2013${sgd(dr.high)}`:'';$('pvWhy').textContent=dr.reason||'';
    $('dTitle').value=dr.title;$('dDesc').value=dr.desc;$('dPrice').value=Math.round(dr.price);$('dFloor').value=Math.round(dr.floor);$('dCat').value=dr.cat;$('dCond').value=dr.cond;
   }
  },draft.by==='quick mode'?0:500);
@@ -890,7 +890,7 @@ $('mine').addEventListener('submit',async e=>{
   if(!r.ok){$('eErr').textContent=j.message||'Could not save.';$('eErr').hidden=false;return;}
   editing=null;forceMine=true;await load();toast('Saved. Your agent is using the new details.');return;
  }
- if(ch.price!==l.price)logL(l,'agent',`You changed the price from ${gbp(l.price)} to ${gbp(ch.price)}.`);
+ if(ch.price!==l.price)logL(l,'agent',`You changed the price from ${sgd(l.price)} to ${sgd(ch.price)}.`);
  Object.assign(l,ch);editing=null;forceMine=true;findMatches();render();toast('Saved.');
 });
 $('deals').addEventListener('submit',e=>{
@@ -919,7 +919,7 @@ $('feed').onclick=e=>{
 };
 $('feed').onsubmit=async e=>{
  const f=e.target.closest('form.get');if(!f)return;e.preventDefault();
- const max=+$('gMax').value;if(!(max>0)){toast('Set a top price above £0.');return;}
+ const max=+$('gMax').value;if(!(max>0)){toast('Set a top price above S$0.');return;}
  const l=S.listings.find(x=>x.id==f.dataset.getform);
  await getIt(l,max,$('gAuto').checked,$('gAsk').value.trim()||undefined);
 };
@@ -949,7 +949,7 @@ $('deals').onclick=e=>{
    return load();});
  }
  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);const side=l.seller==='you'?'s':'b';
- if(y){d.ok[side]=true;if(d.ok.s&&d.ok.b){d.stage='done';l.status='sold';logL(l,'agent',`Sold to ${PEOPLE[w.who].name} for ${gbp(d.price)}.`);
+ if(y){d.ok[side]=true;if(d.ok.s&&d.ok.b){d.stage='done';l.status='sold';logL(l,'agent',`Sold to ${PEOPLE[w.who].name} for ${sgd(d.price)}.`);
    if(w.who==='you')w.done=true;toast('Done! Pickup is arranged.');}}
  else{d.stage='no deal';d.msgs.push({from:side,text:'My person decided not to go ahead. Thanks anyway.'});}
  render();
@@ -963,7 +963,7 @@ $('addWant').onclick=async()=>{
   const sim=S.wants.find(x=>x.who==='you'&&!x.done&&!x.listing&&words(x.label).some(y=>y.length>2&&!stop.has(y)&&w.words.includes(y)));
   if(sim){
    pendingWant=w;
-   $('wantState').innerHTML=`You're already watching for “${esc(sim.label)}” (up to ${gbp(sim.max)}). <span class="inline" style="margin-top:6px"><button type="button" data-merge="${sim.id}">Update that one to ${gbp(w.max)}</button><button type="button" class="ghost" data-addnew="1">Add as a new watch</button></span>`;
+   $('wantState').innerHTML=`You're already watching for “${esc(sim.label)}” (up to ${sgd(sim.max)}). <span class="inline" style="margin-top:6px"><button type="button" data-merge="${sim.id}">Update that one to ${sgd(w.max)}</button><button type="button" class="ghost" data-addnew="1">Add as a new watch</button></span>`;
    return;
   }
   return addServerWant(w);
@@ -979,7 +979,7 @@ let pendingWant=null;
 async function addServerWant(w){
  const r=await api('POST','/watches',{q:w.q,words:w.words,category:w.cat,max:w.max});$('want').value='';
  if(r.deals?.length)$('wantState').textContent=`Found ${r.deals.length} already, see Deals.`;
- else if(r.near?.length)$('wantState').innerHTML=`Watching. Nothing in your budget yet. Close: ${r.near.map(l=>`${esc(l.title)} at ${gbp(l.price)}`).join(', ')}, over your ${gbp(w.max)}. Raise your top price below if you'd pay that.`;
+ else if(r.near?.length)$('wantState').innerHTML=`Watching. Nothing in your budget yet. Close: ${r.near.map(l=>`${esc(l.title)} at ${sgd(l.price)}`).join(', ')}, over your ${sgd(w.max)}. Raise your top price below if you'd pay that.`;
  else $('wantState').textContent='Watching. Nothing yet.';
  return load();
 }
@@ -988,13 +988,13 @@ $('wantState').onclick=async e=>{
  const w=pendingWant;pendingWant=null;
  if(t.dataset.addnew)return addServerWant(w);
  await api('PATCH','/watches/'+t.dataset.merge,{max:w.max});$('want').value='';
- $('wantState').textContent=`Updated. Your agent now goes up to ${gbp(w.max)}.`;load();
+ $('wantState').textContent=`Updated. Your agent now goes up to ${sgd(w.max)}.`;load();
 };
 function renderWants(){
  if(wEditing!=null)return; // don't wipe the box while the buyer types
  const ws=S.wants.filter(w=>w.who==='you'&&!w.hidden&&!w.done);
  $('wantEx').hidden=ws.length>0;
- setHTML($('myWants'),ws.map(w=>`<div class="watch"><span><span class="muted">${w.listing?'Getting':'Watching'}</span> ${esc(w.label||w.q)} <span class="muted">· up to ${gbp(w.max)}</span></span>
+ setHTML($('myWants'),ws.map(w=>`<div class="watch"><span><span class="muted">${w.listing?'Getting':'Watching'}</span> ${esc(w.label||w.q)} <span class="muted">· up to ${sgd(w.max)}</span></span>
   ${SERVER?`<button type="button" class="ghost" data-wedit="${w.id}" aria-label="Change ${esc(w.label||w.q)}">Change</button>`:''}</div>`).join(''));
 }
 $('myWants').onclick=async e=>{
@@ -1002,15 +1002,15 @@ $('myWants').onclick=async e=>{
  if(t.dataset.wstop){wEditing=null;await api('DELETE','/watches/'+t.dataset.wstop);toast('Stopped watching.');$('myWants')._h=null;return load();}
  if(t.dataset.wedit){
   const w=S.wants.find(x=>x.id==t.dataset.wedit);wEditing=w.id;
-  t.closest('.watch').outerHTML=`<form class="watch" data-wform="${w.id}" style="flex-wrap:wrap"><span style="flex:1 1 100%">${esc(w.label||w.q)}</span><label for="wMax" style="margin:0">Up to £</label><input id="wMax" type="number" min="1" inputmode="decimal" value="${w.max}" style="max-width:90px"><button type="submit">Save</button><button type="button" class="ghost" data-wstop="${w.id}">Stop</button><button type="button" class="link" data-wcancel="1">Cancel</button></form>`;
+  t.closest('.watch').outerHTML=`<form class="watch" data-wform="${w.id}" style="flex-wrap:wrap"><span style="flex:1 1 100%">${esc(w.label||w.q)}</span><label for="wMax" style="margin:0">Up to S$</label><input id="wMax" type="number" min="1" inputmode="decimal" value="${w.max}" style="max-width:90px"><button type="submit">Save</button><button type="button" class="ghost" data-wstop="${w.id}">Stop</button><button type="button" class="link" data-wcancel="1">Cancel</button></form>`;
   $('myWants')._h=null;$('wMax').focus();$('wMax').select();
  }
  if(t.dataset.wcancel){wEditing=null;$('myWants')._h=null;renderWants();}
 };
 $('myWants').onsubmit=async e=>{
  const f=e.target.closest('form');if(!f)return;e.preventDefault();
- const max=+$('wMax').value;if(!(max>0)){toast('Set a top price above £0.');return;}
- await api('PATCH','/watches/'+f.dataset.wform,{max});wEditing=null;$('myWants')._h=null;toast(`Saved. Your agent now goes up to ${gbp(max)}.`);load();
+ const max=+$('wMax').value;if(!(max>0)){toast('Set a top price above S$0.');return;}
+ await api('PATCH','/watches/'+f.dataset.wform,{max});wEditing=null;$('myWants')._h=null;toast(`Saved. Your agent now goes up to ${sgd(max)}.`);load();
 };
 
 // ---------- outside agent interface (simulated) ----------
@@ -1050,7 +1050,7 @@ $('send').onclick=()=>{
   const l=pubL.find(x=>x.id==r.listing);
   if(!l)out={error:'No public listing with that id'};
   else{const p=+r.price||0;out=p>=l.price?{status:'accepted',price:l.price,next:'Seller confirms, then pickup is arranged'}:p>=l.floor?{status:'counter',price:Math.round((p+l.price)/2),message:'Meet in the middle?'}:{status:'counter',price:Math.max(l.floor,Math.round(l.price*.9)),message:'A bit low, this is our best price.'};
-   logL(l,'agent',`Outside agent ${ag} offered ${gbp(p)}: ${out.status}.`);}
+   logL(l,'agent',`Outside agent ${ag} offered ${sgd(p)}: ${out.status}.`);}
  }else if(r.action==='list'){
   const it=r.item||{};const id=++seq;PEOPLE['ext'+id]={name:ag,rel:4,outside:true};
   S.listings.push({id,seller:'ext'+id,title:String(it.title||'Item').slice(0,80),desc:`Listed by outside agent ${ag}.`,price:+it.price||1,floor:+it.price||1,cat:String(it.category||'Other'),cond:'New',circle:4,day:S.day,views:0,fresh:false,status:'live',log:[]});
@@ -1122,7 +1122,7 @@ const SREQ={
  'Search':{method:'GET',path:'/listings?q=desk&max=40'},
  'Watch':{method:'POST',path:'/watches',body:{q:'pine desk',words:['desk','table'],max:28,delegate:true}},
  'My deals':{method:'GET',path:'/deals'},
- 'Offer':{method:'POST',path:'/deals/DEAL_ID/moves',body:{type:'offer',price:24,text:'Would you take £24?'}},
+ 'Offer':{method:'POST',path:'/deals/DEAL_ID/moves',body:{type:'offer',price:24,text:'Would you take S$24?'}},
  'List shop stock':{method:'POST',path:'/listings',body:{title:'Reading lamp, brand new',description:'Warm-white reading lamp, shop stock.',price:12,category:'Home',condition:'New'}},
  'Events':{method:'GET',path:'/events'}
 };

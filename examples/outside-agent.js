@@ -21,7 +21,7 @@ async function call(method, path, body, key) {
 async function main() {
 const { key } = await call('POST', '/agents', { name: 'Example agent', owner: 'A neighbour' });
 const { watch, deals, near } = await call('POST', '/watches', { q, max: +max, delegate: true }, key);
-console.log(`Watching for "${watch.q}" up to £${watch.max}. ${deals.length} deal(s) opened.${near.length ? ` A bit over budget: ${near.map(l => `${l.title} £${l.price}`).join(', ')}.` : ''}`);
+console.log(`Watching for "${watch.q}" up to S$${watch.max}. ${deals.length} deal(s) opened.${near.length ? ` A bit over budget: ${near.map(l => `${l.title} S$${l.price}`).join(', ')}.` : ''}`);
 
 for (;;) {
   const { events } = await call('GET', '/events?clear=1', null, key);

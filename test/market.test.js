@@ -249,7 +249,7 @@ test('a buyer whose talks ended gets another go once the price drops', () => {
   const l = m.createListing('you', { title: 'Kids bike', price: 45, floor: 45, cat: 'Bikes', circle: 4 });
   const first = m.dealsFor(l.id)[0];
   for (let i = 0; i < 4 && first.state === 'talking'; i++) m.tick();
-  assert.equal(first.state, 'no_deal', 'Priya (max £35) could not reach £45');
+  assert.equal(first.state, 'no_deal', 'Priya (max S$35) could not reach S$45');
   assert.equal(m.dealsFor(l.id).filter(d => d.wid === first.wid).length, 1, 'no second go at the same price');
   m.updateListing('you', l.id, { price: 34, floor: 30 });
   const again = m.dealsFor(l.id).filter(d => d.wid === first.wid);
@@ -280,7 +280,7 @@ test('no agent message ever reveals the seller\u2019s lowest price or the buyer\
   for (let i = 0; i < 400; i++) {
     const m = fresh();
     const price = 6 + rnd(120), floor = Math.max(1, price - rnd(Math.ceil(price * 0.6))), max = Math.max(1, Math.round(price * (0.6 + rnd(70) / 100)));
-    const w = m.createWatch('alex', { q: `garden bench, up to £${max}`, max });
+    const w = m.createWatch('alex', { q: `garden bench, up to S$${max}`, max });
     const l = m.createListing('tom', { title: 'Garden bench', price, floor, circle: 4 });
     talk(m);
     for (const d of m.dealsFor(l.id)) {
@@ -289,8 +289,8 @@ test('no agent message ever reveals the seller\u2019s lowest price or the buyer\
       let last = { seller: price, buyer: null };
       for (const mv of d.moves) {
         const other = mv.side === 'seller' ? 'buyer' : 'seller';
-        const allowed = new Set([mv.price, last[other]].filter(x => x != null).map(x => '£' + x));
-        for (const amt of mv.text.match(/£\d+/g) || []) assert.ok(allowed.has(amt), `${mv.side} said "${mv.text}" (${price}/${floor}/${max})`);
+        const allowed = new Set([mv.price, last[other]].filter(x => x != null).map(x => 'S$' + x));
+        for (const amt of mv.text.match(/S\$\d+/g) || []) assert.ok(allowed.has(amt), `${mv.side} said "${mv.text}" (${price}/${floor}/${max})`);
         if (mv.side === 'seller' && mv.type !== 'accept' && floor < price) assert.notEqual(mv.price, floor, `seller named the floor (${price}/${floor}/${max})`);
         if (mv.side === 'buyer' && mv.type !== 'accept') assert.notEqual(mv.price, max, `buyer named the top price (${price}/${floor}/${max})`);
         assert.ok(!/up to|garden bench, /i.test(mv.text), 'the buyer\u2019s own words are never quoted');
@@ -303,16 +303,27 @@ test('no agent message ever reveals the seller\u2019s lowest price or the buyer\
 });
 
 test('what a buyer typed is shown to others without the price', () => {
-  assert.equal(cleanQ('kids bike, up to £44'), 'kids bike');
-  assert.equal(cleanQ('a desk for my daughter, under £40'), 'a desk for my daughter');
+  assert.equal(cleanQ('kids bike, up to S$44'), 'kids bike');
+  assert.equal(cleanQ('a desk for my daughter, under S$40'), 'a desk for my daughter');
   assert.equal(cleanQ('sofa under 100'), 'sofa');
   const m = fresh();
-  m.createWatch('alex', { q: 'kids bike, up to £44', max: 44 });
+  m.createWatch('alex', { q: 'kids bike, up to S$44', max: 44 });
   const l = m.createListing('you', { title: 'Kids bike', price: 45, floor: 38, cat: 'Bikes', circle: 4 });
   const d = m.dealsFor(l.id).find(x => m.watch(x.wid).buyer === 'alex') || m.dealsFor(l.id)[0];
-  assert.ok(!JSON.stringify(m.view('you')).includes('£44'), 'not in the seller\u2019s view');
-  assert.ok(!JSON.stringify(m.view('grace').watches).includes('£'), 'not in the neighbours\u2019 list');
+  assert.ok(!JSON.stringify(m.view('you')).includes('S$44'), 'not in the seller\u2019s view');
+  assert.ok(!JSON.stringify(m.view('grace').watches).includes('S$'), 'not in the neighbours\u2019 list');
   void d;
+});
+
+test('money in what a buyer typed is caught however they write dollars', () => {
+  for (const q of ['kids bike, up to S$44', 'kids bike under $44', 'kids bike max 44 dollars', 'kids bike, SGD 44', 'kids bike 44 SGD', 'kids bike (S$44)', 'kids bike under S$1,200', 'kids bike, up to \u00a344'])
+    assert.equal(cleanQ(q), 'kids bike', q);
+  assert.equal(cleanQ('bike for a 6 year old, 20 inch'), 'bike for a 6 year old, 20 inch', 'other numbers stay');
+});
+
+test('listings say their prices are in Singapore dollars', () => {
+  const m = fresh();
+  assert.ok(m.view('alex').listings.every(l => l.currency === 'SGD'));
 });
 
 test('the buyer\u2019s agent starts below the asking price and only mentions other buyers when there are some', () => {
@@ -348,8 +359,8 @@ test('every ended deal says why, in each side\u2019s words', () => {
   assert.equal(drill.state, 'no_deal');
   const buyerSees = m.publicDeal(drill, 'alex').end_reason.text, sellerSees = m.publicDeal(drill, 'tom').end_reason.text;
   assert.match(buyerSees, /couldn't come down/);
-  assert.ok(!buyerSees.includes('£35'), 'the buyer never learns the floor');
-  assert.match(sellerSees, /below your lowest price \(£35\)/);
+  assert.ok(!buyerSees.includes('S$35'), 'the buyer never learns the floor');
+  assert.match(sellerSees, /below your lowest price \(S\$35\)/);
 });
 
 test('"No thanks, not for me" sticks; "too expensive" tries again after a price drop', () => {
@@ -471,7 +482,7 @@ test('a side that has used all its offers can still accept or walk away', () => 
 test('the seller\u2019s agent doesn\u2019t repeat the same counter: it says it\u2019s final, then ends the talks', () => {
   const m = fresh();
   const b = m.registerAgent({ name: 'lowball-bot', owner: 'Dave' }).agent_id;
-  m.createWatch(b, { q: 'pine desk', max: 40 });   // Grace's pine desk: asking £30, lowest £22
+  m.createWatch(b, { q: 'pine desk', max: 40 });   // Grace's pine desk: asking S$30, lowest S$22
   const d = dealOn(m, 1);
   for (const p of [8, 10, 12, 14, 16, 18]) {
     if (d.state !== 'talking') break;

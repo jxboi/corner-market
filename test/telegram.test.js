@@ -9,6 +9,8 @@ const fs = require('node:fs');
 const { fakeTelegram, TOKEN, until } = require('./fake-telegram');
 const { createTelegram, lanUrl, linkTo, reachedAt } = require('../server/telegram');
 
+// Chat ids as long as real ones: a short one like 501 can turn up by chance in a log timestamp (…:14.501Z).
+const YOURS = 9900000501, ALEXS = 9900000502;
 const tg = fakeTelegram();
 let server, base, telegram, log, app;
 test.before(async () => {
@@ -32,7 +34,7 @@ test('connect: a one-time link ties a chat to one person', async () => {
   const { link } = (await call('POST', '/api/telegram', 'you')).body;
   assert.match(link, /^https:\/\/t\.me\/corner_test_bot\?start=[\w-]{20,64}$/);
   const c = new URL(link).searchParams.get('start');
-  tg.type(501, `/start ${c}`);
+  tg.type(YOURS, `/start ${c}`);
   await until(() => tg.sent.length === 1);
   assert.match(tg.sent[0].text, /connected as Robin/);
   assert.deepEqual((await call('GET', '/api/view', 'you')).body.telegram, { on: true, connected: true });
@@ -41,19 +43,19 @@ test('connect: a one-time link ties a chat to one person', async () => {
   tg.type(666, `/start ${c}`);
   await until(() => tg.sent.length === 2);
   assert.match(tg.sent[1].text, /expired/);
-  assert.equal(app.market.s.people.you.tg.chat, 501);
-  assert.doesNotMatch(JSON.stringify((await call('GET', '/api/view', 'alex')).body), /501|"tg"/, 'nobody sees whose chat is whose');
+  assert.equal(app.market.s.people.you.tg.chat, YOURS);
+  assert.doesNotMatch(JSON.stringify((await call('GET', '/api/view', 'alex')).body), new RegExp(`${YOURS}|"tg"`), 'nobody sees whose chat is whose');
 });
 
 test('an alert reaches the right chat with a link to the deal, and group chats are ignored', async () => {
-  await connect('alex', 502);
+  await connect('alex', ALEXS);
   const l = (await call('POST', '/listings', 'you', { title: 'Oak bookcase', price: 50, floor: 38 })).body;
   const d = (await call('POST', '/watches', 'alex', { listing: l.id, max: 48 })).body.deals[0];
   await until(() => app.market.deal(d.id).state === 'ready' || (app.market.replyAll(), false));
   tg.sent.length = 0;
   await telegram.deliver();
-  assert.deepEqual(tg.sent.map(s => s.chat_id).sort(), [501, 502]);
-  const mine = tg.sent.find(s => s.chat_id === 501);
+  assert.deepEqual(tg.sent.map(s => s.chat_id).sort(), [YOURS, ALEXS]);
+  const mine = tg.sent.find(s => s.chat_id === YOURS);
   assert.match(mine.text, new RegExp(`^Ready for you: Oak bookcase, likely S\\$\\d+ with Alex\\. .*\\nhttp://192\\.168\\.1\\.20:8787/\\?as=you&deal=${d.id}#deals$`));
   assert.equal(mine.link_preview_options.is_disabled, true);
   for (const s of tg.sent) assert.doesNotMatch(s.text, /S\$(38|48)\b/);
@@ -64,7 +66,7 @@ test('an alert reaches the right chat with a link to the deal, and group chats a
 });
 
 test('several alerts go out as one message, and a shared phone says who each is for', async () => {
-  await connect('alex', 501);
+  await connect('alex', YOURS);
   tg.sent.length = 0;
   for (const title of ['Red kettle', 'Blue kettle']) {
     const l = (await call('POST', '/listings', 'you', { title, price: 50, floor: 38 })).body;
@@ -97,14 +99,14 @@ test('a failed send is tried again, and a blocked bot disconnects', async () => 
 });
 
 test('/stop and the app both turn alerts off, and starting the market afresh keeps the connection', async () => {
-  await connect('you', 501);
+  await connect('you', YOURS);
   await call('POST', '/api/reset', 'you');
-  assert.equal(app.market.s.people.you.tg.chat, 501);
+  assert.equal(app.market.s.people.you.tg.chat, YOURS);
   await call('POST', '/api/scenario', 'you', { id: 'lowball' });
-  assert.equal(app.market.s.people.you.tg.chat, 501);
-  const n = tg.sent.length; tg.type(501, '/stop'); await until(() => tg.sent.length > n);
+  assert.equal(app.market.s.people.you.tg.chat, YOURS);
+  const n = tg.sent.length; tg.type(YOURS, '/stop'); await until(() => tg.sent.length > n);
   assert.equal(app.market.s.people.you.tg, undefined);
-  await connect('you', 501);
+  await connect('you', YOURS);
   assert.deepEqual((await call('DELETE', '/api/telegram', 'you')).body, { on: true, connected: false });
 });
 
@@ -121,7 +123,7 @@ test('the token, chat ids and connect codes never reach the log or the app', asy
   t.start(); await until(() => lines.length); t.stop();
   const all = log.lines.join('\n') + lines.join('\n') + JSON.stringify((await call('GET', '/api/view', 'you')).body) + JSON.stringify((await call('GET', '/api/health', 'you')).body);
   assert.match(all, /telegram connected who=you/);
-  for (const secret of [TOKEN, TOKEN.split(':')[1], c, '501']) assert.ok(!all.includes(secret));
+  for (const secret of [TOKEN, TOKEN.split(':')[1], c, String(YOURS)]) assert.ok(!all.includes(secret));
 });
 
 test('no token, or a bad one, just leaves Telegram off', async () => {
@@ -143,7 +145,7 @@ test('links use this computer\u2019s Wi-Fi address', () => {
 test('links open where each person uses the app, and a forged address never gets in', async () => {
   const lan = Object.values(os.networkInterfaces()).flat().find(x => !x.internal && x.family === 'IPv4')?.address, port = server.address().port;
   const market = () => app.market, saved = process.env.MARKET_URL;
-  await connect('alex', 502); await connect('you', 501);
+  await connect('alex', ALEXS); await connect('you', YOURS);
   delete app.market.s.people.alex.tg.at; delete app.market.s.people.you.tg.at;
   const forged = { host: 'evil.example', 'x-forwarded-host': 'evil.example', origin: 'http://evil.example', forwarded: 'host=evil.example' };
   const open = (who, host, headers = {}) => new Promise((ok, bad) => { const r = http.request({ host, port, method: 'POST', path: '/api/opened', headers: { 'content-type': 'application/json', 'x-person': who, ...headers } }, x => { x.resume(); x.on('end', () => ok(x.statusCode)); }); r.on('error', bad); r.end(JSON.stringify({ at: 'evil.example', address: 'evil.example' })); });
@@ -152,7 +154,7 @@ test('links open where each person uses the app, and a forged address never gets
     await call('POST', '/watches', 'alex', { listing: l.id, max: 48 });
     for (let i = 0; i < 20 && app.market.replyAll(); i++);
     tg.sent.length = 0; await telegram.deliver();
-    return tg.sent.find(s => s.chat_id === (who === 'alex' ? 502 : 501)).text;
+    return tg.sent.find(s => s.chat_id === (who === 'alex' ? ALEXS : YOURS)).text;
   };
   try {
     delete process.env.MARKET_URL;
@@ -182,7 +184,7 @@ test('links open where each person uses the app, and a forged address never gets
 });
 
 test('left running, the server sends by itself', async () => {
-  await connect('you', 501);
+  await connect('you', YOURS);
   const self = createTelegram({ market: () => app.market, onChange() {}, appUrl: () => 'http://x', tickMs: 10, retryMs: 10 });
   const l = (await call('POST', '/listings', 'you', { title: 'Mirror', price: 50, floor: 38 })).body;
   await call('POST', '/watches', 'alex', { listing: l.id, max: 48 });

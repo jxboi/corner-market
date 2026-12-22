@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const agents = require('./agents');
 const { SLOTS, DEFAULT_SLOTS, SLOT_HOURS, MEET_PLACE, suggestTime, timeIn, clockTime, slotAt, sayTime, sayPlace, cleanSpot } = require('./pickup');
 const alerts = require('./alerts');
+const protect = require('./protect');
 
 const CIRCLES = { 1: 'Family only', 2: 'Friends and family', 3: 'My street', 4: 'Whole neighbourhood' };
 const LEVEL = { family: 1, friend: 2 };
@@ -32,7 +33,8 @@ class MarketError extends Error {
 }
 const fail = (status, code, msg) => { throw new MarketError(status, code, msg); };
 
-const COND_MAX = 60;          // characters of condition text
+// Condition is one of these five, the same list Carousell uses. Best first.
+const CONDITIONS = ['Brand new', 'Like new', 'Lightly used', 'Well used', 'Heavily used'];
 const PHOTOS_MAX = 5; // per listing, the main one included
 const PHOTO_MAX = 1_500_000; // characters of data URL, about 1.1 MB of image
 // A photo must be a data:image URL under the size cap. Refuse instead of quietly dropping it.
@@ -42,13 +44,32 @@ const photo = img => {
   if (img.length > PHOTO_MAX) fail(413, 'photo_too_large', 'That photo is too large. Try a smaller one.');
   return img;
 };
-// Short labels (condition) are cut at a natural break, never mid-word: "Used - good, with a small crac" -> "Used - good".
+// Short text (condition detail) is cut at a natural break, never mid-word: "Used - good, with a small crac" -> "Used - good".
 const clipPhrase = (s, n) => {
   s = String(s ?? '').replace(/\s+/g, ' ').trim();
   if (s.length <= n) return s;
   const cut = s.slice(0, n + 1), at = Math.max(...[...cut.matchAll(/[,;:.(\u2013\u2014]|\s-\s/g)].map(m => m.index), 0);
   return (at >= 4 ? cut.slice(0, at) : cut.slice(0, Math.max(cut.lastIndexOf(' '), 0)) || s.slice(0, n)).replace(/[\s,;:.(-]+$/, '');
 };
+// Outside agents, AI models and older saved listings describe condition in their own words. Pick the nearest of
+// the five, never a better one than the words support, and hand back any detail so it isn't lost.
+const VAGUE = /\b(?:used|good|very|great|fair|ok|okay|condition|quality|brand|like|as|new|nearly|light|lightly|well|heavy|heavily|some|normal|general|wear|worn|signs|of|and|in|a|with|item|excellent|mint|unused|never|poor)\b/gi;
+function toCondition(text) {
+  const said = clipPhrase(text, 200), exact = CONDITIONS.find(c => c.toLowerCase() === said.toLowerCase());
+  if (exact) return { cond: exact, detail: '' };
+  const t = said.toLowerCase(), claim = t.replace(/\b(?:no|not|without|isn['\u2019]t)\s+(?:any\s+)?[\w-]+(?:\s+new)?/g, ' ')
+    .replace(/\b(?:small|slight|minor|tiny|hairline)\s+\w+/g, 'some wear');
+  const cond = /\b(?:not working|doesn['\u2019]?t work|no longer works)\b/.test(t) || /\b(?:heav(?:y|ily)|fault|faulty|broken|crack(?:ed)?|damaged?|poor|for parts|spares|torn)\b/.test(claim) ? 'Heavily used'
+    : /\b(?:well[- ](?:used|worn|loved)|played with|some wear|needs)\b/.test(claim) ? 'Well used'
+    : /\b(?:like|as|nearly|almost|good as) new\b|\b(?:mint|(?:used|worn|read) once)\b/.test(claim) ? 'Like new'
+    : /\bbrand[- ]new\b|^\s*(?:new|unused|sealed|never used)\b/.test(claim) ? 'Brand new'
+    : /\b(?:good|excellent|great|clean|light(?:ly)?|barely|hardly|few times|twice|(?:works|plays) well)\b/.test(claim) ? 'Lightly used'
+    : 'Well used';
+  return { cond, detail: /[a-z0-9]/i.test(said.replace(VAGUE, '')) ? said : '' };
+}
+// The description with that detail at the end, unless it already says it.
+const withDetail = (desc, detail) => !detail || String(desc).toLowerCase().includes(detail.toLowerCase()) ? desc
+  : `${desc}${desc && !/[.!?]\s*$/.test(desc) ? '.' : ''} ${detail[0].toUpperCase()}${detail.slice(1)}${/[.!?]$/.test(detail) ? '' : '.'}`.trim();
 const words = s => String(s ?? '').toLowerCase().match(/[a-z]+/g) || [];
 // Every price in the market is in Singapore dollars.
 const CURRENCY = 'SGD';
@@ -65,6 +86,12 @@ const autoTooHigh = () => fail(422, 'auto_yes_too_high', `Your agent can only sa
 // Markets saved before agents only showed interest: `agreed` was the agents' price, and a buyer's
 // auto yes was on by default. Rename the state, and switch off yeses nobody clearly asked for.
 function migrate(s) {
+  // Saved when condition was free text. Runs on whatever isn't one of the five, so it does nothing the next time.
+  for (const l of s.listings || []) if (!CONDITIONS.includes(l.cond)) {
+    const { cond, detail } = toCondition(l.cond);
+    l.log?.push({ day: s.day, who: 'agent', text: `Condition is now picked from a list. I chose "${cond}"${detail ? ` and kept "${detail}" in the description` : ''}. Edit the listing if that's not right.` });
+    l.desc = withDetail(l.desc || '', detail); l.cond = cond;
+  }
   if ((s.v || 1) < 3) {
     // Agents used to settle a pickup before anyone had said yes to the price. That's now its own step, after it.
     for (const d of s.deals || []) if (d.state === 'ready' || d.state === 'agreed') delete d.pickup;
@@ -89,12 +116,13 @@ const token = () => crypto.randomBytes(18).toString('base64url');
 const hash = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 
 class Market {
-  constructor(state, { trace = () => {}, deferAgents = false, now = Date.now } = {}) {
+  constructor(state, { trace = () => {}, deferAgents = false, aiChecks = false, now = Date.now } = {}) {
     this.s = state;
     this.now = now; // the real clock, in ms
     migrate(state);
     for (const d of state.deals || []) { const why = missingWhy(d); if (why) d.why = why; }
     this.deferAgents = deferAgents; // true when AI agents move from an async runner instead of inline
+    this.aiChecks = aiChecks; // true when the async runner picks the protective questions with AI
     this.trace = trace; // (event, fields) for server logs: ids and states only, never prices
     this.events = []; // outbound notifications for outside agents, drained by the server
   }
@@ -148,12 +176,13 @@ class Market {
     if (!CIRCLES[circle]) fail(422, 'bad_circle', 'circle must be 1 (family), 2 (friends), 3 (street) or 4 (neighbourhood).');
     if (p.outside) circle = 4;
     if (b.auto_yes && price > AUTO_YES_MAX) autoTooHigh();
+    const { cond, detail } = toCondition(b.cond ?? b.condition ?? '');
     const l = {
       id: ++this.s.seq, seller,
       title: String(b.title || '').trim().slice(0, 100) || fail(422, 'bad_title', 'A listing needs a title.'),
-      desc: String(b.desc ?? b.description ?? '').slice(0, 1000),
+      desc: withDetail(String(b.desc ?? b.description ?? '').slice(0, 1000), detail),
       cat: String(b.cat ?? b.category ?? 'Other').slice(0, 40),
-      cond: clipPhrase(b.cond ?? b.condition ?? 'Used', COND_MAX),
+      cond,
       kw: Array.isArray(b.kw ?? b.keywords) ? (b.kw ?? b.keywords).slice(0, 8).map(x => String(x).toLowerCase().slice(0, 30)) : [],
       img: photo(b.img),
       price, floor, circle, compete: !!b.compete, autoYes: autoPrice(b.auto_yes, floor, price), status: 'live', fresh: !p.outside && b.fresh !== false,
@@ -207,6 +236,7 @@ class Market {
     if ('title' in b && !String(b.title).trim()) fail(422, 'bad_title', 'A listing needs a title.');
 
     if (b.auto_yes && price > AUTO_YES_MAX) autoTooHigh();
+    const was = `${l.title}|${l.desc}|${l.cond}`;
 
     if ('status' in b && ['live', 'paused'].includes(b.status) && b.status !== l.status) {
       l.status = b.status;
@@ -220,9 +250,12 @@ class Market {
     if ('title' in b) l.title = String(b.title).trim().slice(0, 100);
     if ('desc' in b || 'description' in b) l.desc = String(b.desc ?? b.description).slice(0, 1000);
     if ('cat' in b || 'category' in b) l.cat = String(b.cat ?? b.category).slice(0, 40);
-    if ('cond' in b || 'condition' in b) l.cond = clipPhrase(b.cond ?? b.condition, COND_MAX);
+    if ('cond' in b || 'condition' in b) { const c = toCondition(b.cond ?? b.condition); l.cond = c.cond; l.desc = withDetail(l.desc, c.detail); }
     if (price !== l.price) this.log(l, `You changed the price from ${sgd(l.price)} to ${sgd(price)}.`);
     if (floor !== l.floor) this.log(l, `You changed your lowest price to ${sgd(floor)}.`);
+    if ('fact' in b) this.tellFact(l, b.fact);
+    // Answers given about an older description may no longer hold.
+    else if (`${l.title}|${l.desc}|${l.cond}` !== was) delete l.facts;
     const cut = price < l.price;
     if (price !== l.price) l.firstPrice ??= l.price;
     l.price = price; l.floor = floor;
@@ -447,10 +480,110 @@ class Market {
     this.notify(d, 'match', 'New match. The buyer\u2019s agent moves first. Nothing is agreed until both people say yes.');
     if (this.marketAgent(w.buyer, w)) {
       for (const text of agents.openingQuestions(this.person(w.buyer).owner || this.name(w.buyer), w.ask)) this.move(d.id, w.buyer, { type: 'ask', text });
+      if (!this.aiChecks) this.askChecks(d);
       this.agentStep(d);
     }
     return d;
   }
+
+  // ---------- looking out for your own person ----------
+  // The buyer's agent asks what a careful friend would want to know and the listing doesn't say (server/protect.js).
+  // `found` is the AI's version: { questions, usual }. Anything the seller already answered isn't asked again.
+  askChecks(d, found) {
+    if (d.checks) return;
+    d.checks = [];
+    if (found?.usual) d.usual = found.usual;
+    const items = this.items(d), price = this.askOf(d), many = items.length > 1;
+    const add = (l, c) => { const { id, ...x } = c; d.checks.push({ id: `${l.id}:${id}`, to: 'seller', a: null, flag: null, ...x, ...(many ? { short: `${c.short || c.about} (${l.title})`, about: `${c.about} (${l.title})`, q: `${l.title}: ${c.q}` } : {}) }); };
+    for (const l of items) for (const [id, f] of Object.entries(l.facts || {})) add(l, { id, ...f });
+    const all = found?.questions ? found.questions.map(c => [items[0], c]) : items.flatMap(l => protect.questions(l, { price: l.price, known: l.facts }).map(c => [l, c]));
+    const ask = all.slice(0, 3);
+    if (!ask.length) return;
+    for (const [l, c] of ask) add(l, c);
+    const open = d.checks.filter(c => c.a == null);
+    this.record(d, 'buyer', 'ask', null, `${open.length > 1 ? 'A few things' : 'One thing'} my person should know first. ${open.map(c => c.q).join(' ')}`, false);
+    d.moves.at(-1).check = true;
+    const l = this.listing(d.lid), p = this.person(l.seller);
+    if (p.demo) for (const c of open) this.settleCheck(d, c, 'I\u2019m not sure, sorry. Best to check at pickup.');
+    else this.log(l, `${this.name(this.watch(d.wid).buyer)}'s agent asked: ${open.map(c => `"${c.q}"`).join(' ')} The listing doesn't say, so that one's for you.`);
+  }
+
+  // The seller's agent asks what its person would want to know about the buyer, once there's a likely price.
+  askBuyer(d) {
+    const l = this.listing(d.lid), w = this.watch(d.wid), bp = this.person(w.buyer);
+    if (!this.marketAgent(l.seller, l) || d.checks?.some(c => c.to === 'buyer')) return;
+    for (const c of protect.buyerQuestions(this.items(d))) {
+      const x = { ...c, to: 'buyer', a: null, flag: null };
+      (d.checks ||= []).push(x);
+      this.record(d, 'seller', 'ask', null, `It\u2019s a big one. ${c.q.replace('Do you', 'Does your person')}`, false);
+      d.moves.at(-1).check = true;
+      if (bp.demo) this.settleCheck(d, x, c.good);
+    }
+  }
+
+  // One question answered. The words go to the other side; a tapped answer about the item is kept on the
+  // listing too, so the next buyer's agent doesn't have to ask again.
+  settleCheck(d, c, text, flag = protect.judge(c, text)) {
+    c.a = text; c.flag = flag;
+    this.record(d, c.to, 'answer', null, `${c.q} ${text}`, false);
+    d.moves.at(-1).check = true;
+    const l = c.to === 'seller' && this.items(d).find(x => c.id.startsWith(`${x.id}:`)), id = l && c.id.slice(`${l.id}:`.length);
+    if (l && (text === c.good || text === c.bad)) { this.keepFact(l, id, { ...protect.TOPICS[id], ...(d.extra?.length ? {} : c) }, text, flag); this.shareFact(l, id, d); }
+    // Bad news once the price is agreed: the buyer hears it at once, and confirms the place and time again knowing it.
+    if (d.state === 'pickup' && flag === 'bad' && c.to === 'seller') {
+      const pk = d.pickup;
+      c.late = true;
+      if (pk?.state === 'proposed' && pk.by === 'buyer' && !this.person(this.watch(d.wid).buyer).demo) { pk.state = 'suggested'; delete pk.by; pk.v = (pk.v || 0) + 1; }
+      this.alert(d, 'buyer', 'answer');
+    }
+    if (d.state !== 'ready') return;
+    d.readyDay = this.s.day;
+    // An offer made before hearing something is wrong isn't an informed one: the person looks again.
+    if (flag === 'bad' && c.to === 'seller' && d.yes?.buyer === true && !this.person(this.watch(d.wid).buyer).demo) { d.yes.buyer = null; c.held = true; if (d.autoYes) delete d.autoYes.buyer; }
+    if (c.to === 'seller') { this.answerForPerson(d, 'buyer'); this.maybeConfirm(d); }
+    if (d.state === 'ready' && (flag === 'bad' || !d.checks.some(x => x.to === c.to && x.a == null))) this.alert(d, c.to === 'seller' ? 'buyer' : 'seller', 'answer');
+  }
+  keepFact(l, id, { q, short, label, about, good, bad }, a, flag) { (l.facts ||= {})[id] = { q, short, label, about, good, bad, a, flag }; }
+  // Other buyers asked the same thing: they get the same answer, and the seller isn't asked twice.
+  shareFact(l, id, from) {
+    for (const o of this.dealsFor(l.id)) {
+      const x = o !== from && ACTIVE.includes(o.state) && o.checks?.find(y => y.id === `${l.id}:${id}` && y.a == null);
+      if (x) this.settleCheck(o, x, l.facts[id].a, l.facts[id].flag);
+    }
+  }
+  // What buyers will ask that the listing doesn't say, for the seller to answer ahead of time.
+  gaps(l) { return protect.questions(l, { known: l.facts, typed: false }); }
+  tellFact(l, b) {
+    const c = this.gaps(l).find(x => x.id === b?.id) || fail(422, 'bad_fact', 'There is no such question on this listing.');
+    const a = String(b.answer || '').trim();
+    if (![c.good, c.bad].includes(a)) fail(422, 'bad_fact', `answer must be "${c.good}" or "${c.bad}".`);
+    this.keepFact(l, c.id, c, a, protect.judge(c, a));
+    this.log(l, `You told me: ${c.q} ${a}. I\u2019ll tell buyers.`);
+    this.shareFact(l, c.id);
+  }
+
+  // What this side's person might miss, for them to see before they say yes. No secret price goes in or comes out.
+  headsUp(d, side) {
+    // Once the price is agreed only what's new counts: bad news since then, and where the pickup would be.
+    if (d.state === 'pickup') return this.blindSpots(d, side, (d.checks || []).filter(c => c.late)).filter(h => ['answer', 'door'].includes(h.kind));
+    return d.state === 'ready' ? this.blindSpots(d, side, d.checks || []) : [];
+  }
+  blindSpots(d, side, checks) {
+    const ls = this.items(d), l = ls[0], w = this.watch(d.wid), kind = protect.kindOf(l)[0], sell = side === 'seller';
+    const them = this.publicPerson(sell ? w.buyer : l.seller, sell ? l.seller : w.buyer).name.split(/,| \(/)[0];
+    const better = sell && d.swap?.state !== 'agreed' && ls.length === 1 ? this.dealsFor(l.id).filter(o => o !== d && o.state === 'ready' && !o.extra?.length && o.swap?.state !== 'agreed' && o.price > d.price).sort((a, b) => b.price - a.price)[0] : null;
+    return protect.blindSpots(side, {
+      them: them === 'Resident' ? (sell ? 'The buyer' : 'The seller') : them, checks, open: !!d.question,
+      listing: ls.map(x => `${x.title}. ${x.desc} . ${x.cond}`).join(' . '), photo: ls.every(x => x.img), price: d.price, swap: d.swap?.state === 'agreed',
+      usual: ls.length === 1 ? d.usual : null,
+      // Only listings this person can see, so nothing leaks from someone's family or friends.
+      similar: kind && ls.length === 1 ? this.s.listings.filter(x => x !== l && x.status !== 'paused' && this.visible(x, sell ? l.seller : w.buyer) && protect.kindOf(x)[0] === kind).map(x => x.price) : [],
+      better: better && { name: this.publicPerson(this.watch(better.wid).buyer, l.seller).name.split(/,| \(/)[0], price: better.price, offered: better.yes?.buyer === true },
+      outsideAtDoor: sell && this.person(w.buyer).outside && /door/.test(d.pickup?.place || '')
+    });
+  }
+  // "Say yes for me" only covers what the person could expect: everything asked got a good answer, and no fault is listed.
+  allClear(d) { return !d.question && !(d.checks || []).some(c => c.to === 'seller' && c.flag !== 'good') && !this.items(d).some(l => protect.fault(`${l.title}. ${l.desc} . ${l.cond}`)); }
 
   // Forget a match the buyer never acted on.
   drop(d) { this.s.deals = this.s.deals.filter(x => x !== d); }
@@ -507,6 +640,14 @@ class Market {
     }
     if ((type === 'ask' || type === 'answer') && ACTIVE.includes(d.state)) { // free text, any time before both yeses are in, does not pass the turn
       if (!text) fail(422, 'bad_move', 'Say something.');
+      if (type === 'answer' && b.about != null) { // one of the agents' own questions, by its id
+        const c = d.checks?.find(x => x.id === String(b.about) && x.to === side) || fail(422, 'no_question', 'There is no such question on this deal.');
+        this.settleCheck(d, c, text.slice(0, 300));
+        return d;
+      }
+      // An outside agent answers in its own words, all at once.
+      const waiting = type === 'answer' && this.person(actor).outside ? (d.checks || []).filter(x => x.to === side && x.a == null) : [];
+      for (const c of waiting) { c.a = text.slice(0, 300); c.flag = waiting.length === 1 ? protect.judge(c, text) : 'said'; }
       this.record(d, side, type, null, text, false);
       if (type === 'answer') {
         const slot = side === 'seller' ? 'question' : 'buyerQuestion';
@@ -570,6 +711,7 @@ class Market {
     this.trace('deal ready', { deal: d.id, listing: l.id });
     this.log(l, `${this.terms(d)} looks likely with ${this.name(w.buyer)}'s agent. Nothing is agreed until you both say yes.`);
     this.notify(d, 'ready', `${d.swap?.state === 'agreed' ? `Likely: ${this.terms(d)}` : `Likely price ${sgd(price)}`}, subject to both people's OK. Send your person the link to look it over and decide.`);
+    this.askBuyer(d);
     for (const side of ['seller', 'buyer']) this.answerForPerson(d, side);
     this.maybeConfirm(d);
     if (d.state === 'ready') for (const side of ['seller', 'buyer']) this.alert(d, side, 'ready');
@@ -585,6 +727,7 @@ class Market {
     if (this.person(side === 'seller' ? l.seller : w.buyer).demo) { d.yes[side] = true; return; }
     if (d.swap?.state === 'agreed' || d.extra?.length || this.askOf(d) > AUTO_YES_MAX && side === 'seller' || price > AUTO_YES_MAX) return;
     if (side === 'buyer' ? !w.autoYes : l.autoYes == null || price < l.autoYes) return;
+    if (side === 'buyer' && !this.allClear(d)) return; // something to look at first: ask the person
     d.yes[side] = true; d.autoYes = { ...(d.autoYes || {}), [side]: true };
     if (side === 'seller') this.log(l, `I said yes for you at ${sgd(price)}, as you asked.`);
   }
@@ -777,7 +920,7 @@ class Market {
     this.trace('bundle opened', { deal: nd.id, listings: [nd.lid, ...nd.extra].join(',') });
     this.log(main, `${this.name(w.buyer)}'s agent asked about ${add.title} too, as a bundle.`);
     this.notify(nd, 'match', 'Bundle deal opened. The buyer\u2019s agent moves first.');
-    if (this.marketAgent(w.buyer, w)) this.agentStep(nd);
+    if (this.marketAgent(w.buyer, w)) { if (!this.aiChecks) this.askChecks(nd); this.agentStep(nd); }
     return nd;
   }
 
@@ -1184,6 +1327,10 @@ class Market {
   publicListing(l, viewer) {
     const out = { id: l.id, title: l.title, description: l.desc, category: l.cat, condition: l.cond, keywords: l.kw, price: l.price, currency: CURRENCY, audience: CIRCLES[l.circle], circle: l.circle, buyers: l.compete ? 'several compete' : 'one at a time', status: l.status, listed_day: l.day, seller: this.publicPerson(l.seller, viewer) };
     if (l.seller === viewer) Object.assign(out, { compete: l.compete, auto_yes: l.autoYes ?? null, delegate: !!l.delegate, floor: l.floor, fresh: l.fresh, views: l.views, log: l.log });
+    // What the seller told their agent in a tap. "Not sure" helps nobody browsing, so it stays out.
+    const facts = Object.values(l.facts || {}).filter(f => f.flag !== 'unsure');
+    if (facts.length) out.facts = facts.map(f => ({ question: f.q, answer: f.a, good: f.flag === 'good' }));
+    if (l.seller === viewer && l.status === 'live') out.gaps = this.gaps(l).map(c => ({ id: c.id, question: c.q, options: [c.good, c.bad] }));
     if (l.img) out.img = l.img;
     if (l.more?.length) out.photo_ids = this.photosOf(l).map(p => p.id);
     // Struck through next to the price. Only ever the price it was first listed at, so putting a price up and
@@ -1208,7 +1355,7 @@ class Market {
       id: d.id, state: d.state, your_side: side, turn: d.turn, listing: this.publicListing(l, viewer),
       watch: side === 'buyer' ? { id: w.id, q: w.q, max: this.maxOf(d) } : { q: w.q },
       buyer: this.publicPerson(w.buyer, viewer), seller: this.publicPerson(l.seller, viewer),
-      moves: d.moves.map(m => ({ side: m.side, type: m.type, price: m.price, text: m.text, day: m.day })),
+      moves: d.moves.map(m => ({ side: m.side, type: m.type, price: m.price, text: m.text, day: m.day, ...(m.check ? { check: true } : {}) })),
       slots: SLOTS, slot_hours: SLOT_HOURS,
       price: d.price, yes: d.yes, day: d.day,
       yes_by_day: DECIDING.includes(d.state) ? (d.readyDay ?? d.lastDay) + YES_DAYS : null,
@@ -1236,6 +1383,10 @@ class Market {
     if (d.swap) { const sw = this.listing(d.swap.lid); out.swap = { state: d.swap.state, top_up: d.swap.topUp, listing: { id: sw.id, title: sw.title, price: sw.price, img: sw.img || undefined, category: sw.cat } }; }
     if (d.question && ACTIVE.includes(d.state)) out.question = { text: d.question.text, waiting_for: 'seller' };
     if (d.buyerQuestion && ACTIVE.includes(d.state)) out.buyer_question = { text: d.buyerQuestion.text, waiting_for: 'buyer' };
+    if (d.checks?.length) out.checks = d.checks.map(c => ({ id: c.id, to: c.to, question: c.q, options: c.good ? [c.good, c.bad] : null, answer: c.a, result: c.flag, label: c.label }));
+    const heads = this.headsUp(d, side);
+    if (heads.length) out.heads_up = heads;
+    if (['pickup', 'confirmed'].includes(d.state) && side === 'buyer') { const look = protect.atPickup(d.checks || [], this.items(d).map(x => `${x.title}. ${x.desc} . ${x.cond}`).join(' . ')); if (look.length) out.check_at_pickup = look; }
     if (side === 'buyer') {
       out.watch.q = w.q;
     } else {
@@ -1271,4 +1422,4 @@ class Market {
 }
 Object.assign(Market.prototype, alerts.methods);
 
-module.exports = { Market, MarketError, clipPhrase, COND_MAX, CIRCLES, words, sgd, cleanQ, CURRENCY, ACTIVE, DECIDING, PICKUP_DAYS, MAX_MOVES, QUIET_DAYS, YES_DAYS, AUTO_YES_MAX, DAILY_MATCHES, COMPETE_MAX, SLOTS, MEET_PLACE };
+module.exports = { Market, MarketError, clipPhrase, CONDITIONS, toCondition, withDetail, CIRCLES, words, sgd, cleanQ, CURRENCY, ACTIVE, DECIDING, PICKUP_DAYS, MAX_MOVES, QUIET_DAYS, YES_DAYS, AUTO_YES_MAX, DAILY_MATCHES, COMPETE_MAX, SLOTS, MEET_PLACE };

@@ -78,7 +78,7 @@ test('seller: note, one tap to write, one tap to list, then the listing opens', 
   await p.click('#describe');
   await p.waitForSelector('#publish');
   assert.equal(await p.isVisible('.compose'), false, 'the note form steps aside for the draft');
-  assert.equal(await p.isVisible('#dFloor'), false, 'extra fields are tucked away');
+  assert.equal(await p.isVisible('#dTitle'), false, 'extra fields are tucked away');
   // One tap answers the agent's question, and the price follows the answer.
   assert.equal(await p.textContent('#pvPrice'), 'S$40');
   await p.click('[data-qa="Well used"]');
@@ -126,7 +126,7 @@ test('the 4-second refresh keeps an opened listing, and a half-typed edit, as th
   assert.equal(await p.inputValue('#eTitle'), 'Kids bike, blue, nearly new');
   await p.fill('#ePrice', '10');
   await p.click('#item form button[type=submit]');
-  assert.match(await p.textContent('#eErr'), /above your asking price/);
+  assert.match(await p.textContent('#eErr'), /Your min \(S\$\d+\) is above your max \(S\$10\)/);
   await p.fill('#ePrice', '34');
   await p.click('#item form button[type=submit]');
   await p.waitForSelector('#item h2 >> text=nearly new');
@@ -144,8 +144,8 @@ test('selling: set the min and max with two dots, and answering a question no lo
   await p.click('#describe');
   await p.waitForSelector('#dSlide');
   const state = () => p.evaluate(() => Object.fromEntries(['dLow', 'dSlide', 'dFloor', 'dPrice'].map(i => [i, +document.getElementById(i).value])
-    .concat(['pvPrice', 'pvMin', 'pvMax'].map(i => [i, document.getElementById(i).textContent]))));
-  const both = (min, max) => ({ dLow: min, dSlide: max, dFloor: min, dPrice: max, pvPrice: 'S$' + max, pvMin: 'Min S$' + min, pvMax: 'Max S$' + max });
+    .concat([['pvPrice', document.getElementById('pvPrice').textContent]])));
+  const both = (min, max) => ({ dLow: min, dSlide: max, dFloor: min, dPrice: max, pvPrice: 'S$' + max });
   // Where a dot is drawn, then a real drag from there.
   const dot = id => p.evaluate(i => { const r = document.getElementById(i), b = r.getBoundingClientRect(); return { x: b.left + 17 + (b.width - 34) * (r.value - r.min) / (r.max - r.min), y: b.top + b.height / 2 }; }, id);
   const drag = async (id, dx) => {
@@ -178,7 +178,6 @@ test('selling: set the min and max with two dots, and answering a question no lo
   const k = await state();
   await p.locator('#dLow').press('ArrowLeft');
   assert.equal((await state()).dFloor, k.dFloor - 1);
-  await p.click('#draft summary');
   await p.fill('#dFloor', '18');
   await p.fill('#dPrice', '24');
   assert.deepEqual(await state(), both(18, 24));
@@ -218,6 +217,41 @@ test('selling: the min and max set with the dots are what gets listed, and a min
   await p.context().close();
 });
 
+test('editing a listing: the same two dots and boxes, room for a typed price, and condition picked from the five', { skip }, async () => {
+  const l = await as('you', 'POST', '/listings', { title: 'Box of bricks', description: 'Washed.', category: 'Toys', condition: 'Complete, played with', price: 10, floor: 8 });
+  const p = await phone('you');
+  await tab(p, 'sell');
+  await p.click(`#mine [data-open="${l.id}"]`);
+  await p.click('#item [data-edit]');
+  const v = id => p.inputValue('#' + id).then(Number);
+  assert.deepEqual([await v('eLow'), await v('eSlide'), await v('eFloor'), await v('ePrice')], [8, 10, 8, 10]);
+  assert.match(await p.innerText('.edit .minmax'), /Min your secret limit[\s\S]*Max buyers see this/);
+  assert.equal(await p.inputValue('#eCond'), 'Well used');
+  assert.deepEqual(await p.locator('#eCond option').allTextContents(), ['Brand new', 'Like new', 'Lightly used', 'Well used', 'Heavily used']);
+  assert.match(await p.inputValue('#eDesc'), /Washed\. Complete, played with\./, 'the old words are kept');
+  // Typing a price past the end of the line makes room for it, and the dot can then be dragged all the way back.
+  await p.fill('#ePrice', '60');
+  await p.locator('#ePrice').blur();
+  assert.equal(await v('eSlide'), 60);
+  const end = await p.getAttribute('#eSlide', 'max');
+  const c = await p.evaluate(() => { const r = document.getElementById('eSlide'), b = r.getBoundingClientRect(); return { x: b.left + 17 + (b.width - 34) * (r.value - r.min) / (r.max - r.min), y: b.top + b.height / 2 }; });
+  await p.mouse.move(c.x, c.y); await p.mouse.down(); await p.mouse.move(c.x - 400, c.y, { steps: 6 }); await p.mouse.up();
+  assert.deepEqual([await v('eSlide'), await v('ePrice'), await v('eFloor')], [8, 8, 8], 'it stops at the min');
+  assert.equal(await p.getAttribute('#eSlide', 'max'), end, 'the line doesn\u2019t shift under the dot');
+  await p.fill('#eFloor', '7');
+  await p.locator('#eSlide').press('ArrowRight');
+  await p.selectOption('#eCond', 'Lightly used');
+  await shot(p, '03e-edit');
+  const sent = p.waitForRequest(r => r.method() === 'PATCH');
+  await p.click('#item form button[type=submit]');
+  const body = (await sent).postDataJSON();
+  assert.deepEqual([body.floor, body.price, body.cond], [7, 9, 'Lightly used']);
+  await p.waitForSelector('#item [data-edit]');
+  assert.match(await p.innerText('#item'), /Condition\s+Lightly used[\s\S]*Your min\s+S\$7, secret/);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
 test('one box: typing filters the wall, and an item opens full screen and closes again', { skip }, async () => {
   const p = await phone('alex');
   const all = await p.locator('#feed [data-open]').count();
@@ -228,7 +262,7 @@ test('one box: typing filters the wall, and an item opens full screen and closes
   assert.match(await p.innerText('#feed'), /Two-person tent/);
   assert.equal(await p.isVisible('#addWant'), true, 'and the agent can keep watching for it');
   await p.click('#feed [data-open]');
-  assert.match(await p.innerText('#item'), /Two-person tent[\s\S]*Used a few times/);
+  assert.match(await p.innerText('#item'), /Two-person tent[\s\S]*Lightly used/);
   await p.click('#item [data-close]');
   await p.fill('#want', 'hovercraft');
   await p.waitForSelector('#feed .empty');
@@ -259,7 +293,7 @@ test('buyer: "I\u2019m interested" commits to nothing; the agent comes back with
   const c = card(p, 'Pine desk');
   await c.locator('[data-yes]').waitFor({ timeout: 10000 });
   const text = await c.innerText();
-  assert.match(text, /Condition\s+Used, good/);
+  assert.match(text, /Condition\s+Lightly used/);
   assert.match(text, /You agree the place and time after the price/);
   assert.doesNotMatch(text, /corner shop|8pm/, 'nothing about where or when yet');
   assert.match(await c.locator('[data-yes]').innerText(), /^Make offer: S\$\d+$/);
@@ -350,7 +384,7 @@ test('ready: ask more, offer another price, and the seller accepts or passes', {
 });
 
 test('"make the offer for me" is off by default, and only there at S$20 or less', { skip }, async () => {
-  await as('you', 'POST', '/listings', { title: 'Tin whistle', desc: 'Key of D.', price: 9, floor: 6, cat: 'Music', circle: 4 });
+  await as('you', 'POST', '/listings', { title: 'Tin whistle', desc: 'Key of D, plays fine.', price: 9, floor: 6, cat: 'Music', circle: 4 });
   const p = await phone('alex');
   const item = await open(p, 'Tin whistle');
   await item.locator('[data-get]').click();

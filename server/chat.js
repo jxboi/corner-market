@@ -421,7 +421,7 @@ function dealSays(m, who, d) {
   }
   if (d.state === 'ready') {
     const swap = d.swap?.state === 'agreed', p = swap ? 'a swap' : sgd(d.price), q = sell ? d.question : d.buyerQuestion;
-    return `${t}: ${d.yes?.[side] === true ? `you said yes to ${p}. Waiting for ${o}.` : d.yes?.[them] === true ? `${o} ${sell ? 'offers' : 'is happy with'} ${p}. It\u2019s up to you.` : `${p} could work with ${o}. It\u2019s waiting for you to decide.`}${q ? ` ${o} also asks: \u201c${clip(q.text, 160)}\u201d` : ''}`;
+    return `${t}: ${d.yes?.[side] === true ? `you said yes to ${p}. Waiting for ${o}.` : d.yes?.[them] === true ? `${o} ${sell ? 'offers' : 'is happy with'} ${p}. It\u2019s up to you.` : `${p} could work with ${o}. It\u2019s waiting for you to decide.`}${q ? ` ${o} also asks: \u201c${clip(q.text, 160)}\u201d` : ''}${d.yes?.[side] === true ? '' : m.headsUp(d, side).map(h => ` ${h.text}`).join('')}`;
   }
   const at = pk => `${m.sayDay(pk)}, ${sayPlace(sell ? pk.place.replace('the seller\u2019s door', 'your door') : pk.place)}`;
   if (d.state === 'pickup') {

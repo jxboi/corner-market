@@ -60,7 +60,7 @@ test('2. a question in a bundle is answered from every item, and the buyer sees 
   const { m, d } = bundle();
   m.move(d.id, 'alex', { type: 'ask', text: 'Is anything rusty?' });
   assert.match(d.moves.at(-1).text, /rusty leg/);
-  assert.deepEqual(m.publicDeal(d, 'alex').bundle.items.map(i => i.condition), ['Good', 'Worn']);
+  assert.deepEqual(m.publicDeal(d, 'alex').bundle.items.map(i => i.condition), ['Lightly used', 'Well used']);
 });
 
 // ---------- 3. price cuts ----------
@@ -227,15 +227,18 @@ test('6. the listing writer can\u2019t claim it works, or suggest a rider for a 
 });
 
 // ---------- 7. condition text and "which one?" ----------
-test('7. a long condition is cut at a natural break, never mid-word', async () => {
+test('7. a long condition becomes one of the five, and its detail goes to the description, cut at a natural break', async () => {
   const long = 'Used - good, with a small crack on the back left leg that does not affect it at all';
   assert.equal(clipPhrase(long, 60), 'Used - good');
   assert.equal(clipPhrase('Used - good, with a small crack on one leg', 60), 'Used - good, with a small crack on one leg');
   assert.equal(clipPhrase('one two three four', 9), 'one two');
   const v = await ai.describe({ on: true, json: async () => ({ title: 'Stool', description: 'A stool.', price: 40, condition: 'Used - good, with a small crack' }) }, { note: 'stool, small crack' });
-  assert.equal(v.condition, 'Used - good, with a small crack');
+  assert.equal(v.condition, 'Well used');
+  assert.equal(v.description, 'A stool. Used - good, with a small crack.');
   const m = fresh();
-  assert.equal(list(m, 'you', 'Stool', 40, 30, { cond: long }).cond, 'Used - good');
+  const l = list(m, 'you', 'Stool', 40, 30, { cond: long });
+  assert.equal(l.cond, 'Well used');
+  assert.ok(l.desc.endsWith(`${long}.`), l.desc);
 });
 
 test('7. "which leg is cracked?" goes to the seller when the listing only says one is', () => {

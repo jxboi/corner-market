@@ -71,7 +71,8 @@ test('photo first: one photo, two taps to answer, one tap to list', { skip }, as
   assert.match(calls[0].text, /only sent a photo/);
   assert.equal(await p.textContent('#pvTitle'), 'Blue kids bike, 20 inch');
   assert.match(await p.textContent('#pvRange'), /S\$35.S\$50/);
-  assert.equal(await p.locator('.q').count(), 2);
+  assert.equal(await p.locator('.q').count(), 3, 'condition, then the model\u2019s two');
+  assert.equal(await p.textContent('#draft [data-qi="0"][aria-pressed=true]'), 'Well used', 'the model\u2019s pick is shown, and can be changed');
   if (process.env.UI_SHOTS) await p.screenshot({ path: path.join(process.env.UI_SHOTS, 'ai-01-photo-draft.png') });
   await p.click('[data-qa="Needs a tune-up"]');
   await p.click('[data-qa="No"]');

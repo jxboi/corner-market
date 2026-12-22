@@ -273,8 +273,8 @@ test('questions: an agent never talks about the lowest price, and a buyer\u2019s
   const l = m.createListing('you', { ...bike, title: 'Bookcase', desc: 'Tall pine bookcase. Five shelves.', cat: 'Furniture', price: 25, floor: 18 });
   keen(m, 'alex', { listing: l.id, max: 25, ask: 'How many shelves?' });
   const d = m.s.deals.find(x => x.lid === l.id);
-  assert.deepEqual(d.moves.map(x => x.type), ['ask', 'answer', 'ask', 'answer', 'offer'], 'condition, then Alex\u2019s question, then the price');
-  assert.match(d.moves[1].text, /Condition: Used/);
+  assert.deepEqual(d.moves.map(x => x.type), ['ask', 'answer', 'ask', 'answer', 'ask', 'offer'], 'condition, then Alex\u2019s question, then what the agent wants to know, then the price');
+  assert.match(d.moves[1].text, /Condition: Lightly used/);
   assert.match(d.moves[3].text, /Five shelves/);
 });
 

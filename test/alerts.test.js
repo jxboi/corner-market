@@ -28,8 +28,8 @@ function ready(m = market(), over = {}) {
 test('ready: the haggle is silent, then each person gets one alert', () => {
   const { m, d } = ready();
   const out = send(m);
-  assert.deepEqual(out.you, [`Ready for you: Oak bookcase, likely S$${d.price} with Alex. Accept, ask more or pass.`]);
-  assert.deepEqual(out.alex, [`Ready for you: Oak bookcase, likely S$${d.price} with Robin. Make offer, ask more or pass.`]);
+  assert.deepEqual(out.you, [`Ready for you: Oak bookcase, likely S$${d.price} with Alex. Accept, ask more or pass. 3 quick questions for you first.`]);
+  assert.deepEqual(out.alex, [`Ready for you: Oak bookcase, likely S$${d.price} with Robin. Make offer, ask more or pass. One quick question for you first.`]);
   assert.deepEqual(send(m), {}, 'sent once');
 });
 

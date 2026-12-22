@@ -541,3 +541,37 @@ test('an agreed deal saved without an end reason still says it was agreed and wh
   assert.equal(oldBikeDeal({ ...talks, state: 'no_deal', moves: [{ side: 'buyer', type: 'decline', price: null, text: 'No.', day: 1 }] }).code, 'buyer_agent_declined');
   assert.equal(oldBikeDeal({ state: 'agreed' }), undefined, 'a deal still open has no end reason');
 });
+
+// ---------- condition is one of five ----------
+test('condition: anything typed becomes the nearest of the five, never better than the words, and detail is kept', () => {
+  const { toCondition } = require('../server/market');
+  const cases = {
+    'Brand new': ['Brand new', ''], 'well used': ['Well used', ''], 'Used, good': ['Lightly used', ''], Good: ['Lightly used', ''], Used: ['Well used', ''], '': ['Well used', ''],
+    New: ['Brand new', ''], 'As new': ['Like new', ''], 'Nearly new': ['Like new', ''], 'Read once': ['Like new', 'Read once'], 'Not brand new': ['Well used', 'Not brand new'],
+    'Complete, played with': ['Well used', 'Complete, played with'], 'Used a few times': ['Lightly used', 'Used a few times'], 'Good, light wear': ['Lightly used', ''],
+    'Good, but the handle is broken': ['Heavily used', 'Good, but the handle is broken'], 'Has a fault': ['Heavily used', 'Has a fault'], 'Good, no damage': ['Lightly used', 'Good, no damage'],
+    'Like new, small scratch': ['Well used', 'Like new, small scratch']
+  };
+  for (const [said, [cond, detail]] of Object.entries(cases)) assert.deepEqual(toCondition(said), { cond, detail }, said);
+});
+
+test('condition: creating, editing and opening an older saved market all keep to the five without losing words', () => {
+  const m = new Market(seed());
+  const l = m.createListing('you', { title: 'Duplo', description: 'Big tub', price: 15, condition: 'Complete, played with' });
+  assert.deepEqual([l.cond, l.desc], ['Well used', 'Big tub. Complete, played with.']);
+  m.updateListing('you', l.id, { description: 'Big tub.', condition: 'Like new' });
+  assert.deepEqual([l.cond, l.desc], ['Like new', 'Big tub.']);
+  m.updateListing('you', l.id, { price: 16 });
+  assert.equal(l.cond, 'Like new', 'an edit that leaves condition out leaves it alone');
+
+  const old = seed(), duplo = old.listings.find(x => x.id === 2);
+  Object.assign(duplo, { cond: 'Complete, played with', desc: 'Washed and ready.' });
+  const saved = () => old.listings.map(x => [x.cond, x.desc, x.log.length]);
+  new Market(old);
+  assert.deepEqual([duplo.cond, duplo.desc], ['Well used', 'Washed and ready. Complete, played with.']);
+  assert.match(duplo.log.at(-1).text, /I chose "Well used" and kept "Complete, played with"/);
+  assert.equal(old.listings.find(x => x.id === 1).log.length, 0, 'one that already fits is left alone');
+  const once = JSON.stringify(saved());
+  new Market(old);
+  assert.equal(JSON.stringify(saved()), once, 'opening it again changes nothing');
+});

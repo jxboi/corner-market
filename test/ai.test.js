@@ -203,7 +203,7 @@ test('describe and parseWant clean up what the model returns', async () => {
 
 test('with AI deferred, the sync market leaves built-in moves to the runner', () => {
   const { d } = deskDeal();
-  assert.deepEqual(d.moves.map(x => x.type), ['ask', 'answer'], 'the buyer agent waits for the AI runner before it talks price');
+  assert.deepEqual(d.moves.map(x => x.type), ['ask', 'answer', 'ask', 'answer'], 'questions, but the buyer agent waits for the AI runner before it talks price');
   const m2 = new Market(seed());
   keen(m2, 'alex', { q: 'pine desk', max: 28 });
   assert.equal(dealOn(m2, 1).moves.at(-1).type, 'offer', 'scripted mode talks price at once');
@@ -280,4 +280,16 @@ test('AI prompts ask for Singapore dollars, and replies in another currency are 
   const answer = a => ai.answerQuestion({ on: true, json: async () => ({ known: true, answer: a }) }, l, 'Price?');
   assert.equal(await answer('It is $30.'), 'It is $30.');
   for (const bad of ['It is \u00a330.', 'I could do $25.', 'I could do 25 dollars.']) assert.equal(await answer(bad), null, bad);
+});
+
+test('condition: the writer keeps to the five, the seller\u2019s pick wins, and it can\u2019t call something new by itself', async () => {
+  let system;
+  const run = (condition, x = {}) => ai.describe({ on: true, json: async sys => { system = sys; return { title: 'Stool', description: 'A stool.', price: 20, condition, questions: [{ q: 'What condition is it in?', options: ['Good', 'Bad'] }, { q: 'How tall?', options: ['Low', 'High'] }] }; } }, { note: 'wooden stool', ...x });
+  const v = await run('Well used');
+  assert.equal(v.condition, 'Well used');
+  assert.match(system, /exactly one of: "Brand new", "Like new", "Lightly used", "Well used", "Heavily used"/);
+  assert.deepEqual(v.questions.map(q => q.q), ['How tall?'], 'the app asks about condition itself');
+  assert.equal((await run('Like new')).condition, 'Lightly used', 'nobody said it was like new');
+  assert.equal((await run('Like new', { note: 'stool, hardly used' })).condition, 'Like new');
+  assert.equal((await run('Lightly used', { answers: [{ q: 'What condition is it in?', a: 'Heavily used' }] })).condition, 'Heavily used');
 });

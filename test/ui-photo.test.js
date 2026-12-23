@@ -65,6 +65,12 @@ const draftIt = async () => {
   return p;
 };
 
+// Taps an answer and waits for the listing to be written again with it.
+const tapAndWait = async (p, a) => {
+  await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/agent/describe')), p.click(`#draft [data-qa="${a}"]`)]);
+  await p.waitForFunction(() => !document.querySelector('#dState').textContent);
+};
+
 test('seller lists from a photo without answering: the same two questions follow, and the buyer sees the answers', { skip, timeout: 60_000 }, async () => {
   const p = await draftIt();
   assert.equal(await p.innerText('#pvTitle'), 'Crayon Shin-chan blue mug', 'no lid it only guessed at');
@@ -91,9 +97,7 @@ test('seller lists from a photo without answering: the same two questions follow
 
 test('seller answers one question in the draft: only the other is asked after listing', { skip, timeout: 60_000 }, async () => {
   const p = await draftIt();
-  await p.click('#draft [data-qa="No chips or cracks"]');
-  await p.waitForFunction(() => /Updating/.test(document.querySelector('#dState').textContent));
-  await p.waitForFunction(() => !document.querySelector('#dState').textContent);
+  await tapAndWait(p, 'No chips or cracks');
   assert.match(last, /Not answered yet[^]*separate lid/);
   assert.doesNotMatch(await p.innerText('#pvTitle'), /lid/i, 'rewriting doesn\u2019t bring the lid back');
   await p.click('#publish'); await p.waitForSelector('#asks:not([hidden])');
@@ -105,8 +109,7 @@ test('an answer tapped just before "List it", or beside the seller\u2019s own wo
   for (const own of [false, true]) {
     const p = await draftIt();
     if (own) { await p.click('#draft details summary'); await p.fill('#dTitle', 'My blue mug'); }
-    await p.click('#draft [data-qa="Cracked"]');
-    if (own) { await p.waitForFunction(() => /Updating/.test(document.querySelector('#dState').textContent)); await p.waitForFunction(() => !document.querySelector('#dState').textContent); }
+    if (own) await tapAndWait(p, 'Cracked'); else await p.click('#draft [data-qa="Cracked"]');
     await p.click('#publish'); await p.waitForSelector('#asks:not([hidden])');
     const l = app.market.s.listings.at(-1);
     assert.equal(/My blue/.test(l.title), own);

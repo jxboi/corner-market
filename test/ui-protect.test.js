@@ -38,14 +38,14 @@ test('buyer and seller: the agents ask, the seller taps, bad news undoes the off
   const go = await alex.locator('[data-yes]').boundingBox(), menu = await alex.locator('nav').boundingBox();
   assert.ok(go.y + go.height <= menu.y + 4, `the offer button is on the first screen (${go.y + go.height} of ${menu.y})`);
   await shot(alex, '1-buyer');
-  assert.match(await alex.innerText('.spots'), /No answer yet: size/); // every warning is in view, nothing to open
+  assert.match(await alex.innerText('.spots'), /Robin hasn\u2019t said: size/); // every warning is in view, nothing to open
   await alex.locator('[data-check]', { hasText: 'Not yet' }).click();
   await alex.waitForSelector('[data-check]', { state: 'detached' });
   await alex.click('[data-yes]');
-  await alex.waitForSelector('text=Your offer. Robin\u2019s turn');
+  await alex.waitForSelector('text=Waiting for Robin');
 
   // Robin hears Alex has no way to carry it, and answers one question at a time.
-  await robin.waitForSelector('text=Alex\u2019s offer');
+  await robin.waitForSelector('text=Alex offers');
   assert.match(await robin.innerText('.spots'), /How they\u2019ll get it home: \u201cNot yet\u201d/);
   assert.match((await robin.textContent('.check')).replace(/\s+/g, ' '), /Buyers ask: What size is it\?.*1\/3/);
   await shot(robin, '2-seller');
@@ -62,7 +62,7 @@ test('buyer and seller: the agents ask, the seller taps, bad news undoes the off
   assert.match(await alex.innerText('.spots'), /What size is it\? \u201c120 by 60 cm\u201d[\s\S]*Nothing missing/);
   await shot(alex, '3-buyer-again');
   await alex.click('[data-yes]');
-  await robin.waitForSelector('text=Alex\u2019s offer'); await robin.click('[data-yes]');
+  await robin.waitForSelector('text=Alex offers'); await robin.click('[data-yes]');
   // Then the place and time, with what to check already on Alex's card.
   await alex.waitForSelector('[data-pkok]');
   assert.match(await alex.innerText('.deal'), /Check before you pay: other faults/);

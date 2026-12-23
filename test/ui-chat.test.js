@@ -63,7 +63,7 @@ test('buyer and seller: steer the agent in words, ask what is going on, and stil
   await alex.click('[data-todeal][data-price="44"]');
   await alex.waitForSelector(`[data-card="${deal().id}"].here`); assert.equal(await alex.isVisible('#chat'), false);
   assert.equal(await alex.inputValue('form.own input'), '44'); assert.equal(deal().yes.buyer, null); await shot(alex, '4-offer-filled-in');
-  await alex.click('[data-yes]'); await alex.waitForFunction(() => /Your offer/.test(document.getElementById('deals').innerText));
+  await alex.click('[data-yes]'); await alex.waitForFunction(() => /You offered/.test(document.getElementById('deals').innerText));
 
   // Robin, selling: asks, sets weekends, is warned before a pause ends the offer, then accepts on the deal.
   await robin.click('#talkBtn'); await robin.waitForSelector('#chat[open]');

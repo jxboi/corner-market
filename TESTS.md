@@ -425,7 +425,7 @@ Not covered: the real Telegram. Sending through a real bot, the Start button ope
 | a counter-offer | Both numbers are known to both people, and nothing is agreed until the other accepts. |
 | "cancel the bookcase deal" to your agent | It says only you can, with a link. It doesn't stop a search instead. |
 | confirm page (`test/server.test.js`) | An outside agent's person sees "Accept" on a counter-offer and can call off an agreed deal. |
-| phone: a counter-offer | The line under the price says whose number it is on both screens, as it changes. "Accept" only when that's what the tap does. |
+| phone: a counter-offer | One line says who wants what ("Robin wants S$45", "You offered S$40"), with no stage bar and no price control until you tap "Another price", which starts halfway. "Accept" only when that's what the tap does. "Offer sent." goes once the answer is in. |
 | phone: call it off | Two taps, with the second clear of the bottom menu. The item is back on Sell. |
 | phone: after the pickup time | "Collected" days early asks first. Later both see "Did the pickup happen?", and a new time or "Yes, all done" settles it. |
 | phone: going back | Closes the item, menu or chat and stays on the same tab. With nothing open, it leaves as before. |

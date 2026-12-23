@@ -239,6 +239,7 @@ form.watch label{margin:0}form.watch input{width:86px}
 .own label{margin:0;display:flex;justify-content:center;align-items:flex-start;gap:3px;font:900 34px/1 var(--d);cursor:text;padding-top:6px}
 .own input{font:900 84px/.9 var(--d);background:none;padding:0;min-height:0;height:74px;width:calc(var(--n)*.405em + 3px);text-align:center;-moz-appearance:textfield;appearance:textfield;border-radius:6px;caret-color:var(--key)}
 .own input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.wants{font:900 40px/1 var(--d);margin-top:16px;text-wrap:balance}.vs{font-weight:600;font-size:16px;color:var(--mute);margin-top:4px}.vs~.spots{margin-top:14px}
 .kind{text-align:center;font-weight:600;font-size:15px;color:var(--mute);margin-top:2px}
 .sum{display:flex;align-items:flex-end;gap:12px;margin-top:14px}.sum .pr{font-size:72px}.sum span:not(.pr){color:var(--mute);font-weight:600;font-size:15px;padding-bottom:6px}
 .stat{font-size:17px;font-weight:600;margin-top:12px}
@@ -253,7 +254,8 @@ form.watch label{margin:0}form.watch input{width:86px}
 /* things to open share a line until one is opened */
 .folds{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px;margin-top:6px}.folds>*{flex:1 1 100%}.folds>details:not([open]){flex:none}.folds>.by-when{flex:none;margin:0 0 0 auto;font-size:15px}
 .ask-p{flex:none;max-width:112px;text-align:right}.ask-p .pr{display:block}.ask-p small{display:block;font-size:13px;line-height:1.2;color:var(--mute);font-weight:600;margin-top:2px}
-.viabtn:not([open]){display:none}
+.deal .wants~.go{margin-top:14px}.decide.or{margin-top:8px;flex-wrap:wrap}.decide.or .ghost{flex:1 1 auto;padding-inline:10px;white-space:nowrap}
+.viabtn:not([open]),.viabtn>summary{display:none}
 /* a drawing and one word each, on one line */
 .folds{gap:8px}.folds>details>summary,.tool{min-height:44px;padding:0 13px 0 10px;gap:6px;border-radius:99px;background:var(--soft);color:var(--ink);font:650 15px/1.2 var(--f)}
 .folds>details>summary{width:max-content}.folds>details>summary::after{display:none}.folds>details[open]>summary{background:var(--key);color:#fff}.folds>details[open]>summary .ic{color:inherit}.folds>details[open]{padding-bottom:6px}
@@ -954,7 +956,7 @@ function questionHTML(d,you,other){
  <form class="reply" data-reply="${d.id}" data-fk="reply${d.id}"><div class="inline" style="margin-top:8px"><input name="t" maxlength="300" placeholder="Your answer" aria-label="Your answer to ${esc(other)}"><button type="submit">Send</button></div></form></div>`;
  const waiting=you==='s'?d.buyerQuestion:d.question;
  if(waiting)h+=`<p class="hint">You asked: ${esc(waiting.text)} ${esc(other)}\u2019s turn.</p>`;
- if(d.stage==='talking'||d.stage==='ready')h+=`<details class="${d.stage==='ready'&&!d.ok?.[you]?' viabtn':''}" data-k="ask${d.id}"><summary aria-label="Ask a question">${IC.ask}Ask</summary><form class="reply" data-ask="${d.id}" data-fk="ask${d.id}"><div class="inline"><input name="t" maxlength="200" placeholder="${you==='b'?'e.g. Does it come with the charger?':'e.g. Could you collect before Sunday?'}" aria-label="Your question"><button type="submit">Ask</button></div></form></details>`;
+ if(d.stage==='talking'||d.stage==='ready')h+=`<details class="${d.stage==='ready'&&!d.ok?.[you]?' viabtn':''}" data-k="ask${d.id}"><summary aria-label="Ask a question">${IC.ask}Ask</summary><form class="reply" data-ask="${d.id}" data-fk="ask${d.id}"><div class="inline"><input name="t" maxlength="200" placeholder="Ask ${esc(other)} anything" aria-label="Your question"><button type="submit">Send</button></div></form></details>`;
  return h;
 }
 
@@ -1196,7 +1198,10 @@ const agentSays=d=>{ // the one thing your agent would tell you first
  if(d.stage==='place')return['Confirm place and time',`${short(l.title)} with ${first(o)}`];
  return[short(l.title),`${first(o)} is waiting for you`];
 };
+// "Offer sent." goes as soon as the answer is in, so it never sits next to a card asking for yours.
+let sentOn=null;
 function render(){
+ if(sentOn!=null){const d=S.deals.find(x=>x.id===sentOn);if(!d||d.stage!=='ready'||needsYou(d)&&d.ok?.[S.listings.find(l=>l.id===d.lid).seller==='you'?'b':'s']){sentOn=null;if($('toast').showPopover)try{$('toast').hidePopover();}catch(e){}else $('toast').hidden=true;}}
  $('dayBig').textContent='Day '+S.day;
  const mine=S.listings.filter(l=>l.seller==='you');
  document.querySelector('.compose~.sec').hidden=!!draft;document.body.classList.toggle('drafting',!!draft&&tabNow==='sell');
@@ -1297,10 +1302,22 @@ const yesLabel=(d,side,p)=>d.swap?.state==='agreed'?`${side==='b'?'Offer':'Accep
 // Whose price is showing, and the other number that matters: what they asked for, or what you said before.
 const kindText=(d,l,w,side,p)=>{
  if(d.swap?.state==='agreed')return d.price?`plus ${sgd(d.price)}`:'instead of cash';
- const o=esc(first(side==='s'?w.who:l.seller)),theirs=d.ok?.[side==='s'?'b':'s'],mine=d.said?.[side==='s'?'seller':'buyer'],asking=d.bundle||d.price===l.price?'':` \u00b7 asking ${sgd(l.price)}`;
+ const o=esc(first(side==='s'?w.who:l.seller)),theirs=d.ok?.[side==='s'?'b':'s'],mine=d.said?.[side==='s'?'seller':'buyer'],asking=d.bundle||d.price===l.price?'':` \u00b7 ${side==='s'?'you\u2019re asking':`${o} asks`} ${sgd(l.price)}`;
  if(p!==d.price)return`Your price \u00b7 ${theirs?side==='s'?`${o} offered`:`${o} wants`:'likely'} ${sgd(d.price)}`;
  if(!theirs)return`Likely price${asking}`;
  return`${o}\u2019s ${side==='s'?'offer':'price'}${mine&&mine!==d.price?` \u00b7 you said ${sgd(mine)}`:asking}`;
+};
+// Someone answered with a price: say who wants what in one line, with the number it's up against under it.
+const wantsHTML=(d,l,w,side)=>{
+ const o=esc(first(side==='s'?w.who:l.seller)),mine=d.said?.[side==='s'?'seller':'buyer'];
+ const vs=mine&&mine!==d.price?`You ${side==='s'?'asked for':'offered'} ${sgd(mine)}`:d.bundle?'':side==='s'?d.price===l.price?'Your asking price':`You\u2019re asking ${sgd(l.price)}`:d.price===l.price?'The asking price':`Listed at ${sgd(l.price)}`;
+ return`<p class="wants" data-wants>${o} ${side==='s'?'offers':'wants'} <b>${sgd(d.price)}</b></p>${vs?`<p class="vs">${vs}</p>`:''}`;
+};
+// Where the price starts when you name another one: halfway between the two, within your own limit.
+const midway=(d,l,w,side)=>{
+ const mine=d.said?.[side==='s'?'seller':'buyer'],from=mine&&mine!==d.price?mine:side==='s'?Math.max(l.price,d.price+2):Math.max(1,d.price-2);
+ const p=Math.round((from+d.price)/2),q=side==='s'?Math.max(p,l.floor||0):Math.min(p,w.max||p);
+ return q===d.price?Math.max(1,q+(side==='s'?1:-1)):q;
 };
 const warn=(d,l,w,side,p)=>d.bundle||d.swap?.state==='agreed'?'':side==='s'&&p<l.floor?`Below your min (${sgd(l.floor)})`:side==='b'&&w.max&&p>w.max?`Over your top price (${sgd(w.max)})`:'';
 // Calling off is always two taps: the link, then the button under what it means.
@@ -1312,7 +1329,7 @@ function dealCard(d){
  if(d.stage==='spotted')return spottedCard(d,l,w);
  const title=esc(d.bundle?d.bundle.items.map(i=>i.title).join(' + '):l.title),youYes=!!(you&&d.ok?.[you]),sw=d.swap?.state==='agreed';
  const bubbles=d.msgs.map(m=>bubble(m,l,w,you)),mini=(st=esc(o1))=>`<div class="mini">${thumb(l)}<div><h3>${title}</h3><p class="from">${face(otherId)}<span>${st}</span></p></div></div>`;
- const all=()=>`<details data-k="c${d.id}"><summary aria-label="What the agents said">${IC.log}Agents</summary><div class="chat">${bubbles.join('')}</div></details>`;
+ const all=()=>`<details data-k="c${d.id}"><summary aria-label="What the agents said">${IC.log}Agents\u2019 chat</summary><div class="chat">${bubbles.join('')}</div></details>`;
  const rivals=you==='s'&&d.rivals?.length?`<p class="note">Also interested: ${d.rivals.map(r=>`${esc(r.buyer)}${r.price?' '+sgd(r.price):''}${r.state==='pickup'?' (price agreed)':r.buyer_said_yes?' (offered)':''}`).join(', ')}</p>`
   :you==='b'&&d.backup?`<p class="note">Someone else agreed a price first. You\u2019re the backup.</p>`
   :you==='b'&&d.others?`<p class="note">${d.others} other${d.others>1?'s':''} interested. ${esc(o1)} picks from the offers.</p>`:'';
@@ -1328,21 +1345,24 @@ function dealCard(d){
  if(d.stage==='ready'){
   const theirs=!!d.ok?.[them],p=sw||(you==='s'&&d.heldFor)?d.price:ownOf(d);
   // The buyer goes first. Until they make an offer there is nothing for the seller to decide.
-  if(you==='s'&&!youYes&&!theirs)return`<article data-card="${d.id}" class="deal"><div class="body">${mini(`${esc(o1)} is deciding${sw?'':`, likely ${sgd(d.price)}`}`)}${path(d,'you',otherId)}
+  if(you==='s'&&!youYes&&!theirs)return`<article data-card="${d.id}" class="deal"><div class="body">${mini(`${esc(o1)} is deciding${sw?'':`, likely ${sgd(d.price)}`}`)}
   ${swapLine(d)}${checkHTML(d,you,o1)}${rivals}<div class="folds">${extra}${all()}${SERVER?`<button class="link by-when" data-no="${d.id}" aria-label="Stop talking to this buyer">Pass</button>`:''}</div></div></article>`;
   // What people asked and heard back, so the decision doesn't need the chat opened.
   const qa=d.msgs.filter(m=>!m.check&&(m.type==='ask'||m.type==='answer')).slice(/What condition is it in/.test(d.msgs[0]?.text||'')?2:0).slice(-2);
   const facts=d.bundle?.items[0]?.condition?`<dl class="facts">${d.bundle.items.map(i=>`<dt>${esc(i.title)}</dt><dd>${esc(i.condition)}${you==='b'&&i.description?`. ${esc(i.description)}`:''}</dd>`).join('')}</dl>
   ${swapLine(d)}${qa.length?`<div class="chat">${qa.map(m=>bubble(m,l,w,you)).join('')}</div>`:''}`:`${swapLine(d)}${qa.length?`<div class="chat">${qa.map(m=>bubble(m,l,w,you)).join('')}</div>`:''}`;
-  if(you&&youYes)return`<article data-card="${d.id}" class="deal"><div class="body">${mini()}${path(d,'you',otherId)}
-  <div class="sum">${sw?'<span class="pr">Swap</span>':price(d.price)}<span>${you==='b'?'Your offer':sw?'You said yes':'Your price'}. ${esc(o1)}\u2019s turn.</span></div>
+  if(you&&youYes)return`<article data-card="${d.id}" class="deal"><div class="body">${mini()}
+  <p class="wants">You ${sw?you==='b'?'offered a swap':'said yes to a swap':`${you==='b'?'offered':'asked for'} <b>${sgd(d.price)}</b>`}</p><p class="vs">Waiting for ${esc(o1)}</p>
   ${swapLine(d)}${checkHTML(d,you,o1)}${rivals}<div class="folds">${extra}${all()}${SERVER?`<button class="link by-when" data-no="${d.id}">Take it back</button>`:''}</div></div></article>`;
-  const main=noAsk===d.id?whyNot(d):you==='s'&&d.heldFor?`<p class="note">Held for ${esc(d.heldFor.split(',')[0])}. This one\u2019s your backup.</p><button class="link" data-no="${d.id}">Pass</button>`:`<div class="decide"><button class="ghost" data-no="${d.id}">Pass</button>${SERVER?`<button class="ghost" data-askmore="${d.id}">Ask</button>`:''}<button class="go" data-yes="${d.id}">${yesLabel(d,you,p)}</button></div>`;
+  // Their price is on the table: answer it first. Naming your own opens the price control.
+  const answer=SERVER&&theirs&&!sw&&!(you==='s'&&d.heldFor),naming=answer&&own.get(d.id)?.base===d.price;
+  const main=noAsk===d.id?whyNot(d):answer?naming?`<div class="decide"><button class="ghost" data-unname="${d.id}">Back</button><button class="go" data-yes="${d.id}">${yesLabel(d,you,p)}</button></div>`
+   :`<button class="go" data-yes="${d.id}">${yesLabel(d,you,p)}</button><div class="decide or"><button class="ghost" data-name="${d.id}">Another price</button><button class="ghost" data-askmore="${d.id}">Ask ${esc(o1)}</button><button class="ghost" data-no="${d.id}">Pass</button></div>`:you==='s'&&d.heldFor?`<p class="note">Held for ${esc(d.heldFor.split(',')[0])}. This one\u2019s your backup.</p><button class="link" data-no="${d.id}">Pass</button>`:`<div class="decide"><button class="ghost" data-no="${d.id}">Pass</button>${SERVER?`<button class="ghost" data-askmore="${d.id}">Ask</button>`:''}<button class="go" data-yes="${d.id}">${yesLabel(d,you,p)}</button></div>`;
   const by=noAsk===d.id?'':leftHTML(d);
   return`<article data-card="${d.id}" class="deal"><div class="body">${headRow(l,otherId,you==='b'&&!d.bundle?`${o1} \u00b7 ${l.cond}`:o1,title)}
-  ${sw?'<div class="sum"><span class="pr">Swap</span></div>':!SERVER||(you==='s'&&d.heldFor)?`<div class="sum">${price(d.price)}</div>`:`<form class="own" data-own="${d.id}" data-fk="own${d.id}"><button type="button" data-step="-1" aria-label="Lower">\u2212</button><label>S$<input type="number" min="1" inputmode="numeric" value="${p}" style="--n:${String(p).length}" aria-label="${you==='b'?'Your offer':'Your price'}, S$"></label><button type="button" data-step="1" aria-label="Higher">+</button></form>`}
-  <p class="kind" data-kind>${kindText(d,l,w,you,SERVER?p:d.price)}</p><p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>
-  ${path(d,'you',otherId)}${facts}${spotsHTML(d,you)}${you==='s'?checkHTML(d,you,o1):''}${main}${you==='b'?checkHTML(d,you,o1):''}${rivals}<div class="folds">${extra}${all()}${by}</div></div></article>`;
+  ${answer&&!naming?`${wantsHTML(d,l,w,you)}<p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>`:`${sw?'<div class="sum"><span class="pr">Swap</span></div>':!SERVER||(you==='s'&&d.heldFor)?`<div class="sum">${price(d.price)}</div>`:`<form class="own" data-own="${d.id}" data-fk="own${d.id}"><button type="button" data-step="-1" aria-label="Lower">\u2212</button><label>S$<input type="number" min="1" inputmode="numeric" value="${p}" style="--n:${String(p).length}" aria-label="${you==='b'?'Your offer':'Your price'}, S$"></label><button type="button" data-step="1" aria-label="Higher">+</button></form>`}
+  <p class="kind" data-kind>${kindText(d,l,w,you,SERVER?p:d.price)}</p><p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>`}
+  ${facts}${spotsHTML(d,you)}${you==='s'&&!naming?checkHTML(d,you,o1):''}${main}${you==='b'&&!naming?checkHTML(d,you,o1):''}${rivals}<div class="folds">${extra}${all()}${by}</div></div></article>`;
  }
  // The price is settled. Now each person confirms where and when, and they can talk to each other.
  if(d.stage==='place'){
@@ -1699,7 +1719,12 @@ $('deals').onclick=e=>{
   if(!SERVER){S.deals.find(x=>x.id==t.dataset.pass).stage='passed';return render();}
   return go(`/deals/${t.dataset.pass}/confirm`,{yes:false,reason:'not_for_me'},'Passed.');
  }
- if(t.dataset.askmore){const x=$('deals').querySelector(`details[data-k="ask${t.dataset.askmore}"]`);x.open=true;return x.querySelector('input').focus();}
+ if(t.dataset.askmore){const x=$('deals').querySelector(`details[data-k="ask${t.dataset.askmore}"]`);x.open=!x.open;if(x.open){x.querySelector('input').focus();x.scrollIntoView({block:'center'});}return;}
+ if(t.dataset.name||t.dataset.unname){
+  const d=S.deals.find(x=>x.id==(t.dataset.name||t.dataset.unname)),l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);
+  if(t.dataset.name)own.set(d.id,{base:d.price,p:midway(d,l,w,l.seller==='you'?'s':'b')});else own.delete(d.id);
+  render();return $('deals').querySelector(`[data-card="${d.id}"] [data-yes]`)?.focus();
+ }
  if(t.dataset.step){const f=t.closest('form.own'),i=f.querySelector('input'),v=+i.value||0,by=v<50?1:v<200?5:10;return setOwn(f,Math.max(1,v+by*t.dataset.step));}
  if(t.dataset.bundle)return go(`/deals/${t.dataset.deal}/bundle`,{listing:+t.dataset.bundle},'Asking about both.');
  if(t.dataset.swap)return go(`/deals/${t.dataset.deal}/moves`,{type:'swap',listing:+t.dataset.swap,price:0},'Swap offered.');
@@ -1727,7 +1752,7 @@ $('deals').onclick=e=>{
   if(n&&buyer){noAsk=d.id;return render();}
   const sw=d.swap?.state==='agreed',p=sw?d.price:ownOf(d);if(y&&!sw&&!(p>0))return toast('Set a price above S$0.'); // a swap may have no cash in it
   return api('POST',`/deals/${d.id}/confirm`,{yes:!!y,price:y&&p!==d.price?p:undefined}).then(r=>{own.delete(d.id);$('deals')._h=null;
-   toast(!y?'Passed.':decided(r,d));
+   toast(!y?'Passed.':decided(r,d));sentOn=y&&r.state==='ready'?d.id:null;
    return load();});
  }
  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);const side=l.seller==='you'?'s':'b';
@@ -1895,7 +1920,7 @@ $('chat').addEventListener('click',async e=>{
  if(v.todeal){
   await load().catch(()=>{});const d=S.deals.find(x=>x.id==v.todeal);
   // "Offer S$30" only fills in the price. The person still taps Make offer.
-  if(d&&v.price)own.set(d.id,{base:d.price,p:+v.price});
+  if(d&&v.price)+v.price===d.price?own.delete(d.id):own.set(d.id,{base:d.price,p:+v.price});
   $('chat').close();$('deals')._h=null;render();show('deals');if(!showDeal(v.todeal))toast('That one is no longer here.');
  }
 });

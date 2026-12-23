@@ -346,7 +346,7 @@ test('few words: a decision fits in 60, drawings have names for screen readers, 
     const c = p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: 'Oak sideboard' }) }); await c.waitFor();
     const n = await seen(c); assert.ok(n <= 60, `${who} reads ${n} words`);
     // Fewer words, but every warning still shows without a tap.
-    if (who === 'alex') { assert.match(await c.locator('.spots').innerText(), /broken[\s\S]*Pricey: others ask about S\$\d+[\s\S]*No answer yet/); await c.locator('[data-yes]').click(); await c.locator('text=Your offer').waitFor(); }
+    if (who === 'alex') { assert.match(await c.locator('.spots').innerText(), /broken[\s\S]*Pricey: others ask about S\$\d+[\s\S]*hasn\u2019t said/); await c.locator('[data-yes]').click(); await c.locator('text=You offered').waitFor(); }
     assert.equal(await p.locator('#deals summary, #deals button').evaluateAll(xs => xs.every(x => (x.getAttribute('aria-label') || x.textContent).trim())), true);
     assert.equal(await p.locator('#deals svg.ic').evaluateAll(xs => xs.every(x => x.getAttribute('aria-hidden') === 'true')), true);
     for (const t of ['buy', 'sell', 'deals']) { await tab(p, t); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${t} fits the screen width`); }

@@ -719,7 +719,7 @@ async function agentDescribe(note,floor,imgBlob,answers=[]){
 Be honest: mention any faults they mention or that are visible, invent no facts: don't say it works, powers on or is well looked after unless they say so. If something makes it unsafe (say, broken brakes), say it must be fixed before use and never suggest who could use it as it is. Keep the description to 2-3 short sentences, warm and plain.
 Suggest a fair second-hand price in SGD for selling locally, a realistic range, and a lowest acceptable price around 70-80% of it.
 Pick a category from: ${CATS().join(', ')}, Other. Write 3-6 lowercase search keywords.
-${answers.length?'The seller answered: '+answers.map(a=>a.q+' '+a.a).join('; ')+'. Ask no more questions.':'If the answers would really change the listing or price, ask at most 3 quick questions with 2-4 short tap-able answers each. The app asks about overall condition itself, so don\u2019t.'}
+${answers.length?'The seller answered: '+answers.filter(a=>a.a).map(a=>a.q+' '+a.a).join('; ')+'. Ask no more questions.'+(answers.some(a=>!a.a)?' Not answered yet, so say nothing about these either way: '+answers.filter(a=>!a.a).map(a=>a.q).join(' '):''):'If the answers would really change the listing or price, ask at most 3 quick questions with 2-4 short tap-able answers each. The app asks about overall condition itself, so don\u2019t.'}
 Seller's note: """${note||'(photo only)'}"""
 Reply with JSON only: {"title":string,"description":string,"category":string,"condition":one of ${JSON.stringify(CONDS)},"price":number,"priceLow":number,"priceHigh":number,"floor":number,"priceReason":string,"keywords":[string],"questions":[{"q":string,"options":[string]}]}`,opts);
    if(v&&v.title){const price=+v.price||g.price;return{title:v.title,desc:v.description,cat:v.category||g.cat,cond:CONDS.includes(v.condition)?v.condition:'Lightly used',price,low:+v.priceLow||Math.round(price*.85),high:+v.priceHigh||Math.round(price*1.15),floor:floor||+v.floor||Math.round(price*.75),reason:v.priceReason||'',kw:v.keywords||[],
@@ -1603,7 +1603,8 @@ function answer(i,a,btn){
  answerT=setTimeout(async()=>{
   const n=++answerN,dr=draft;
   $('dState').textContent='Updating your listing\u2026';
-  const ans=Object.entries(dr.answers).map(([q,a])=>({q,a}));
+  const used={...dr.answers},ans=Object.entries(used).map(([q,a])=>({q,a}));
+  for(const x of dr.qs)if(x!==COND_Q&&!used[x.q])ans.push({q:x.q,options:x.options});
   const v=await agentDescribe(dr.note,0,dr.img?imgBlob:null,ans);
   if(n!==answerN||draft!==dr)return;
   $('dState').textContent='';
@@ -1613,6 +1614,7 @@ function answer(i,a,btn){
   if(v.say)return;
   // Words the seller typed and a price or lowest they set are theirs; the rest follows the answers.
   if(!dr.touched){
+   dr.used=used;
    Object.assign(dr,{title:v.title,desc:v.desc,cat:v.cat,kw:v.kw?.length?v.kw:dr.kw});
    $('pvTitle').textContent=dr.title;$('pvDesc').textContent=dr.desc;
    $('dTitle').value=dr.title;$('dDesc').value=dr.desc;$('dCat').value=dr.cat;
@@ -2074,11 +2076,14 @@ async function load(){
  S.wants=S.wants.filter(w=>!w.hidden||S.deals.some(d=>d.wid===w.id));
  render();
 }
+// The agent's questions go with the listing, unless the description was written with the answer. An answer it hasn't used
+// yet (just tapped, or the seller's own words were kept) goes along, so it isn't lost.
+const stillAsked=d=>d.qs.filter(q=>q!==COND_Q&&(!d.answers[q.q]||d.used?.[q.q]!==d.answers[q.q])).map(q=>({...q,answer:d.answers[q.q]}));
 async function serverPublish(){
  const price=+$('dPrice').value,floor=+$('dFloor').value,btn=$('publish'),label=btn.textContent;
  btn.disabled=true;btn.textContent='Publishing\u2026';$('dErr').hidden=true;
  let l;
- try{l=await api('POST','/listings',{title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:draft.cond,circle:draft.circle,kw:draft.kw,img:draft.img});}
+ try{l=await api('POST','/listings',{title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:draft.cond,circle:draft.circle,kw:draft.kw,img:draft.img,questions:stillAsked(draft)});}
  catch(e){
   // Keep the draft so nothing typed is lost, and say what went wrong next to the button.
   btn.disabled=false;btn.textContent=label;

@@ -408,6 +408,7 @@ test('seller: a question left for later shows on one buyer\u2019s card, and one 
   const p = await phone('you');
   await tab(p, 'deals');
   const asks = p.locator('#deals form.gap');
+  await p.locator('.fold > summary', { hasText: /question/ }).click(); // Grace has made an offer, so it's folded under that
   await asks.first().waitFor();
   assert.equal(await p.locator('#deals .deal', { hasText: 'Wool rug' }).count(), 2);
   assert.equal(await asks.count(), 1);

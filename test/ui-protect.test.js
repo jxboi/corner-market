@@ -49,6 +49,7 @@ test('buyer and seller: the agents ask, the seller taps, bad news undoes the off
   assert.match(await robin.innerText('.spots'), /How they\u2019ll get it home: \u201cNot yet\u201d/);
   assert.match((await robin.textContent('.check')).replace(/\s+/g, ' '), /Buyers ask: What size is it\?.*1\/3/);
   await shot(robin, '2-seller');
+  await robin.click('.fold >> text=/questions from Alex/');
   await robin.fill('.check input', '120 by 60 cm'); await robin.click('.check button');
   await robin.waitForSelector('.check >> text=1/2');
   await robin.click('.check >> text=Yes, all there');

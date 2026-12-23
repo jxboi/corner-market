@@ -254,7 +254,10 @@ form.watch label{margin:0}form.watch input{width:86px}
 /* things to open share a line until one is opened */
 .folds{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px;margin-top:6px}.folds>*{flex:1 1 100%}.folds>details:not([open]){flex:none}.folds>.by-when{flex:none;margin:0 0 0 auto;font-size:15px}
 .ask-p{flex:none;max-width:112px;text-align:right}.ask-p .pr{display:block}.ask-p small{display:block;font-size:13px;line-height:1.2;color:var(--mute);font-weight:600;margin-top:2px}
-.deal .wants~.go{margin-top:14px}.decide.or{margin-top:8px;flex-wrap:wrap}.decide.or .ghost{flex:1 1 auto;padding-inline:10px;white-space:nowrap}
+.deal .wants~.go{margin-top:14px}
+.fold{margin-top:10px}.fold>summary{min-height:44px;font-size:16px;font-weight:600;color:var(--ink)}.fold>summary .ic{color:var(--key);flex:none}.fold>.told{margin:2px 0 8px}.fold>.told .ic{color:var(--key);flex:none;margin-top:2px}.fold>.check{margin-top:4px}
+.opts>summary{justify-content:center;min-height:48px;margin-top:4px;font-size:16px;color:var(--ink)}.opts[open]{padding-bottom:4px}.opts>.decide.or{margin-top:2px}.fold[open]>summary::after,.opts[open]>summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
+.decide.or{margin-top:8px;flex-wrap:wrap}.decide.or .ghost{flex:1 1 auto;padding-inline:10px;white-space:nowrap}
 .viabtn:not([open]),.viabtn>summary{display:none}
 /* a drawing and one word each, on one line */
 .folds{gap:8px}.folds>details>summary,.tool{min-height:44px;padding:0 13px 0 10px;gap:6px;border-radius:99px;background:var(--soft);color:var(--ink);font:650 15px/1.2 var(--f)}
@@ -440,7 +443,7 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  #dPic{height:120px}#dPic:has(.photo){height:min(34dvh,230px)}#dPhotos{bottom:10px}#dPhotos button{width:48px;height:48px}
  #draft .sheet-in{padding-top:14px}#pvTitle{font-size:32px}#pvDesc{margin-top:6px;font-size:16px;line-height:1.35}
  .price-now{margin:0;flex:none;display:grid;gap:0;justify-items:end}.price-now .pr{font-size:46px}.price-now .muted{font-size:14px}.scale{margin-top:0}.minmax{margin-top:-4px}.minmax label,.edit .minmax label{margin:0;font-size:14px}.amt,.amt input{height:44px;min-height:0}
- .off{scroll-margin-bottom:calc(var(--navh) + var(--safe) + 36px)}
+ .off,.opts{scroll-margin-bottom:calc(var(--navh) + var(--safe) + 36px)}
  .over{margin-bottom:14px}.over .q{margin-top:0}.over .go{margin-top:10px}
  .q{margin-top:12px;font-size:17px}#draft .chips{margin-top:8px}#draft .chips button{padding-inline:14px}
  .seen{margin:10px 0 4px}
@@ -946,6 +949,18 @@ function spotsHTML(d,you){
  if(!hs.length&&!fine.length)return'';
  return`<div class="spots">${face('you')}<div>${hs.length?`<b class="vh">Before you say yes</b><ul>${hs.map(spot).join('')}</ul>`:''}${fine.length?`<details data-k="sp${d.id}"><summary>${IC.tick}${fine.length} checked</summary><ul>${fine.map(t=>`<li>${IC.tick}<span>${esc(t)}</span></li>`).join('')}</ul></details>`:''}</div></div>`;
 }
+// The same on a card with a price to answer: anything that's wrong stays in view. What's only unknown is one line
+// that still says so, and opens to the details.
+const UNKNOWN=['waiting','unsure','photo'];
+function heedHTML(d,you,other){
+ const hs=d.heads||[],loud=hs.filter(h=>!UNKNOWN.includes(h.kind)),quiet=hs.filter(h=>UNKNOWN.includes(h.kind)),theirs=(d.checks||[]).filter(c=>c.to!==(you==='s'?'seller':'buyer'));
+ const n=theirs.filter(c=>c.answer==null).length+((you==='s'?d.buyerQuestion:d.question)?1:0),says=[];
+ if(quiet.some(h=>h.kind==='waiting'))says.push(`${n||1} unanswered by ${other}`);
+ if(quiet.some(h=>h.kind==='unsure'))says.push('some not sure');
+ if(quiet.some(h=>h.kind==='photo'))says.push('no photo');
+ const line=says.join(', '),told=theirs.filter(c=>['said','good'].includes(c.result)&&c.answer!=null).map(c=>`<li>${IC.tick}<span>${esc(c.result==='said'?`${c.question} \u201c${c.answer}\u201d`:c.label)}</span></li>`);
+ return`${loud.length?`<div class="spots">${face('you')}<div><b class="vh">Before you say yes</b><ul>${loud.map(spot).join('')}</ul></div></div>`:''}${line||told.length?`<details class="fold" data-k="sp${d.id}"><summary>${line?IC.warn:IC.tick}<span>${line?esc(line[0].toUpperCase()+line.slice(1)):`${told.length} checked`}</span></summary><ul class="told">${quiet.map(spot).join('')}${told.join('')}</ul></details>`:''}`;
+}
 // Heard after the price was agreed: worth a look before confirming where and when.
 const lateHTML=d=>d.heads?.length?`<div class="spots">${face('you')}<div><ul>${d.heads.map(spot).join('')}</ul></div></div>`:'';
 const lookHTML=d=>d.look?.length?`<p class="note fact">${IC.eye}<span><b>Check before you pay:</b> ${esc(d.look.join(', '))}</span></p>`:'';
@@ -1313,6 +1328,7 @@ const wantsHTML=(d,l,w,side)=>{
  const vs=mine&&mine!==d.price?`You ${side==='s'?'asked for':'offered'} ${sgd(mine)}`:d.bundle?'':side==='s'?d.price===l.price?'Your asking price':`You\u2019re asking ${sgd(l.price)}`:d.price===l.price?'The asking price':`Listed at ${sgd(l.price)}`;
  return`<p class="wants" data-wants>${o} ${side==='s'?'offers':'wants'} <b>${sgd(d.price)}</b></p>${vs?`<p class="vs">${vs}</p>`:''}`;
 };
+const ownHTML=(d,you,p)=>`<form class="own" data-own="${d.id}" data-fk="own${d.id}"><button type="button" data-step="-1" aria-label="Lower">\u2212</button><label>S$<input type="number" min="1" inputmode="numeric" value="${p}" style="--n:${String(p).length}" aria-label="${you==='b'?'Your offer':'Your price'}, S$"></label><button type="button" data-step="1" aria-label="Higher">+</button></form>`;
 // Where the price starts when you name another one: halfway between the two, within your own limit.
 const midway=(d,l,w,side)=>{
  const mine=d.said?.[side==='s'?'seller':'buyer'],from=mine&&mine!==d.price?mine:side==='s'?Math.max(l.price,d.price+2):Math.max(1,d.price-2);
@@ -1357,12 +1373,21 @@ function dealCard(d){
   // Their price is on the table: answer it first. Naming your own opens the price control.
   const answer=SERVER&&theirs&&!sw&&!(you==='s'&&d.heldFor),naming=answer&&own.get(d.id)?.base===d.price;
   const main=noAsk===d.id?whyNot(d):answer?naming?`<div class="decide"><button class="ghost" data-unname="${d.id}">Back</button><button class="go" data-yes="${d.id}">${yesLabel(d,you,p)}</button></div>`
-   :`<button class="go" data-yes="${d.id}">${yesLabel(d,you,p)}</button><div class="decide or"><button class="ghost" data-name="${d.id}">Another price</button><button class="ghost" data-askmore="${d.id}">Ask ${esc(o1)}</button><button class="ghost" data-no="${d.id}">Pass</button></div>`:you==='s'&&d.heldFor?`<p class="note">Held for ${esc(d.heldFor.split(',')[0])}. This one\u2019s your backup.</p><button class="link" data-no="${d.id}">Pass</button>`:`<div class="decide"><button class="ghost" data-no="${d.id}">Pass</button>${SERVER?`<button class="ghost" data-askmore="${d.id}">Ask</button>`:''}<button class="go" data-yes="${d.id}">${yesLabel(d,you,p)}</button></div>`;
+   :`<button class="go" data-yes="${d.id}">${yesLabel(d,you,p)}</button>`:you==='s'&&d.heldFor?`<p class="note">Held for ${esc(d.heldFor.split(',')[0])}. This one\u2019s your backup.</p><button class="link" data-no="${d.id}">Pass</button>`:`<div class="decide"><button class="ghost" data-no="${d.id}">Pass</button>${SERVER?`<button class="ghost" data-askmore="${d.id}">Ask</button>`:''}<button class="go" data-yes="${d.id}">${yesLabel(d,you,p)}</button></div>`;
   const by=noAsk===d.id?'':leftHTML(d);
+  if(answer){
+   // Only what the answer needs: who wants what, what to be careful about, and yes. The rest is a tap away.
+   const asks=you==='s'?toAnswer(d,you).length:0,check=naming?'':checkHTML(d,you,o1),must=questionNeedsYou(d)||moreNeedsYou(d),last=d.yesBy-S.day<1;
+   const note=`<p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>`;
+   return`<article data-card="${d.id}" class="deal"><div class="body">${headRow(l,otherId,you==='b'&&!d.bundle?`${o1} \u00b7 ${l.cond}`:o1,title)}
+   ${naming?`${ownHTML(d,you,p)}<p class="kind" data-kind>${kindText(d,l,w,you,p)}</p>${note}`:`${wantsHTML(d,l,w,you)}${note}${facts}`}${must?`<div class="folds">${extra}</div>`:''}${heedHTML(d,you,o1)}
+   ${check?you==='s'?`<details class="fold" data-k="ck${d.id}"><summary>${IC.ask}<span>${asks>1?`${asks} questions`:'A question'} from ${esc(o1)}</span></summary>${check}</details>`:check:''}${last?by:''}${main}
+   ${naming||noAsk===d.id?'':`<details class="opts" data-k="op${d.id}"><summary>Other options</summary><div class="decide or"><button class="ghost" data-name="${d.id}">Another price</button><button class="ghost" data-askmore="${d.id}">Ask ${esc(o1)}</button><button class="ghost" data-no="${d.id}">Pass</button></div>${rivals}<div class="folds">${must?'':extra}${all()}${last?'':by}</div></details>`}</div></article>`;
+  }
   return`<article data-card="${d.id}" class="deal"><div class="body">${headRow(l,otherId,you==='b'&&!d.bundle?`${o1} \u00b7 ${l.cond}`:o1,title)}
-  ${answer&&!naming?`${wantsHTML(d,l,w,you)}<p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>`:`${sw?'<div class="sum"><span class="pr">Swap</span></div>':!SERVER||(you==='s'&&d.heldFor)?`<div class="sum">${price(d.price)}</div>`:`<form class="own" data-own="${d.id}" data-fk="own${d.id}"><button type="button" data-step="-1" aria-label="Lower">\u2212</button><label>S$<input type="number" min="1" inputmode="numeric" value="${p}" style="--n:${String(p).length}" aria-label="${you==='b'?'Your offer':'Your price'}, S$"></label><button type="button" data-step="1" aria-label="Higher">+</button></form>`}
-  <p class="kind" data-kind>${kindText(d,l,w,you,SERVER?p:d.price)}</p><p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>`}
-  ${facts}${spotsHTML(d,you)}${you==='s'&&!naming?checkHTML(d,you,o1):''}${main}${you==='b'&&!naming?checkHTML(d,you,o1):''}${rivals}<div class="folds">${extra}${all()}${by}</div></div></article>`;
+  ${sw?'<div class="sum"><span class="pr">Swap</span></div>':!SERVER||(you==='s'&&d.heldFor)?`<div class="sum">${price(d.price)}</div>`:ownHTML(d,you,p)}
+  <p class="kind" data-kind>${kindText(d,l,w,you,SERVER?p:d.price)}</p><p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>
+  ${facts}${spotsHTML(d,you)}${you==='s'?checkHTML(d,you,o1):''}${main}${you==='b'?checkHTML(d,you,o1):''}${rivals}<div class="folds">${extra}${all()}${by}</div></div></article>`;
  }
  // The price is settled. Now each person confirms where and when, and they can talk to each other.
  if(d.stage==='place'){
@@ -1708,6 +1733,8 @@ function setOwn(form,p){
 }
 $('deals').addEventListener('input',e=>{const f=e.target.closest('form.own');if(f)setOwn(f,Math.round(+e.target.value)||0);});
 $('deals').onclick=e=>{
+ // What just opened comes clear of the menu.
+ const s=e.target.closest('.opts>summary');if(s)return setTimeout(()=>s.parentElement.open&&s.parentElement.scrollIntoView({block:'nearest'}));
  const t=e.target.closest('button');if(!t)return;
  if(t.dataset.slot)return api('POST',`/deals/${t.dataset.deal}/moves`,{type:'pickup',slot:t.dataset.slot,time:t.dataset.time}).then(()=>{toast('Time sent.');return load();});
  const go=(path,body,msg)=>api('POST',path,body).then(()=>{toast(msg);$('deals')._h=null;return load();});

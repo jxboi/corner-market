@@ -62,6 +62,11 @@ test('a counter-offer: the seller sees whose number is showing, and the buyer ac
   // An answer to give: who offers what in one line, and no price control until Robin asks for one.
   assert.match(await r.innerText('.deal'), /Alex offers S\$40\s+You\u2019re asking S\$50/); assert.equal(await yes(r), 'Accept S$40');
   assert.equal(await r.locator('.own, .path').count(), 0);
+  // Only the yes shows. Every other answer is one tap away, and so are Alex's questions.
+  for (const x of ['[data-name]', '[data-askmore]', '[data-no]', '.check']) assert.equal(await r.locator(`.deal ${x}`).first().isVisible(), false, x);
+  await r.click('.fold >> text=/^\\d questions from Alex$/'); assert.ok(await r.locator('.check').isVisible());
+  await r.click('.opts > summary');
+  for (const x of ['[data-name]', '[data-askmore]', '[data-no]']) assert.ok(await r.locator(`.deal ${x}`).isVisible(), x);
   await r.click('[data-name]'); assert.equal(await r.inputValue('.own input'), '45', 'it starts halfway');
   await own(r, 45);
   assert.equal(await kind(r), 'Your price · Alex offered S$40'); assert.equal(await yes(r), 'Suggest S$45');
@@ -71,6 +76,11 @@ test('a counter-offer: the seller sees whose number is showing, and the buyer ac
   await a.waitForSelector('[data-yes]');
   assert.match(await a.innerText('.deal'), /Robin wants S\$45\s+You offered S\$40/); assert.equal(await yes(a), 'Accept S$45');
   assert.equal(await a.locator('#toast').isVisible(), false, '"Offer sent." is gone once the answer is in');
+  // What Robin hasn't said is one line in view before the yes, and opens to the details.
+  const heed = a.locator('.fold > summary'); assert.match(await heed.innerText(), /^\d unanswered by Robin, no photo$/);
+  assert.ok((await heed.boundingBox()).y < (await a.locator('[data-yes]').boundingBox()).y);
+  await heed.click(); assert.ok(await a.locator('.fold >> text=Robin hasn\u2019t said:').isVisible());
+  await a.click('.opts > summary');
   await a.click('[data-askmore]'); assert.ok(await a.locator('form[data-ask] input').isVisible());
   await a.click('[data-askmore]'); assert.equal(await a.locator('form[data-ask] input').isVisible(), false, 'a second tap closes it');
   await shot(a, '2-buyer-sees');
@@ -152,4 +162,19 @@ test('going back closes what is open and stays in the app', { skip, timeout: 60_
   await p.goForward(); assert.equal(await open(), ''); assert.ok(await inApp());
   await p.goBack(); await p.goBack(); assert.match(p.url(), /docs\/api/);
   assert.deepEqual(p.errors, []); await p.context().close();
+});
+
+test('a fault or a price over the limit is never folded away', { skip, timeout: 60_000 }, async () => {
+  const m = app.market, l = m.createListing('you', { title: 'Garden bench', desc: 'Solid, but one leg is cracked.', price: 50, floor: 38, cat: 'Furniture', cond: 'Lightly used' });
+  m.createWatch('alex', { listing: l.id, max: 48 }); for (let i = 0; i < 20 && m.replyAll(); i++);
+  const d = m.s.deals.find(x => x.lid === l.id); m.confirm(d.id, 'alex', true, null, 40); m.confirm(d.id, 'you', true, null, 60);
+  const a = await phone('/?as=alex#deals'), c = a.locator(`[data-card="${d.id}"]`);
+  await c.locator('[data-wants]').waitFor();
+  assert.ok(await c.locator('.spots').getByText('one leg is cracked').isVisible()); assert.ok(await c.getByText('Over your top price (S$48)').isVisible());
+  assert.ok((await c.innerText()).split(/\s+/).length <= 45, 'and the card stays short');
+  // Passing takes the same tap as any other answer, and says why.
+  await c.locator('.opts > summary').click(); await c.locator('[data-no]').click(); await c.locator('[data-nowhy=too_expensive]').click();
+  await a.waitForFunction(id => !document.querySelector(`[data-card="${id}"] [data-yes]`), d.id);
+  assert.equal(d.state, 'no_deal');
+  await done(a);
 });

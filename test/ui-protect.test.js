@@ -1,6 +1,7 @@
 'use strict';
 // On a phone: your agent's questions, and the blind spots it points out before you say yes. Skipped without Playwright.
 const test = require('node:test');
+const tap = require('./ui-tap');
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
@@ -38,8 +39,8 @@ test('buyer and seller: the agents ask, the seller taps, bad news undoes the off
   const go = await alex.locator('[data-yes]').boundingBox(), menu = await alex.locator('nav').boundingBox();
   assert.ok(go.y + go.height <= menu.y + 4, `the offer button is on the first screen (${go.y + go.height} of ${menu.y})`);
   await shot(alex, '1-buyer');
-  assert.match(await alex.innerText('.spots'), /Robin hasn\u2019t said: size/); // every warning is in view, nothing to open
-  await alex.locator('[data-check]', { hasText: 'Not yet' }).click();
+  assert.match(await alex.locator('.fold > summary').first().innerText(), /unanswered by Robin/); // what's unknown is one line, in view
+  await tap(alex.locator('[data-check]', { hasText: 'Not yet' }));
   await alex.waitForSelector('[data-check]', { state: 'detached' });
   await alex.click('[data-yes]');
   await alex.waitForSelector('text=Waiting for Robin');
@@ -59,19 +60,22 @@ test('buyer and seller: the agents ask, the seller taps, bad news undoes the off
   // Alex's offer was made before that, so Alex looks again.
   await alex.waitForSelector('[data-yes]');
   assert.match(await alex.innerText('.spots li'), /Other faults: \u201cThere\u2019s more\u201d\. I took your offer back/);
-  await alex.click('.spots summary');
-  assert.match(await alex.innerText('.spots'), /What size is it\? \u201c120 by 60 cm\u201d[\s\S]*Nothing missing/);
+  await alex.click('.fold > summary');
+  assert.match(await alex.innerText('.fold'), /What size is it\? \u201c120 by 60 cm\u201d[\s\S]*Nothing missing/);
   await shot(alex, '3-buyer-again');
   await alex.click('[data-yes]');
   await robin.waitForSelector('text=Alex offers'); await robin.click('[data-yes]');
   // Then the place and time, with what to check already on Alex's card.
   await alex.waitForSelector('[data-pkok]');
-  assert.match(await alex.innerText('.deal'), /Check before you pay: other faults/);
+  await alex.click('.fold >> text=/to check before you pay/');
+  assert.match(await alex.innerText('.deal'), /to check before you pay\s+Other faults/);
   assert.equal(await alex.locator('.pk').evaluateAll(xs => xs.every(x => getComputedStyle(x).display === 'flex')), true);
   await shot(alex, '4-place');
   await alex.click('[data-pkok]'); await robin.waitForSelector('text=Alex said yes'); await robin.click('[data-pkok]');
   await alex.waitForSelector('.ticket');
-  assert.match(await alex.innerText('.ticket'), /Check before you pay: other faults, \u201c.*cracked\u201d/);
+  assert.match(await alex.innerText('.ticket'), /\d things to check before you pay/);
+  if (!await alex.locator('.ticket .fold').evaluate(d => d.open)) await alex.click('.ticket .fold > summary');
+  assert.match(await alex.innerText('.ticket .fold'), /Other faults\s+\u201c.*cracked\u201d/);
   await alex.locator('.ticket').scrollIntoViewIfNeeded(); await shot(alex, '5-pickup');
   for (const p of [robin, alex]) { assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false); assert.deepEqual(p.errors, []); await p.context().close(); }
 });

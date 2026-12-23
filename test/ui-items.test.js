@@ -2,6 +2,7 @@
 // Phone-sized browser journeys on the item page, against the real server.
 // Needs Playwright with a Chromium. Skipped when Playwright isn't installed, so `npm test` still runs anywhere.
 const test = require('node:test');
+const tap = require('./ui-tap');
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
@@ -292,7 +293,7 @@ test('phone space: what you watch for is one tab, and four items still fit under
   await p.context().close();
 });
 
-test('phone space: a whole deal and the start of the next fit, with the choices side by side', { skip }, async () => {
+test('phone space: a whole deal and the start of the next fit', { skip }, async () => {
   const { market } = require('../server/server');
   for (const title of ['Oak stool', 'Pine stool']) {
     const { body: l } = await as('you', 'POST', '/listings', { title, description: 'Solid.', price: 30, floor: 22, category: 'Furniture', condition: 'Used, good' });
@@ -308,9 +309,9 @@ test('phone space: a whole deal and the start of the next fit, with the choices 
   assert.ok(first.y + first.height <= top, `the first deal ends at ${first.y + first.height}`);
   assert.ok((await cards.nth(1).locator('.head').boundingBox()).y < top, 'the next one shows');
   const ys = await cards.first().locator('.decide button').evaluateAll(bs => bs.map(b => b.getBoundingClientRect().top));
-  assert.equal(ys.length, 3); assert.equal(new Set(ys).size, 1);
+  assert.equal(ys.length, 2, 'Ask and Pass, behind Other options');
   // Opening one of the small print lines gives it the whole width.
-  await cards.first().locator('.folds summary[aria-label="What the agents said"]').click();
+  await tap(cards.first().locator('.folds summary[aria-label="What the agents said"]'));
   assert.ok((await cards.first().locator('.folds details[open] .chat').boundingBox()).width > 300);
   await shot(p, 'space-06-deals');
   assert.deepEqual(p.errors, []);
@@ -345,8 +346,8 @@ test('few words: a decision fits in 60, drawings have names for screen readers, 
     const p = await phone(who); await small(p); await tab(p, 'deals');
     const c = p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: 'Oak sideboard' }) }); await c.waitFor();
     const n = await seen(c); assert.ok(n <= 60, `${who} reads ${n} words`);
-    // Fewer words, but every warning still shows without a tap.
-    if (who === 'alex') { assert.match(await c.locator('.spots').innerText(), /broken[\s\S]*Pricey: others ask about S\$\d+[\s\S]*hasn\u2019t said/); await c.locator('[data-yes]').click(); await c.locator('text=You offered').waitFor(); }
+    // Fewer words, but what's wrong shows without a tap, and what's unknown is one line.
+    if (who === 'alex') { assert.match(await c.locator('.spots').innerText(), /broken[\s\S]*Pricey: others ask about S\$\d+/); assert.match(await c.locator('.fold > summary').first().innerText(), /unanswered by Robin/); await c.locator('[data-yes]').click(); await c.locator('text=You offered').waitFor(); }
     assert.equal(await p.locator('#deals summary, #deals button').evaluateAll(xs => xs.every(x => (x.getAttribute('aria-label') || x.textContent).trim())), true);
     assert.equal(await p.locator('#deals svg.ic').evaluateAll(xs => xs.every(x => x.getAttribute('aria-hidden') === 'true')), true);
     for (const t of ['buy', 'sell', 'deals']) { await tab(p, t); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${t} fits the screen width`); }

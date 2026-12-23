@@ -2,6 +2,7 @@
 // Phone-sized browser journeys for when a deal doesn't go to plan, and for going back. Against the real server.
 // Needs Playwright with a Chromium. Skipped when Playwright isn't installed, so `npm test` still runs anywhere.
 const test = require('node:test');
+const tap = require('./ui-tap');
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
@@ -77,7 +78,7 @@ test('a counter-offer: the seller sees whose number is showing, and the buyer ac
   assert.match(await a.innerText('.deal'), /Robin wants S\$45\s+You offered S\$40/); assert.equal(await yes(a), 'Accept S$45');
   assert.equal(await a.locator('#toast').isVisible(), false, '"Offer sent." is gone once the answer is in');
   // What Robin hasn't said is one line in view before the yes, and opens to the details.
-  const heed = a.locator('.fold > summary'); assert.match(await heed.innerText(), /^\d unanswered by Robin, no photo$/);
+  const heed = a.locator('.fold > summary', { hasText: 'unanswered' }); assert.match(await heed.innerText(), /^\d unanswered by Robin, no photo$/);
   assert.ok((await heed.boundingBox()).y < (await a.locator('[data-yes]').boundingBox()).y);
   await heed.click(); assert.ok(await a.locator('.fold >> text=Robin hasn\u2019t said:').isVisible());
   await a.click('.opts > summary');
@@ -97,12 +98,12 @@ test('a counter-offer: the seller sees whose number is showing, and the buyer ac
 test('an agreed deal: call it off in two taps, and the item is back on the seller\u2019s shelf', { skip, timeout: 60_000 }, async () => {
   const { l, d } = deal('Corner table', { agree: true });
   const a = await phone('/?as=alex#deals'), r = await phone('/?as=you#deals');
-  await r.click('.ticket [data-off]');
+  await tap(r.locator('.ticket [data-off]'));
   await r.waitForSelector('text=It goes back on sale.');
   const btn = await r.locator('[data-calloff]').boundingBox(), nav = await r.locator('nav.tabs').boundingBox();
   assert.ok(btn.y + btn.height <= nav.y, 'the button isn\u2019t left behind the menu'); await shot(r, '3-call-off');
   await r.click('.ticket [data-nocancel]'); assert.equal(d.state, 'confirmed', 'the first tap changes nothing');
-  await r.click('.ticket [data-off]'); await r.click('.ticket [data-calloff]');
+  await tap(r.locator('.ticket [data-off]')); await r.click('.ticket [data-calloff]');
   await a.waitForSelector('text=Robin called off the deal for the Corner table');
   await shot(a, '4-buyer-told');
   assert.equal(l.status, 'live');
@@ -177,4 +178,34 @@ test('a fault or a price over the limit is never folded away', { skip, timeout: 
   await a.waitForFunction(id => !document.querySelector(`[data-card="${id}"] [data-yes]`), d.id);
   assert.equal(d.state, 'no_deal');
   await done(a);
+});
+
+test('one thing first: every deal card folds the rest, and a new stage starts folded', { skip, timeout: 60_000 }, async () => {
+  const { d } = deal('Plant stand'), a = await phone('/?as=alex#deals'), r = await phone('/?as=you#deals'), on = p => p.locator(`[data-card="${d.id}"]`);
+  const seen = (p, sel) => on(p).locator(sel).evaluateAll(xs => xs.filter(x => x.checkVisibility()).length);
+  // Deciding on an offer: the price, what's unknown and Offer. Asking closes the options again.
+  await on(a).locator('[data-yes]').waitFor();
+  assert.equal(await seen(a, '[data-askmore], [data-no], .path, summary[aria-label="What the agents said"]'), 0);
+  await tap(on(a).locator('[data-askmore]')); await on(a).locator('form[data-ask] input').fill('Does it wobble?'); await on(a).locator('form[data-ask] button').click();
+  await a.waitForFunction(id => !document.querySelector(`[data-card="${id}"] .opts`).open, d.id);
+  // A question from Alex is something to do, so Robin sees it without opening anything.
+  await on(r).locator('form[data-reply]:not([data-about]) input').waitFor(); assert.match(await on(r).innerText(), /Does it wobble\?/);
+  await on(r).locator('form[data-reply]:not([data-about]) input').fill('No.'); await on(r).locator('form[data-reply]:not([data-about]) button').click();
+  // Agreed: the options were open on the last card, and are folded on the next.
+  await on(a).locator('.msg', { hasText: /No\.$/ }).first().waitFor();
+  await on(a).locator('.opts > summary').click(); await on(a).locator('[data-yes]').click();
+  await on(r).locator('[data-yes]').click(); await on(a).locator('[data-pkok]').waitFor();
+  assert.equal(await seen(a, '[data-off]'), 0); assert.equal(await seen(a, '[data-people]'), 1, 'the chat with Robin stays in view');
+  await on(a).locator('[data-pkok]').click(); await on(r).getByText('Alex said yes').waitFor(); await on(r).locator('[data-pkok]').click();
+  await a.waitForSelector(`.ticket[data-card="${d.id}"]`); assert.equal(await seen(a, '[data-off], summary[aria-label="Change the place or time"]'), 0);
+  await on(a).locator('.opts > summary').click(); assert.equal(await seen(a, '[data-off], summary[aria-label="Change the place or time"]'), 2);
+  // On your own item, what only you see is one line that still says what matters.
+  const other = app.market.createListing('you', { title: 'Shoe rack', desc: 'Tidy.', price: 20, floor: 12, cat: 'Furniture', cond: 'Lightly used' });
+  await r.reload(); await a.reload();
+  await r.click('nav [data-tab=sell]'); await r.click(`#mine [data-open="${other.id}"]`);
+  assert.match(await r.locator('#item .fold > summary').innerText(), /^Only you see: S\$12 min(, price may drop)?$/); assert.equal(await r.locator('#item [data-fresh]').isVisible(), false);
+  await r.locator('#item .fold > summary').click(); assert.ok(await r.locator('#item [data-fresh]').isVisible());
+  await a.click('nav [data-tab=buy]'); await a.locator(`#feed [data-open="${other.id}"]`).first().click();
+  assert.doesNotMatch(await a.innerText('#item'), /S\$12|Only you see/); 
+  await done(a, r);
 });

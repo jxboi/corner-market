@@ -1,6 +1,7 @@
 'use strict';
 // Talking to your own agent on a phone-sized screen, as a buyer and as a seller. Skipped without Playwright.
 const test = require('node:test');
+const tap = require('./ui-tap');
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
@@ -83,7 +84,7 @@ test('the chat is kept, belongs to one person, opens from a deal, and fits a sma
   m.createListing('you', { title: 'Garden swing', desc: 'Holds two.', price: 60, floor: 50, cat: 'Outdoors' });
   const w = m.createWatch(jo, { q: 'swing', max: 55 }), d = m.s.deals.find(x => x.wid === w.id);
   const other = m.createWatch(jo, { q: 'kettle', max: 9 }); m.interested(d.id, jo);
-  await p.click('nav [data-tab=deals]'); await p.click(`[data-talk][data-about="${d.id}"]`);
+  await p.click('nav [data-tab=deals]'); await tap(p.locator(`[data-talk][data-about="${d.id}"]`));
   await p.waitForSelector('#aboutWhat:not([hidden])'); assert.match(await p.innerText('#aboutWhat'), /About Garden swing/);
   await tell(p, 'go up to 58');
   assert.deepEqual([w.max, other.max], [58, 9], 'it means the deal the chat was opened from');

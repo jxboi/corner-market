@@ -304,6 +304,7 @@ async function route(req, res) {
     if (m === 'GET' && p === '/api/people') return Object.entries(market.s.people).filter(([, v]) => !v.outside).map(([id, v]) => ({ id, name: v.name, demo: !!v.demo }));
     if (m === 'GET' && p === '/api/view') { const who = actor(req); return { ...market.view(who), telegram: telegram.status(who) }; }
     if (m === 'PATCH' && p === '/api/me') { mut = true; return market.setPrefs(actor(req), await readBody(req)); }
+    if (m === 'POST' && p === '/api/circle') { const who = actor(req), b = await readBody(req); mut = true; return market.setCircle(who, b); }
     if (m === 'POST' && p === '/api/tick') { actor(req); mut = true; const day = market.tick(); market.remindPickups({ anyHour: true }); scheduler.manualDay(); return { day }; }
     if (m === 'POST' && p === '/api/reset') { actor(req); startAfresh(); log.warn('market reset to the demo neighbourhood', { who: req.who });scheduler.manualDay(); mut = true; return { ok: true }; }
 

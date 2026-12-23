@@ -204,6 +204,6 @@ How it's laid out:
 
 ## Next steps
 
-- Real logins (magic link) and inviting family and friends into circles
+- Real logins (magic link), and inviting family and friends who aren't here yet
 - Move from the JSON file to Postgres when it needs to
 - Stock from shops that the shop kit project makes agent-ready

@@ -54,7 +54,9 @@ test('live: three windows watch three buyers\u2019 agents haggle for one bike, m
   await jordan.waitForSelector('#deals [data-yes]', { timeout: 30000 });
   if (SHOTS) await jordan.screenshot({ path: path.join(SHOTS, 'live-02-jordan-ready.png') });
   await jordan.click('#deals [data-yes]');
-  // Robin sees Jordan's offer, and accepts it.
+  // Robin sees Jordan's offer, and accepts it. The card stays on whoever Robin was looking at, so Jordan may be a row below it.
+  await robin.locator('#deals', { hasText: /Jordan\s+(\u00b7 )?offers/ }).waitFor({ timeout: 15000 });
+  const row = robin.locator('#deals [data-pick]', { hasText: 'Jordan' }); if (await row.count()) await row.click();
   const jd = robin.locator('#deals .deal').filter({ has: robin.locator('[data-wants]', { hasText: 'Jordan offers' }) });
   await jd.locator('[data-wants]').waitFor({ timeout: 15000 });
   if (SHOTS) await robin.screenshot({ path: path.join(SHOTS, 'live-03-robin-chooses.png') });

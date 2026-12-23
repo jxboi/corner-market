@@ -56,7 +56,11 @@ test('a counter-offer: the seller sees whose number is showing, and the buyer ac
   const a = await phone('/?as=alex#deals'), r = await phone('/?as=you#deals');
   const own = (p, n) => p.fill('.own input', String(n)), kind = p => p.locator('[data-kind]').innerText(), yes = p => p.locator('[data-yes]').innerText();
   await a.waitForSelector('[data-yes]');
-  assert.match(await kind(a), /^Likely price/);
+  // Nobody has named a price yet: what Robin asks, what the agent would offer, and one button.
+  assert.match(await a.innerText('.deal'), /Robin asks S\$50\s+Your agent thinks S\$(\d+) is enough[\s\S]*Offer S\$\1/);
+  assert.equal(await a.locator('.own').count(), 0, 'no price control until Alex asks for one');
+  await a.click('.opts > summary'); await a.click('[data-name]');
+  assert.equal(`Offer S$${await a.inputValue('.own input')}`, await yes(a), 'it starts at the agent\u2019s price');
   await own(a, 40); assert.match(await kind(a), /^Your price · likely S\$/); assert.equal(await yes(a), 'Offer S$40');
   await a.click('[data-yes]');
   await r.waitForSelector('[data-yes]');

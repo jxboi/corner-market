@@ -100,11 +100,10 @@ test('buyer and seller: connect, get alerted, follow the link, decide, and the l
   await robin.waitForSelector('.ticket');
   assert.match(await robin.textContent('.ticket .where'), /Ada\u2019s corner shop|door/);
 
-  // Robin sees it's all agreed, reads it, and it goes. A message comes next.
-  await badge(robin, 1);
-  assert.match(await robin.textContent('.news'), /Agreed with Alex\s*Oak bookcase/);
+  // Robin is looking at the ticket, so "Agreed" isn't also listed as something to do. A message comes next.
+  await badge(robin, 0); assert.equal(await robin.locator('.news').count(), 0);
+  await robin.waitForFunction(() => fetch('/api/news', { headers: { 'x-person': 'you' } }).then(r => r.json()).then(n => !JSON.stringify(n).includes('"agreed"')));
   await shot(robin, '5-agreed');
-  await robin.click('.news'); await badge(robin, 0);
   await robin.click('.ticket [data-people]'); await robin.fill('#psayT', 'See you at 10?'); await robin.click('#psay button');
   await sentTo(2, /sent you a message/);
   assert.doesNotMatch(tg.sent.at(-1).text, /See you/);

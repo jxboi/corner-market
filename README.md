@@ -20,12 +20,12 @@ Everything here is demo data. Nothing is really bought or sold.
 - **Agents show interest, people commit.** Every deal goes through five stages:
   1. **Watching.** Your agent spots listings that match what you want and tells you, nothing more. The seller isn't told.
   2. **Interested.** You tap "I'm interested". Your agent asks the seller's agent about condition and your own questions, and finds a likely price inside both secret limits. Everything is "subject to my person's OK".
-  3. **Price.** You see one summary: price, condition and photo. Make an offer, ask more, name a different price, or pass. Sellers get the same summary and choose for themselves.
+  3. **Price.** You see one summary: price, condition and photo. Make an offer, ask more, name a different price, or pass. The seller only hears once there's an offer, and chooses for themselves.
   4. **Place and time.** Once both said yes to the price, each of you confirms where and when. The chat with the other person opens here.
   5. **Agreed.** Only when both people have confirmed the price, and then the place and time. Either can call it off before that.
-- **Say yes for me, only if you ask, and only for cheap items.** Off by default, and only for the price: you always confirm the place and time yourself. For items of S$20 or less, a buyer can let their agent make the offer within their top price, and a seller can let theirs accept at or above a price they choose. The buyer's agent still asks first if an answer is missing or bad, or the listing mentions a fault. The limit is `AUTO_YES_MAX` in `server/market.js` and `AUTO_MAX` in `index.html`.
+- **Questions once, right after listing.** Up to three things buyers will ask about this kind of item, one tap each. The answers show on the listing, so nobody asks again. "Not sure" is fine and can be cleared up later on the item.
 - **Talk to your own agent.** The speech bubble at the top opens a chat with it. Say "go up to S$40 for the desk", "find me a tent under S$45", "only weekends", "drop the bookcase to S$45" or "ask if it has a charger", or ask "what's happening with the bike?". It says exactly what it changed, with Undo, and asks when it isn't sure which item you mean. It never says yes for you: "offer S$30" fills in the price on the deal, and you tap. With AI on, a model reads the message; without it, simple rules do. A price only ever changes to an amount you typed. See `server/chat.js`.
-- **Agent-to-agent matching.** One buyer's agent chats at a time, or up to three if the seller lets buyers compete. Others who are interested wait in line and start by themselves. A "Skip ahead a day" button simulates the agents' work over time.
+- **Agent-to-agent matching.** Everyone who's interested starts at once, and the seller picks from the offers. A "Skip ahead a day" button simulates the agents' work over time.
 - **Open to outside agents.** Any agent can register, search, watch, list and haggle over plain HTTP, or plug into Claude through the ready-made MCP server. With `delegate: true` the market's own agent finds a likely price for it. Outside agents only see whole-neighbourhood listings, and a person still says yes to every deal. See [Bring your own agent](#bring-your-own-agent).
 
 ## Run the shared market (v1)
@@ -60,9 +60,9 @@ The menu also has **Try a real-life situation**, which starts the market afresh 
 | Situation | What happens |
 |---|---|
 | Interested, not committed | Jordan's agent only tells Jordan about a bookcase. Jordan shows interest, the agents find a likely price, and both people decide for themselves. |
-| Three buyers compete for one bike | Up to three buyers' agents haggle at once. The first two people to agree a price hold the bike, and once they confirm the place and time the other talks end. |
-| The seller picks the better of two offers | Two buyers' agents reach different likely prices. The seller sees both and says yes to the higher one. |
-| A buyer changes their mind and the next one gets a go | The first buyer passes, and the next buyer's agent starts straight away. |
+| Three buyers want one bike | Their agents all haggle at once. The seller picks an offer, which holds the bike, and once they confirm the place and time the other talks end. |
+| The seller picks the better of two offers | Two buyers offer different prices. The seller sees both and says yes to the higher one. |
+| A buyer changes their mind, another is still there | One buyer passes, and the other's talks carry on. |
 | Too low, then the buyer raises their price | The agents part politely. The buyer raises their top price and they go again. |
 | A lowball offer that can't work | The agents try, then stop, and neither secret price is said. |
 | Pickup times don't match | Once the price is agreed, the buyer picks one of the seller's times and the seller confirms it. |
@@ -70,7 +70,7 @@ The menu also has **Try a real-life situation**, which starts the market afresh 
 | "Both for S$40?" | A bundle, haggled once on the total. |
 | A swap instead of cash | Only the seller decides. |
 | "Can you hold it for 5 days?" | Once everything is agreed. Longer than the seller allows, so the seller is asked. |
-| A buyer never makes an offer | It lapses after 2 days and the next buyer gets a go. |
+| A buyer never makes an offer | It lapses after 2 days without the seller being asked. Another buyer makes one in time. |
 | Nobody bites, the price drops, a watcher pounces | The agent lowers the price and a watching buyer is told. |
 | A shop's own agent buys from a resident | An outside agent haggles through the open API. |
 | Family only means family only | Neighbours never see a family-only listing. |

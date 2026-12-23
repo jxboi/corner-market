@@ -52,14 +52,15 @@ const kindOf = l => (KINDS.find(k => k[1].test(l.title)) || KINDS.find(k => k[1]
 const worth = price => price < 15 ? 1 : price < 50 ? 2 : 3;
 
 // What a careful buyer would still want to know after reading the listing.
-function questions(l, { price = l.price, known = {}, typed = true } = {}) {
+function questions(l, { price = l.price, known = {} } = {}) {
   const text = `${l.title}. ${l.desc}. ${l.cond}`;
   // Under S$15 only the thing that matters most is worth anyone's time.
   const ids = price < 15 ? kindOf(l)[2].slice(0, 1) : [...kindOf(l)[2], ...(price >= 50 ? ['rest'] : [])];
   // Something brand new hasn't had time to wear, but can still be incomplete or not theirs to sell.
   const fresh = /^(?:brand )?new\b/i.test(l.cond);
-  return ids.filter(id => !known[id] && !(fresh && ['clean', 'sturdy', 'battery', 'plays'].includes(id)) && !TOPICS[id].told?.test(text) && (id !== 'proof' || price >= 150) && (typed || TOPICS[id].good))
-    .slice(0, worth(price)).map(id => { const { told, ...t } = TOPICS[id]; return { id, ...t }; });
+  // The list is cut to size before what's known is taken off, so an answer never brings up another question.
+  return ids.filter(id => !(fresh && ['clean', 'sturdy', 'battery', 'plays'].includes(id)) && !TOPICS[id].told?.test(text) && (id !== 'proof' || price >= 150))
+    .slice(0, worth(price)).filter(id => !known[id]).map(id => { const { told, ...t } = TOPICS[id]; return { id, ...t }; });
 }
 
 // What a careful seller would want to know about the buyer. Big things need a way home.

@@ -270,11 +270,11 @@ function act(m, who, a, ctx) {
       if (n == null) return { text: `What\u2019s the most you\u2019d pay? It\u2019s ${sgd(was)} for ${r.hit.name} now.`, about: { watch: w.id } };
       if (n === was) return { text: `Your top price for ${r.hit.name} is already ${sgd(n)}.`, about: { watch: w.id } };
       if (n - plus <= 0) return { text: `That bundle needs more than ${sgd(plus)} for the extra item alone.` };
-      const had = new Set(m.s.deals.map(d => d.id)), auto = w.autoYes, wasMax = w.max;
+      const had = new Set(m.s.deals.map(d => d.id)), wasMax = w.max;
       m.updateWatch(who, w.id, { max: n - plus });
       const c = changed(`Top price for ${r.hit.name}: ${sgd(was)} to ${sgd(n)}`, { kind: 'max', id: w.id, was: wasMax, now: w.max });
       const found = m.s.deals.filter(d => d.wid === w.id && !had.has(d.id)), live = m.s.deals.find(d => d.wid === w.id && ACTIVE.includes(d.state));
-      return { text: `Done. I\u2019ll go up to ${sgd(n)}, and the seller won\u2019t see that.${auto && !w.autoYes ? ' I\u2019ll ask you before saying yes to anything.' : ''}${foundText(m, who, found)}${!found.length && live?.state === 'ready' ? ` ${sgd(live.price)} is on the table already, so that one is yours to decide.` : ''}`, changes: [c], links: links(found.length ? found : live?.state === 'ready' ? [live] : []), about: { watch: w.id } };
+      return { text: `Done. I\u2019ll go up to ${sgd(n)}, and the seller won\u2019t see that.${foundText(m, who, found)}${!found.length && live?.state === 'ready' ? ` ${sgd(live.price)} is on the table already, so that one is yours to decide.` : ''}`, changes: [c], links: links(found.length ? found : live?.state === 'ready' ? [live] : []), about: { watch: w.id } };
     }
     case 'watch': {
       const q = clip(cleanQ(String(a.q || '').replace(/[.!?\s]+$/, '')).replace(/^(?:a|an|some|the|any)\s+/i, ''), 100);
@@ -380,14 +380,14 @@ function act(m, who, a, ctx) {
       const r = find(D('spotted'), a.deal, 'deal');
       if (r.hit) {
         const d = m.interested(r.hit.id, who);
-        return { text: d.state === 'spotted' ? 'You\u2019re next in line. I\u2019ll start when the seller is free.' : 'I\u2019m asking about it now. Nothing is promised, and you decide after.', changes: [changed(`Interested in ${r.hit.name}`)], links: links([d]), about: { deal: d.id } };
+        return { text: 'I\u2019m asking about it now. Nothing is promised, and you decide after.', changes: [changed(`Interested in ${r.hit.name}`)], links: links([d]), about: { deal: d.id } };
       }
       const around = m.search(who).filter(l => l.seller !== who && !my.deals.some(d => d.lid === l.id && [...ACTIVE, 'confirmed'].includes(d.state))).map(l => ({ id: l.id, l, name: l.title, text: l.title }));
       const s = a.ai && a.item != null && around.find(x => x.id === +a.item) ? { hit: around.find(x => x.id === +a.item) } : nameWords(said).length ? pick(around, said, () => false) : {};
       if (!s.hit) return { text: s.which?.length && !s.unknown ? 'Which one?' : 'I can\u2019t tell which one you mean. What is it called?', choices: s.unknown ? [] : (s.which || []).slice(0, 5).map(x => ({ label: clip(x.name, 40), text: `I\u2019m interested in ${clip(x.name, 80)}` })) };
       const l = s.hit.l, n = a.amount > 0 && (!a.ai || stated(Math.round(a.amount), said2)) ? Math.round(a.amount) : l.price;
       const w = m.createWatch(who, { listing: l.id, max: n }), d = m.s.deals.find(x => x.wid === w.id);
-      return { text: d ? 'I\u2019m asking about it now. Nothing is promised, and you decide after.' : 'You\u2019re next in line. I\u2019ll start when the seller is free.', changes: [changed(`Interested in ${l.title}, up to ${sgd(n)}`)], links: links(d ? [d] : []), about: { watch: w.id } };
+      return { text: 'I\u2019m asking about it now. Nothing is promised, and you decide after.', changes: [changed(`Interested in ${l.title}, up to ${sgd(n)}`)], links: links(d ? [d] : []), about: { watch: w.id } };
     }
     case 'decide': {
       const all = D('ready', 'pickup', 'talking', 'spotted'), buys = /\bbuy\b|\bget it\b/i.test(said) ? all.filter(x => sideOf(m, who, x.d) === 'buyer') : [], open = buys.length ? buys : all, r = find(open, a.deal, 'deal', { loose: true });
@@ -396,6 +396,7 @@ function act(m, who, a, ctx) {
       const d = ds[0], n = Math.round(+a.amount);
       if (ds.length !== 1) return { text: 'That\u2019s one only you can do. Which deal?', links: links(ds.length ? ds : open.slice(0, 3).map(x => x.d)) };
       if (d.state === 'ready' && d.yes?.[sideOf(m, who, d)] === true) return { text: `Your yes is in already. We\u2019re waiting for ${otherName(m, who, d)}.`, links: links([d]) };
+      if (d.state === 'ready' && sideOf(m, who, d) === 'seller' && !d.yes?.buyer) return { text: `${otherName(m, who, d)} hasn\u2019t made an offer yet. I\u2019ll tell you when there\u2019s one to accept.`, links: links([d]), about: { deal: d.id } };
       if (d.state === 'pickup') return { text: m.dueFrom(d, sideOf(m, who, d)) ? 'The price is agreed. Only you can confirm the place and time, so it\u2019s there for you to tap.' : `You\u2019ve confirmed your side. We\u2019re waiting for ${otherName(m, who, d)}.`, links: links([d]), about: { deal: d.id } };
       return { text: d.state === 'ready' ? 'Only you can say yes or no, so I\u2019ve got it ready for you to tap.' : d.state === 'talking' ? 'We don\u2019t have a likely price yet. You decide once we do.' : 'I\u2019ve found it but haven\u2019t got in touch. Tell me you\u2019re interested, or pass, on the deal.', links: links([d], d.state === 'ready' && n > 0 && (!a.ai || stated(n, said2)) ? n : undefined), about: { deal: d.id } };
     }
@@ -413,7 +414,7 @@ function foundText(m, who, ds) {
 // One deal in a sentence or two, as this person may see it.
 function dealSays(m, who, d) {
   const side = sideOf(m, who, d), o = otherName(m, who, d), t = titleOf(m, d), them = side === 'seller' ? 'buyer' : 'seller', sell = side === 'seller';
-  if (d.state === 'spotted') return d.waiting ? `You\u2019re next in line for ${t}. ${o} is talking to another buyer.` : `I found ${t} at ${sgd(m.askOf(d))} from ${o}. I haven\u2019t got in touch: that\u2019s up to you.`;
+  if (d.state === 'spotted') return `I found ${t} at ${sgd(m.askOf(d))} from ${o}. I haven\u2019t got in touch: that\u2019s up to you.`;
   if (d.state === 'talking') {
     const theirs = m.standing(d, them), ours = m.standing(d, side), q = sell ? d.question : d.buyerQuestion;
     if (sell && d.swap?.state === 'asked') return `${o} offers a swap for ${t}. Only you can decide that.`;
@@ -421,7 +422,7 @@ function dealSays(m, who, d) {
   }
   if (d.state === 'ready') {
     const swap = d.swap?.state === 'agreed', p = swap ? 'a swap' : sgd(d.price), q = sell ? d.question : d.buyerQuestion;
-    return `${t}: ${d.yes?.[side] === true ? `you said yes to ${p}. Waiting for ${o}.` : d.yes?.[them] === true ? `${o} ${sell ? 'offers' : 'is happy with'} ${p}. It\u2019s up to you.` : `${p} could work with ${o}. It\u2019s waiting for you to decide.`}${q ? ` ${o} also asks: \u201c${clip(q.text, 160)}\u201d` : ''}${d.yes?.[side] === true ? '' : m.headsUp(d, side).map(h => ` ${h.text}`).join('')}`;
+    return `${t}: ${d.yes?.[side] === true ? `you said yes to ${p}. Waiting for ${o}.` : d.yes?.[them] === true ? `${o} ${sell ? 'offers' : 'is happy with'} ${p}. It\u2019s up to you.` : sell ? `${p} could work with ${o}. I\u2019ll tell you if they make an offer.` : `${p} could work with ${o}. It\u2019s waiting for you to decide.`}${q ? ` ${o} also asks: \u201c${clip(q.text, 160)}\u201d` : ''}${d.yes?.[side] === true || (sell && !d.yes?.buyer) ? '' : m.headsUp(d, side).map(h => ` ${h.text}`).join('')}`;
   }
   const at = pk => `${m.sayDay(pk)}, ${sayPlace(sell ? pk.place.replace('the seller\u2019s door', 'your door') : pk.place)}`;
   if (d.state === 'pickup') {

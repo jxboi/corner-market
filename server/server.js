@@ -208,15 +208,15 @@ function meetHTML(d, side) {
 // Once the price is agreed, it's where they confirm the place and time and message the other person.
 function confirmPage(d, side, done) {
   const l = market.listing(d.lid), items = market.items(d), other = side === 'seller' ? 'buyer' : 'seller';
-  const open = d.state === 'ready', mine = d.yes?.[side] === true, theirs = d.yes?.[other] === true;
+  const early = d.state === 'ready' && side === 'seller' && !d.yes?.buyer && !d.yes?.seller, open = d.state === 'ready' && !early, mine = d.yes?.[side] === true, theirs = d.yes?.[other] === true;
   const swap = d.swap?.state === 'agreed' ? market.listing(d.swap.lid) : null;
   const what = swap ? `a swap for ${esc(swap.title)}${d.price ? ` plus S$${d.price}` : ''}` : `S$${d.price}`;
   const meet = ['pickup', 'confirmed'].includes(d.state);
-  const msg = done || (!open ? (d.state === 'confirmed' ? `Agreed: you both said yes to ${what}.${d.price ? ' Cash on pickup.' : ''}` : meet ? `You both said yes to <b>${what}</b>. Next, confirm the place and time.` : `This one is over (${esc(d.state.replace('_', ' '))}).`)
+  const msg = done || (early ? 'The buyer hasn\u2019t made an offer yet. You\u2019ll hear when they do.' : !open ? (d.state === 'confirmed' ? `Agreed: you both said yes to ${what}.${d.price ? ' Cash on pickup.' : ''}` : meet ? `You both said yes to <b>${what}</b>. Next, confirm the place and time.` : `This one is over (${esc(d.state.replace('_', ' '))}).`)
     : mine ? `Your yes is in. Waiting for the ${other}.`
     : theirs ? `The ${other} ${side === 'seller' ? `offers <b>${what}</b>` : `is happy with <b>${what}</b>`}. It\u2019s up to you.`
     : `The agents think <b>${what}</b> could work. Nothing is agreed until you both say yes.`);
-  const yes = side === 'buyer' ? 'Make offer' : theirs ? 'Accept offer' : 'Happy to sell';
+  const yes = side === 'buyer' ? 'Make offer' : 'Accept offer';
   const qa = d.moves.filter(m => m.type === 'ask' || m.type === 'answer').slice(-6), heads = market.headsUp(d, side);
   const facts = open ? `<dl>${items.map(x => `<dt>${esc(x.title)}</dt><dd>${esc(x.cond)}. ${esc(x.desc)}</dd>`).join('')}<dt>Asking price</dt><dd>S$${market.askOf(d)}</dd><dt>Pickup</dt><dd>You agree the place and time after the price. Cash on pickup.</dd></dl>
 ${heads.length ? `<h2>Before you say yes</h2><ul>${heads.map(h => `<li>${esc(h.text)}</li>`).join('')}</ul>` : ''}${qa.length ? `<h2>Questions so far</h2>${qa.map(m => `<p><b>${m.side === side ? 'Your side' : `The ${other}\u2019s side`}:</b> ${esc(m.text)}</p>`).join('')}` : ''}` : '';

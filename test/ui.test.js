@@ -285,7 +285,7 @@ test('buyer: "I\u2019m interested" commits to nothing; the agent comes back with
   const desk = await open(p, 'Pine desk');
   await shot(p, '04b-item');
   assert.match(await desk.innerText(), /You decide later/);
-  await desk.locator('[data-get1]').click();
+  await desk.locator('[data-get]').click();
   await p.waitForSelector('#item', { state: 'hidden' });
   await as('alex', 'POST', '/api/tick'); await as('alex', 'POST', '/api/tick');
   await p.locator('#tell .bub', { hasText: 'Pine desk for S$' }).waitFor({ timeout: 10000 }); // the agent says so on Around
@@ -383,24 +383,72 @@ test('ready: ask more, offer another price, and the seller accepts or passes', {
   await p.context().close(); await r.context().close();
 });
 
-test('"make the offer for me" is off by default, and only there at S$20 or less', { skip }, async () => {
-  await as('you', 'POST', '/listings', { title: 'Tin whistle', desc: 'Key of D, plays fine.', price: 9, floor: 6, cat: 'Music', circle: 4 });
+test('one button on an item, no price or yes to set first, and a second buyer starts straight away', { skip }, async () => {
+  const l = await as('you', 'POST', '/listings', { title: 'Tin whistle', desc: 'Key of D, plays fine.', price: 9, floor: 6, cat: 'Music', circle: 4 });
+  await as('grace', 'POST', '/watches', { listing: l.id, max: 9 });
   const p = await phone('alex');
   const item = await open(p, 'Tin whistle');
+  assert.deepEqual(await item.locator('.foot button').allInnerTexts(), ['I\u2019m interested']);
+  assert.equal(await item.locator('input').count(), 0);
   await item.locator('[data-get]').click();
-  assert.equal(await p.isChecked('#gAuto'), false);
-  await p.check('#gAuto');
-  await p.fill('#gMax', '25');
-  assert.equal(await p.isVisible('#gAuto'), false);
-  await p.fill('#gMax', '9');
-  assert.equal(await p.isChecked('#gAuto'), false, 'going over S$20 unticks it');
-  await p.check('#gAuto');
-  await p.click('form.get button[type=submit]');
   await p.waitForSelector('#item', { state: 'hidden' });
   await tab(p, 'deals');
   await card(p, 'Tin whistle').waitFor();
+  assert.doesNotMatch(await p.innerText('#deals'), /in line/);
   settle();
-  await card(p, 'Tin whistle').locator('text=Your agent offered this').waitFor({ timeout: 10000 });
+  await card(p, 'Tin whistle').locator('[data-yes]').waitFor({ timeout: 10000 });
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('seller: a question left for later shows on one buyer\u2019s card, and one answer reaches every buyer', { skip }, async () => {
+  const l = await as('you', 'POST', '/listings', { title: 'Wool rug', desc: 'Red.', cond: 'Brand new', price: 30, floor: 20, cat: 'Home', circle: 4 });
+  for (const who of ['alex', 'grace']) await as(who, 'POST', '/watches', { listing: l.id, max: 30 });
+  settle();
+  const p = await phone('you');
+  await tab(p, 'deals');
+  const asks = p.locator('#deals form.gap');
+  await asks.first().waitFor();
+  assert.equal(await p.locator('#deals .deal', { hasText: 'Wool rug' }).count(), 2);
+  assert.equal(await asks.count(), 1);
+  await asks.locator('input').fill('160 by 230 cm');
+  await asks.locator('button').click();
+  await asks.waitFor({ state: 'detached' });
+  const seen = (await as('alex', 'GET', '/api/view')).deals.find(d => d.listing.id === l.id);
+  assert.match(JSON.stringify(seen.checks), /160 by 230 cm/);
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('seller: buyers\u2019 questions come once, right after listing, and never again in a deal', { skip }, async () => {
+  const p = await phone('you');
+  await tab(p, 'sell');
+  await p.fill('#note', 'Mountain bike, blue, 16 gears, used, S$60');
+  await p.click('#describe');
+  await p.waitForSelector('#publish', { timeout: 10000 });
+  assert.equal(await p.locator('#dCompete, #dAuto').count(), 0);
+  await p.click('#publish');
+  const asks = p.locator('#asks');
+  await asks.locator('text=Buyers will ask').waitFor();
+  assert.match(await asks.innerText(), /1\/2/);
+  await shot(p, '21-asks');
+  await asks.locator('[data-gap]').first().click();
+  await asks.locator('text=2/2').waitFor();
+  await asks.locator('[data-a="Not sure"]').click();
+  await asks.waitFor({ state: 'hidden' });
+  const l = (await as('you', 'GET', '/api/view')).listings.filter(x => x.seller.id === 'you').at(-1);
+  assert.deepEqual([l.gaps.length, l.unsure.length], [0, 1]);
+  await as('alex', 'POST', '/watches', { listing: l.id, max: l.price });
+  await tab(p, 'deals');
+  const c = p.locator(`#deals .deal`, { hasText: l.title }).filter({ hasText: 'Alex' }).first();
+  await c.waitFor({ timeout: 10000 });
+  assert.equal(await c.locator('[data-check]').count(), 0, 'nothing is asked twice');
+  // What Robin wasn't sure of can still be cleared up on the item.
+  await tab(p, 'sell');
+  await p.click(`#mine [data-open="${l.id}"]`);
+  assert.equal(await p.locator('#item [data-a="Not sure"]').count(), 0);
+  await p.locator('#item [data-gap]').first().click();
+  await p.locator('#item .note.check').waitFor({ state: 'detached' });
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
@@ -504,8 +552,7 @@ test('prices show in Singapore dollars on every tab, and a budget typed in dolla
   await p.fill('#want', '');
   await p.locator('#feed [data-open]').first().click();
   const item = p.locator('#item');
-  await item.locator('[data-get]').click();
-  assert.equal(await p.textContent('label[for=gMax]'), "Most you'd pay, S$ secret");
+  assert.match(await item.innerText(), /S\$\d/);
   await shot(p, '20-sgd-buy');
   await p.click('#item [data-close]');
   for (const t of ['sell', 'buy', 'deals', 'open']) {
@@ -663,8 +710,8 @@ test('the person menu switches who you are', { skip }, async () => {
 test('bundle, swap and hold: one tap each from the deal\u2019s More options, and the seller decides a swap', { skip }, async () => {
   const H = { 'content-type': 'application/json' };
   const post = (who, path, body) => fetch(base + path, { method: 'POST', headers: { ...H, 'x-person': who }, body: JSON.stringify(body) }).then(r => r.json());
-  const a = await post('you', '/listings', { title: 'Garden chair', desc: 'Folding chair.', price: 20, floor: 15, cat: 'Furniture', circle: 4, compete: true });
-  const b = await post('you', '/listings', { title: 'Garden table', desc: 'Folding table.', price: 25, floor: 18, cat: 'Furniture', circle: 4, compete: true });
+  const a = await post('you', '/listings', { title: 'Garden chair', desc: 'Folding chair.', price: 20, floor: 15, cat: 'Furniture', circle: 4 });
+  const b = await post('you', '/listings', { title: 'Garden table', desc: 'Folding table.', price: 25, floor: 18, cat: 'Furniture', circle: 4 });
   const mine = await post('alex', '/listings', { title: 'Rose bush cuttings', desc: 'Six cuttings.', price: 12, floor: 8, cat: 'Home', circle: 4 });
   await post('alex', '/watches', { listing: a.id, max: 14 });
   const p = await phone('alex');
@@ -714,7 +761,7 @@ test('swap with no cash: the buyer\u2019s one tap on "Make offer: swap" agrees i
 
 test('Agents tab: a ready-to-paste Claude setup and HTTP snippet for this server, and a watch that lets the market haggle', { skip }, async () => {
   const H = { 'content-type': 'application/json', 'x-person': 'you' };
-  await fetch(base + '/listings', { method: 'POST', headers: H, body: JSON.stringify({ title: 'Pine desk', desc: 'Small pine desk.', price: 30, floor: 22, cat: 'Furniture', circle: 4, compete: true }) });
+  await fetch(base + '/listings', { method: 'POST', headers: H, body: JSON.stringify({ title: 'Pine desk', desc: 'Small pine desk.', price: 30, floor: 22, cat: 'Furniture', circle: 4 }) });
   const p = await phone('you');
   await tab(p, 'open');
   assert.equal(await p.locator('nav [aria-selected=true]').count(), 0);
@@ -740,12 +787,20 @@ test('polish: competing offers sit together, best price first, and a long chat s
   const { market } = require('../server/server');
   const H = { 'content-type': 'application/json' };
   const post = (who, p, body) => fetch(base + p, { method: 'POST', headers: { ...H, 'x-person': who }, body: JSON.stringify(body) }).then(r => r.json());
-  const l = await post('you', '/listings', { title: 'Oak bookshelf', desc: 'Five shelves, solid oak.', price: 50, floor: 30, cat: 'Furniture', circle: 4, compete: true });
+  const l = await post('you', '/listings', { title: 'Oak bookshelf', desc: 'Five shelves, solid oak.', price: 50, floor: 30, cat: 'Furniture', circle: 4 });
   await post('alex', '/watches', { listing: l.id, max: 34 });
   await post('tom', '/watches', { listing: l.id, max: 45 });
   for (let i = 0; i < 30 && market.replyAll(); i++);
   const p = await phone('you');
   await tab(p, 'deals');
+  const mine = p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: /^Oak bookshelf$/ }) });
+  // Tom, a demo neighbour, has offered. Alex hasn't, so there's nothing to accept from Alex yet.
+  const alexs = mine.filter({ hasText: 'Alex is deciding' });
+  await alexs.waitFor();
+  assert.equal(await alexs.locator('[data-yes], .own').count(), 0, 'no offer yet, so nothing to accept');
+  assert.equal(await p.locator('.grp', { hasText: 'Needs you' }).locator('+ .deals', { hasText: 'Alex is deciding' }).count(), 0);
+  for (const d of market.dealsFor(l.id)) if (d.state === 'ready' && !d.yes.buyer) await post(market.watch(d.wid).buyer, `/deals/${d.id}/confirm`, { yes: true });
+  await mine.locator('[data-yes]').nth(1).waitFor({ timeout: 10000 });
   const prices = (await p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: /^Oak bookshelf$/ }) }).locator('button[data-yes]').allTextContents()).map(t => +t.match(/S\$(\d+)/)[1]);
   assert.equal(prices.length, 2, 'both offers need Robin');
   assert.ok(prices[0] > prices[1], `best price first: ${prices}`);

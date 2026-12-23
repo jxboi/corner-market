@@ -46,10 +46,10 @@ const SCENARIOS = [
     check(m, { l }) { assert.equal(deal(m, l.id, 'jordan').state, 'confirmed'); assert.equal(m.listing(l.id).status, 'sold'); }
   },
   {
-    id: 'competing-buyers', title: 'Three buyers compete for one bike',
+    id: 'competing-buyers', title: 'Three buyers want one bike',
     windows: 'Robin (seller), Alex, Jordan',
-    what: 'Robin lets several buyers compete. Alex, Jordan and Priya are all interested, so their agents chat at once. The first deal both people say yes to wins and the others end.',
-    setup(m) { cast(m); const l = L(m, 'you', { title: 'Balance bike, red', desc: 'Red balance bike for ages 2 to 5.', cat: 'Bikes', price: 40, floor: 30, compete: true, kw: ['bike', 'kids'] });
+    what: 'Alex, Jordan and Priya are all interested, so their agents chat at once. Robin hears from each one who makes an offer and picks. The others end once it\u2019s sold.',
+    setup(m) { cast(m); const l = L(m, 'you', { title: 'Balance bike, red', desc: 'Red balance bike for ages 2 to 5.', cat: 'Bikes', price: 40, floor: 30, kw: ['bike', 'kids'] });
       keen(m, 'alex', { q: 'balance bike', words: ['bike', 'balance'], max: 38 }); keen(m, 'jordan', { q: 'kids bike', words: ['bike', 'kids'], max: 45 }); return { l }; },
     play(m, { l }) { const j = deal(m, l.id, 'jordan'); m.confirm(j.id, 'jordan', true); m.confirm(j.id, 'you', true); meet(m, j); },
     check(m, { l }) {
@@ -60,10 +60,10 @@ const SCENARIOS = [
   {
     id: 'seller-chooses', title: 'The seller picks the better of two offers',
     windows: 'Robin (seller), Alex, Jordan',
-    what: 'Two buyers\u2019 agents reach different likely prices on Robin\u2019s guitar. Robin sees both under Needs you, with "Also interested", and says yes to the higher one.',
-    setup(m) { cast(m); const l = L(m, 'you', { title: 'Acoustic guitar', desc: 'Full size, new strings.', cat: 'Music', price: 60, floor: 45, compete: true, kw: ['guitar'] });
+    what: 'Two buyers offer different prices for Robin\u2019s guitar. Robin sees both under Needs you and says yes to the higher one.',
+    setup(m) { cast(m); const l = L(m, 'you', { title: 'Acoustic guitar', desc: 'Full size, new strings.', cat: 'Music', price: 60, floor: 45, kw: ['guitar'] });
       keen(m, 'alex', { q: 'guitar', max: 50 }); keen(m, 'jordan', { q: 'guitar', max: 70 }); return { l }; },
-    play(m, { l }) { const a = deal(m, l.id, 'alex'), j = deal(m, l.id, 'jordan'); const best = a.price > j.price ? a : j; m.confirm(best.id, 'you', true); m.confirm(best.id, m.watch(best.wid).buyer, true); meet(m, best); },
+    play(m, { l }) { const a = deal(m, l.id, 'alex'), j = deal(m, l.id, 'jordan'); const best = a.price > j.price ? a : j; m.confirm(a.id, 'alex', true); m.confirm(j.id, 'jordan', true); m.confirm(best.id, 'you', true); meet(m, best); },
     check(m, { l }) {
       const a = deal(m, l.id, 'alex'), j = deal(m, l.id, 'jordan');
       assert.ok(j.price >= a.price, 'Jordan, with the higher top price, got to at least as much');
@@ -71,15 +71,15 @@ const SCENARIOS = [
     }
   },
   {
-    id: 'buyer-drops-out', title: 'A buyer changes their mind and the next one gets a go',
+    id: 'buyer-drops-out', title: 'A buyer changes their mind, another is still there',
     windows: 'Robin (seller), Alex, Jordan',
-    what: 'One buyer at a time. Alex\u2019s agent gets a likely price first, then Alex passes. Jordan\u2019s agent, waiting its turn, starts straight away.',
+    what: 'Alex and Jordan are both interested. Alex passes. Jordan\u2019s talks carry on as before.',
     setup(m) { cast(m); const l = L(m, 'you', { title: 'Wooden bookshelf', desc: 'Five shelves, pine.', cat: 'Furniture', price: 35, floor: 25, kw: ['bookshelf', 'shelf'] });
       keen(m, 'alex', { q: 'bookshelf', words: ['bookshelf', 'shelf'], max: 34 }); keen(m, 'jordan', { q: 'shelf', words: ['shelf', 'bookshelf'], max: 40 }); return { l }; },
     play(m, { l }) { const a = deal(m, l.id, 'alex'); m.confirm(a.id, 'alex', false, 'not_for_me'); },
     check(m, { l }) {
       assert.equal(deal(m, l.id, 'alex').why, 'buyer_said_no');
-      const j = deal(m, l.id, 'jordan'); assert.ok(j && ['talking', 'ready'].includes(j.state), 'Jordan is next');
+      const j = deal(m, l.id, 'jordan'); assert.ok(j && ['talking', 'ready'].includes(j.state), 'Jordan is still in');
     }
   },
   {
@@ -99,7 +99,7 @@ const SCENARIOS = [
     id: 'lowball', title: 'A lowball offer that can\u2019t work',
     windows: 'Robin (seller), Alex',
     what: 'Alex will pay at most S$60 for a sofa Robin won\u2019t sell under S$60. The agents try, then stop. Neither secret price is said.',
-    setup(m) { const l = L(m, 'you', { title: 'Grey 3-seater sofa', desc: 'Cat-free home.', cat: 'Furniture', price: 80, floor: 61, compete: true, kw: ['sofa'] });
+    setup(m) { const l = L(m, 'you', { title: 'Grey 3-seater sofa', desc: 'Cat-free home.', cat: 'Furniture', price: 80, floor: 61, kw: ['sofa'] });
       keen(m, 'alex', { q: 'sofa', max: 60 }); return { l }; },
     check(m, { l }) {
       const d = deal(m, l.id, 'alex'); assert.equal(d.state, 'no_deal');
@@ -111,7 +111,7 @@ const SCENARIOS = [
     windows: 'Robin (seller), Jordan',
     what: 'Robin can only do weekday evenings and Jordan only weekend mornings. Once both say yes to the price, Jordan is shown Robin\u2019s times and picks one, and Robin confirms it.',
     setup(m) { cast(m); m.setPrefs('you', { slots: ['Weekday evening'] }); const l = L(m, 'you', { title: 'Microwave', desc: '800W, works fine.', cat: 'Kitchen', price: 20, floor: 14, kw: ['microwave'] });
-      keen(m, 'jordan', { q: 'microwave', max: 20, auto_yes: true }); return { l }; },
+      keen(m, 'jordan', { q: 'microwave', max: 20 }); return { l }; },
     play(m, { l }) { const d = deal(m, l.id, 'jordan'); m.confirm(d.id, 'jordan', true); m.confirm(d.id, 'you', true); assert.equal(d.pickup.state, 'needs_buyer'); m.pickup(d.id, 'jordan', { slot: 'Weekday evening' }); assert.equal(d.pickup.state, 'proposed'); m.pickup(d.id, 'you', { ok: true }); },
     check(m, { l }) { assert.equal(deal(m, l.id, 'jordan').pickup.state, 'agreed'); }
   },
@@ -137,7 +137,7 @@ const SCENARIOS = [
     id: 'swap', title: 'A swap instead of cash', noTalk: true,
     windows: 'Robin (seller), Alex',
     what: 'Alex offers a rug for Robin\u2019s lamp. No agent can judge a swap, so Robin decides.',
-    setup(m) { const l = L(m, 'you', { title: 'Floor lamp', cat: 'Home', price: 25, floor: 18, compete: true }), r = L(m, 'alex', { title: 'Wool rug, 120x170', cat: 'Home', price: 30, floor: 20 });
+    setup(m) { const l = L(m, 'you', { title: 'Floor lamp', cat: 'Home', price: 25, floor: 18 }), r = L(m, 'alex', { title: 'Wool rug, 120x170', cat: 'Home', price: 30, floor: 20 });
       m.createWatch('alex', { listing: l.id, max: 15 }); return { l, r }; },
     play(m, { l, r }) { const d = deal(m, l.id, 'alex'); if (d.turn !== 'buyer') m.move(d.id, 'you', { type: 'counter', price: 24 }); m.move(d.id, 'alex', { type: 'swap', listing: r.id }); assert.equal(m.agentTurn(d), null); m.move(d.id, 'you', { type: 'swap_ok' }); m.confirm(d.id, 'alex', true); meet(m, d); },
     check(m, { l, r }) { assert.equal(m.listing(l.id).status, 'sold'); assert.equal(m.listing(r.id).status, 'sold'); }
@@ -153,11 +153,11 @@ const SCENARIOS = [
   {
     id: 'yes-lapses', title: 'A buyer never makes an offer',
     windows: 'Robin (seller), Alex, Jordan',
-    what: 'Alex\u2019s agent gets a likely price but Alex never makes an offer. After 2 days it lapses and Jordan\u2019s agent gets a go.',
+    what: 'Alex\u2019s agent gets a likely price but Alex never makes an offer. After 2 days it lapses, without Robin ever being asked. Jordan makes an offer in time.',
     setup(m) { cast(m); const l = L(m, 'you', { title: 'Standing desk', cat: 'Furniture', price: 90, floor: 70, kw: ['desk'] });
       keen(m, 'alex', { q: 'standing desk', words: ['desk', 'standing'], max: 85 }); keen(m, 'jordan', { q: 'desk', max: 95 }); return { l }; },
-    play(m, { l }) { m.confirm(deal(m, l.id, 'alex').id, 'you', true); days(m, 3); },
-    check(m, { l }) { assert.equal(deal(m, l.id, 'alex').why, 'lapsed'); const j = deal(m, l.id, 'jordan'); assert.ok(j && j.state !== 'no_deal'); }
+    play(m, { l }) { assert.throws(() => m.confirm(deal(m, l.id, 'alex').id, 'you', true), { code: 'no_offer' }); days(m, 2); m.confirm(deal(m, l.id, 'jordan').id, 'jordan', true); days(m, 1); },
+    check(m, { l }) { assert.equal(deal(m, l.id, 'alex').why, 'lapsed'); assert.equal(deal(m, l.id, 'jordan').state, 'ready'); }
   },
   {
     id: 'price-drop', title: 'Nobody bites, the price drops, a watcher pounces',
@@ -180,7 +180,7 @@ const SCENARIOS = [
     id: 'family-only', title: 'Family only means family only',
     windows: 'Robin, Alex',
     what: 'Mum lists a high chair to family only. Robin (family) is told about it; Alex, who wants one too, never sees it.',
-    setup(m) { const l = L(m, 'mum', { title: 'High chair', cat: 'Baby', price: 20, floor: 12, circle: 1, compete: true, kw: ['chair', 'high'] });
+    setup(m) { const l = L(m, 'mum', { title: 'High chair', cat: 'Baby', price: 20, floor: 12, circle: 1, kw: ['chair', 'high'] });
       keen(m, 'alex', { q: 'high chair', words: ['high', 'chair'], max: 25 }); keen(m, 'you', { q: 'high chair', words: ['high', 'chair'], max: 25 }); return { l }; },
     check(m, { l }) { assert.equal(deal(m, l.id, 'alex'), undefined); assert.ok(deal(m, l.id, 'you')); assert.ok(!m.view('alex').listings.some(x => x.id === l.id)); }
   },

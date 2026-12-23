@@ -13,7 +13,7 @@ const seed = require('../server/seed');
 const keen = (m, who, b) => { const w = m.createWatch(who, b); for (const d of m.s.deals.filter(x => x.wid === w.id && x.state === 'spotted')) m.interested(d.id, who); return w; };
 const fresh = () => new Market(seed());
 const talk = m => { for (let i = 0; i < 30 && m.replyAll(); i++); };
-const kettle = { title: 'Retro kettle', desc: 'Cream enamel kettle, whistles.', price: 24, floor: 18, cat: 'Home', cond: 'Used, good', circle: 4, compete: true };
+const kettle = { title: 'Retro kettle', desc: 'Cream enamel kettle, whistles.', price: 24, floor: 18, cat: 'Home', cond: 'Used, good', circle: 4 };
 
 test('delegate (buyer): one watch call, the market\u2019s agent haggles within max; the person still confirms the price, then the place and time', () => {
   const m = fresh();
@@ -31,7 +31,7 @@ test('delegate (buyer): one watch call, the market\u2019s agent haggles within m
   assert.ok(agreed?.confirm_path, 'the outside agent gets a confirm link for its person');
   assert.notEqual(d.yes.buyer, true, 'no one says yes for the outside agent\u2019s person');
   for (const x of d.moves) assert.doesNotMatch(x.text || '', /top price|my max|most (I|we) can/i, 'the buyer\u2019s top price is never given away');
-  m.confirm(d.id, 'you', true); m.confirm(d.id, { token: d.tokens.buyer }, true);
+  m.confirm(d.id, { token: d.tokens.buyer }, true); m.confirm(d.id, 'you', true);
   assert.equal(d.pickup.state, 'suggested', 'one of Robin\u2019s times, but nobody said yes for either person');
   assert.ok(m.s.people[agent_id].inbox.some(e => e.kind === 'pickup' && e.confirm_path));
   m.pickup(d.id, 'you', { ok: true });

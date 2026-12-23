@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 19 tests of talking to your own agent are in [`test/chat.test.js`](test/chat.test.js) and its 3 phone journeys in [`test/ui-chat.test.js`](test/ui-chat.test.js), the 11 tests of the stages (agents show interest, people commit) are in [`test/interest.test.js`](test/interest.test.js), the 38 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 18 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 24 place-and-time, chat, question, bundle, hold, swap and say-yes-for-me tests are in [`test/terms.test.js`](test/terms.test.js), the 16 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 33 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). The 20 tests for the problems the real-AI run found are in [`test/e2e-fixes.test.js`](test/e2e-fixes.test.js). The alert tests are 17 for the rules in [`test/alerts.test.js`](test/alerts.test.js), 11 for Telegram in [`test/telegram.test.js`](test/telegram.test.js) and 2 phone browser journeys in [`test/ui-alerts.test.js`](test/ui-alerts.test.js). The 3 item page rules tests are in [`test/items.test.js`](test/items.test.js) and 14 more, 13 of them on a phone, in [`test/ui-items.test.js`](test/ui-items.test.js). The 17 tests of agents looking out for their person are in [`test/protect.test.js`](test/protect.test.js), with 2 phone journeys in [`test/ui-protect.test.js`](test/ui-protect.test.js). 266 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 19 tests of talking to your own agent are in [`test/chat.test.js`](test/chat.test.js) and its 3 phone journeys in [`test/ui-chat.test.js`](test/ui-chat.test.js), the 12 tests of the stages (agents show interest, people commit) are in [`test/interest.test.js`](test/interest.test.js), the 38 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 18 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 24 place-and-time, chat, question, bundle, hold, and swap tests are in [`test/terms.test.js`](test/terms.test.js), the 16 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 35 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). The 20 tests for the problems the real-AI run found are in [`test/e2e-fixes.test.js`](test/e2e-fixes.test.js). The alert tests are 17 for the rules in [`test/alerts.test.js`](test/alerts.test.js), 11 for Telegram in [`test/telegram.test.js`](test/telegram.test.js) and 2 phone browser journeys in [`test/ui-alerts.test.js`](test/ui-alerts.test.js). The 3 item page rules tests are in [`test/items.test.js`](test/items.test.js) and 14 more, 13 of them on a phone, in [`test/ui-items.test.js`](test/ui-items.test.js). The 18 tests of agents looking out for their person are in [`test/protect.test.js`](test/protect.test.js), with 2 phone journeys in [`test/ui-protect.test.js`](test/ui-protect.test.js). 270 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Item pages (`test/items.test.js` and `test/ui-items.test.js`)
 
@@ -42,9 +42,10 @@ The 19 tests of talking to your own agent are in [`test/chat.test.js`](test/chat
 | a person can name their own price | S$35, under Robin's secret S$38, reaches Robin, whose earlier yes no longer counts. Robin suggests S$42, and it's agreed at S$42 when Alex says yes. |
 | a demo neighbour turns down a price under their lowest | Grace says S$10 doesn't work without naming S$22, and the likely price still stands. |
 | ask more | Both can have a question open at once, and an answer restarts the 2 days. |
-| waiting your turn | Two interested buyers queue behind Alex. The first in line starts by itself, and the other is told when it's sold. |
-| an outside agent can't commit its person | It gets `ready`, then `offer`, each with the confirm link. |
-| a market saved by the older version opens safely | `agreed` becomes `ready`, the old on-by-default auto yes is switched off, and that happens only once. |
+| nobody waits in line | Five interested buyers all start at once. Robin can accept only the ones who offered. Once Robin picks Jo, Alex is told they're the backup, and the others hear it's sold when the pickup is confirmed. |
+| a market saved while buyers waited in line | The waiting buyer's agent starts when the market opens, and the old compete and auto yes settings are dropped. |
+| an outside agent can't commit its person | A selling agent hears once there's an offer, with the confirm link. |
+| a market saved by the older version opens safely | `agreed` becomes `ready`, and the old auto yes settings are gone. |
 
 ## Agents look out for their own person (`test/protect.test.js` and `test/ui-protect.test.js`)
 
@@ -58,12 +59,13 @@ The 19 tests of talking to your own agent are in [`test/chat.test.js`](test/chat
 | bad news after an offer | The buyer's yes is taken back, so the seller accepting can't sell it on old information. The pickup list says what to check. |
 | bad news after the price is agreed | The buyer hears it at once, their yes to the place and time is taken back, and nothing sells until they confirm again. |
 | an outside buyer coming to the door | The seller is told once a place is suggested, because there is no place before the price. |
-| "make the offer for me" waits | Held back when something is unanswered, wrong or listed as faulty. A good answer lets it go ahead. |
+| a fault or a missing answer never becomes an offer | An old `auto_yes` request is ignored: only the buyer's tap makes an offer. |
 | how a big thing gets home, and another buyer may pay more | Only the seller hears about the other buyer's price. A table lamp isn't big. |
 | a price far from the usual | Needs the AI's range or three similar listings, and never uses listings this person can't see. |
 | neither secret price shows up | In no question or blind spot. |
-| questions add no extra alerts | They ride along with "Ready for you". Bad news goes out at once, good news once everything is answered. |
-| the seller can answer ahead of time | Only the seller sees the gaps, and only the offered answers are taken. |
+| questions add no extra alerts | Robin hears nothing before Alex's offer, and the questions ride along with it. Bad news goes out at once, good news once everything is answered. |
+| the seller is asked once, right after listing | Only the seller sees the questions, and only the offered answers or "Not sure" are taken. Answering one never brings up another, and nothing is left to ask in a deal. A "Not sure" is told to the buyer and can be cleared up later. |
+| a question with no buttons takes a typed answer | A rug's size is typed in, and buyers see it. |
 | a bundle asks about each item by name | And one free-text answer from an outside seller covers all its questions. |
 | your own agent tells you the blind spots | Asking about a deal in the chat includes them. |
 | with AI, the model writes the questions | Before the price talk, with neither limit in the prompt. Anything about paying or a link is dropped, and unusable replies fall back to the list. |
@@ -108,13 +110,13 @@ Brand new, Like new, Lightly used, Well used or Heavily used, the same list Caro
 | the seller's agent doesn't repeat the same counter | When the seller's agent can't come down any further, it says its price is final instead of repeating it. A later offer at or above the lowest price is accepted; a lower one ends the talks. It never names the lowest price. |
 | full haggle: agents find a likely price, then both people must say yes | Alex and Grace's agents find a price inside both limits. The listing stays unsold until Alex also taps yes. |
 
-## One buyer or several
+## Several buyers
 
 | Test | What it checks |
 |---|---|
-| one buyer at a time is the default | Two people watch for a kettle and both are told. When both are interested, one chats and the other waits. |
-| one active deal per listing; a no frees the listing for the next buyer | Alex passes once there's a likely price, and the next buyer in line is started straight away. |
-| seller can let several buyers compete; first to two yeses wins | With competition on, 3 buyers haggle at once. The first deal where both people say yes wins, the other two close as "sold to another buyer", and a late yes is refused. |
+| a new listing tells everyone watching | Two people watch for a kettle and both are told. When both are interested, both start. |
+| two buyers talk at once | Alex passes, and the other buyer's talks carry on. |
+| several buyers want it | 3 buyers haggle at once. The first whose price and pickup are both agreed gets it, the other two close as "sold to another buyer", and a late yes is refused. |
 
 ## Privacy and outside agents
 
@@ -145,7 +147,7 @@ Brand new, Like new, Lightly used, Well used or Heavily used, the same list Caro
 | "No thanks, not for me" sticks… | Not for me: no new deal after a price drop, from any of the buyer's watches. Too expensive: a new deal only once the price drops. |
 | one deal per buyer per listing | Two similar watches don't open two deals on one drill. |
 | a buyer can raise a watch's top price, or stop it | Raising the price gives the drill another go. Stopping ends the talks with a reason. Only the buyer can change it. |
-| "get this for me" pins a watch to one listing | It waits behind Priya, gets its turn when Priya's talks end, and never matches anything else. |
+| "get this for me" pins a watch to one listing | It starts at once, though Priya is already talking, and never matches anything else. |
 | items too far over budget are offered as a hint | The S$45 drill is a near miss for a S$20 watch, not a deal. |
 | competing buyers are told so | The buyer sees how many others are talking. The seller sees each one's price and yes. Buyers don't see each other. |
 | once the price is agreed the two people can message... | Contact name and street, messages both ways, nobody else can post. Collected only after the pickup is confirmed. |
@@ -214,7 +216,7 @@ These drive the real app in Chromium at an iPhone-sized screen (390×844), again
 | Test | What it checks |
 |---|---|
 | on a phone: tabs sit at the bottom, and nothing scrolls sideways | The app opens on Around. The three tabs are a bottom bar, and no tab, nor the outside-agents page, is wider than the screen. No page errors. |
-| seller: note, one tap to write, one tap to list, then the listing opens | No Write button until there's a note. The note form steps aside for the draft, extra fields (lowest price, buyers, category) are folded away. Quick mode's one condition question moves the price (Well used: S$40 to S$32) and adds the condition to the description. Listing clears the note and puts the item first on Your shelf with its price tag, showing Priya's agent already interested. |
+| seller: note, one tap to write, one tap to list, then the listing opens | No Write button until there's a note. The note form steps aside for the draft, extra fields (title, description, category) are folded away. Quick mode's one condition question moves the price (Well used: S$40 to S$32) and adds the condition to the description. Listing clears the note and puts the item first on Your shelf with its price tag, showing Priya's agent already interested. |
 | a photo with no AI on asks for a few words instead of guessing | With AI off, a photo alone doesn't make up a listing. The app asks for a few words, and the photo stays attached to the draft. |
 | the 4-second refresh keeps an opened listing, and a half-typed edit, as they were | On Robin's item page, an opened activity list and a half-typed title survive the refresh. A price under the lowest is refused with the reason, then the edit saves. The close button closes the page. |
 | selling: set the min and max with two dots... | On a phone screen, dragging the max dot changes the price buyers see and leaves the min alone, and the min dot does the reverse. Dragged past each other, they stop at the same price, sit side by side, and both can still be grabbed. The arrow keys and the amounts typed in the Min and Max boxes move the dots too. Answering the condition question then updates the words but neither price. Start again brings the camera back. |
@@ -224,7 +226,9 @@ These drive the real app in Chromium at an iPhone-sized screen (390×844), again
 | buyer: "I'm interested" commits to nothing... | Alex taps "I'm interested" on the desk. Alex's agent says so on Around, and tapping that opens the deal: Price, with the condition and an "Offer S$…" button, and the chat folded. The offer settles it because Grace is a demo resident, and a pickup message sends. |
 | watching: the agent only shows a match... | Alex's watch puts a cello under Spotted, marked as over the top price. Robin's Deals tab shows nothing until Alex taps "I'm interested", then shows the Interested stage with nothing to say yes to. |
 | ready: ask more, offer another price... | In two windows, Alex asks a question and Robin answers. The minus button and typing both change the price and the offer button, with a warning over the top price. Alex offers S$75 (the refresh doesn't wipe it). Robin sees it's below the lowest price, which Alex never sees, and accepts. |
-| "make the offer for me" is off by default... | Unticked, hidden above S$20, and unticked again if the price goes over. Ticked for a S$9 whistle, the offer is made for Alex and Robin still decides. |
+| one button on an item... | An item has a single "I'm interested" button and nothing to fill in. Alex starts straight away though Grace is already interested, and sets the price on the deal. |
+| seller: a question left for later... | With two buyers, a rug's size is asked on one card only. One typed answer reaches both. |
+| seller: buyers' questions come once... | After "List it", the questions come one at a time on the Sell tab. Robin taps one answer and one "Not sure", the card goes, and Alex's deal asks nothing again. Robin then clears up the unsure one on the item. |
 | the confirm link shows an outside agent's person the summary... | Condition and questions show, and that place and time come after the price. Asking a question keeps the page open, and Make offer waits for the seller. Once accepted, the same page sends a message, suggests a place and time, and confirms the seller's change. |
 | watches: add one, change its price, stop it | Add a watch, change its top price inline, stop it from the same row. |
 | questions: the seller is only asked when the listing doesn't say, and answers in one line | Alex's "get this for me" carries a question the bookcase listing doesn't answer. Robin sees it under Needs you, types one line, and Alex's deal shows the answer. |
@@ -235,7 +239,7 @@ These drive the real app in Chromium at an iPhone-sized screen (390×844), again
 | bundle, swap and hold: one tap each from the deal's More options... | Alex adds Robin's garden table to the chair deal in one tap, and the deal becomes "Garden chair + Garden table". Alex offers a swap, and Robin sees it under Needs you, accepts in one tap, and then waits for Alex. |
 | the person menu switches who you are | The avatar opens the menu, picking Alex switches the avatar letter. |
 | Agents tab: (now opened from the person menu) a ready-to-paste Claude setup and HTTP snippet for this server... | The Claude (MCP) setup and the curl lines point at this server and use `delegate`. The request box is folded. Registering and sending the Watch example from the page opens a deal where the market's agent has already made the outside agent's first offer. |
-| polish: competing offers sit together, best price first, and a long chat shows only the latest message | Two buyers' agents reach different prices for Robin's bookshelf. Robin's Needs you shows both, the higher one first. A talking deal with three questions shows only the last message, with the rest under "3 earlier". |
+| polish: competing offers sit together, best price first, and a long chat shows only the latest message | Robin sees "Alex is deciding" with nothing to accept, outside Needs you, until Alex offers. Then both offers show, the higher one first. A talking deal with three questions shows only the last message, with the rest under "3 earlier". |
 
 ## Ended deals say what happened
 
@@ -281,13 +285,13 @@ Needs a live check on a Mac with a real key: how well the real model identifies 
 | questions: an agent never talks about the lowest price... | Asking for the lowest price never gets a number. A question added to "I'm interested" is asked and answered after condition and before price. |
 
 | bundle: "both for S$X" opens one deal for both items... | The old talks close as `bundled` and don't reopen. The asking price (S$45), lowest price (S$32) and Alex's top price (S$40) are sums. Agents haggle within them, and both items sell on two yeses. |
-| bundle: only the buyer, only the same seller... | The seller can't bundle, a different seller's item is refused, and an item another buyer is talking about is `busy`. |
+| bundle: only the buyer, only the same seller... | The seller can't bundle, a different seller's item is refused, and an item another buyer is talking about can still be added. |
 | hold: the seller's agent agrees a short hold... | Refused until everything is agreed. Then a 2-day hold is agreed by Robin's agent (within Robin's 3 days) with a 10% deposit. A 6-day hold waits for Robin, who says no. No deposit under S$20. |
 | swap: the buyer offers their own item plus cash... | No agent decides a swap, and cash offers wait while it's open. Robin's yes agrees the deal at the top-up, and both the desk and Alex's lamp sell. |
 | swap: a no hands the turn back... | After `swap_no`, the talks continue with the buyer's turn. |
 
-| say yes for me: off unless asked for... | By default nobody's agent says yes. Asking for it over S$20 is refused, for buyers and sellers. On a S$15 lamp it makes Alex's offer and Robin still decides. Raising the top price over S$20 switches it off. |
-| say yes for me: a seller's auto yes on a cheap item... | "Accept at S$11 or more" sells a S$15 bell to Priya with no tap. It's clamped to at least the lowest price, and switches off if the price goes over S$20. Robin's own Accept swap tap counts as Robin's yes. |
+| no agent says yes for anyone | Older requests with `auto_yes` or `compete` still work, and are ignored. |
+| swap: the seller's own Accept swap tap is their yes | Robin accepting a swap counts as Robin's yes. |
 
 `test/ai.test.js` adds: **answering a question** from the listing only. The lowest price is never in the prompt, "don't know" goes to the seller, and an answer naming any price other than the asking price is thrown away.
 
@@ -308,9 +312,9 @@ Each situation in the live simulation's menu is also a test. It starts from the 
 | Situation | Checks |
 |---|---|
 | Interested, not committed | Jordan's match sends nothing to Robin. After Jordan's interest the deal is ready with no yes from either. Jordan's offer alone doesn't sell it, and neither does the agreed price; both confirming the place and time does. |
-| Three buyers compete for one bike | Jordan and Robin's two yeses hold the bike. Once they confirm the pickup, Alex's and Priya's deals end as `sold_to_other`. |
+| Three buyers want one bike | Jordan and Robin's two yeses hold the bike. Once they confirm the pickup, Alex's and Priya's deals end as `sold_to_other`. |
 | The seller picks the better of two offers | Jordan (higher top price) got to at least as much as Alex. Robin's yes to Jordan wins, and Alex's deal ends. |
-| A buyer changes their mind and the next one gets a go | Alex's no thanks ends Alex's deal and Jordan's agent starts. |
+| A buyer changes their mind, another is still there | Alex's no thanks ends Alex's deal, and Jordan's is untouched. |
 | Too low, then the buyer raises their price | The first talks end as no deal. Raising the top price starts a second chat by itself, because Alex already showed interest. It reaches a price within both limits. |
 | A lowball offer that can't work | No deal, and no message names S$60 or S$61. |
 | Pickup times don't match | Price first, then `needs_buyer`. Jordan picks a time and Robin confirms it. |
@@ -318,7 +322,7 @@ Each situation in the live simulation's menu is also a test. It starts from the 
 | "Both for S$40?" | One bundle deal reaches a price between the summed lowest and top prices. |
 | A swap instead of cash | No agent decides. After Robin accepts and Alex says yes, both items are sold. |
 | "Can you hold it for 5 days?" | Price, place and time first. 2 days are agreed by the agent. 5 days wait for Robin, with a S$5 deposit. |
-| A buyer never makes an offer | After 3 days, Alex's deal has `lapsed` and Jordan's agent is on it. |
+| A buyer never makes an offer | After 3 days, Alex's deal has `lapsed`. Robin couldn't accept it before an offer, and Jordan's offer still stands. |
 | Nobody bites, the price drops, a watcher pounces | No deal at first. After 4 days the price has dropped and Jordan is told, and decides whether to show interest. |
 | A shop's own agent buys from a resident | The outside agent gets to a likely price, and its person confirms the price, then the place and time, with the link. |
 | Family only means family only | Robin (family) is told about it. Alex isn't, and never sees it. |
@@ -330,8 +334,8 @@ These run the server at a 1-second pace, with each person in their own browser w
 
 | Test | What it checks |
 |---|---|
-| live: three windows watch three buyers' agents haggle... | The competing-buyers situation is loaded with three windows (Robin, Alex, Jordan). Robin's window shows an agent replying and new messages arriving without reloading. Jordan makes an offer, Robin accepts, each confirms the place and time in their own window, and Alex's window shows "went with another buyer" under Just ended. |
-| live: anyone can join as a new person in their own window | Joining as Morgan switches only that window. Another window stays Robin. |
+| live: three windows watch three buyers' agents haggle... | The three-buyers situation is loaded with three windows (Robin, Alex, Jordan). Robin's window shows an agent replying and new messages arriving without reloading. Jordan makes an offer, Robin accepts, each confirms the place and time in their own window, and Alex's window shows "went with another buyer" under Just ended. |
+| live: anyone can join as a new person in their own window | Joining as Morgan switches only that window. Another window stays Robin, and the item Alex has open stays open. |
 
 ## Singapore dollars
 
@@ -369,7 +373,7 @@ The Telegram tests talk to a stand-in on this computer (`test/fake-telegram.js`)
 
 | Test | What it checks |
 |---|---|
-| ready / their move / losing to another buyer | Spotting and haggling send nothing. Each person gets one alert at a likely price. Offers, yeses and passes reach only the other person. A buyer hears an item went elsewhere only if they had made an offer. |
+| ready / their move / losing to another buyer | Spotting and haggling send nothing. At a likely price only the buyer hears; the seller hears once there's an offer. Offers, yeses and passes reach only the other person. A buyer hears an item went elsewhere only if they had made an offer. |
 | questions, swaps, holds and messages | Nothing is sent when the agent knew the answer, or when it was answered first. The words typed are never in the alert. |
 | about to lapse | One nudge a day before, only to whoever still has to decide. A server that slept for five days nudges, then waits a full day before lapsing the deal. |
 | pickup | "Saturday morning" gets the right date, including when agreed that same day, after skipped days, and when a hold moves it. Both are reminded once, from 8am Singapore time, and not after it's collected. |

@@ -12,7 +12,7 @@ const { meet } = require('../server/scenarios');
 const fresh = o => new Market(seed(), o);
 const talk = m => { for (let i = 0; i < 20 && m.replyAll(); i++); };
 const on = (m, l, who) => m.s.deals.filter(d => d.lid === l.id && m.watch(d.wid).buyer === who).at(-1);
-const L = (m, b = {}, who = 'you') => m.createListing(who, { title: 'Road bike', desc: 'Blue, 16 gears.', price: 60, floor: 45, cat: 'Bikes', cond: 'Used, good', compete: true, ...b });
+const L = (m, b = {}, who = 'you') => m.createListing(who, { title: 'Road bike', desc: 'Blue, 16 gears.', price: 60, floor: 45, cat: 'Bikes', cond: 'Used, good', ...b });
 const deal = (m, l, who = 'alex', max = l.price, more = {}) => { m.createWatch(who, { listing: l.id, max, ...more }); talk(m); return on(m, l, who); };
 const ids = l => protect.questions({ desc: '', cond: 'Used', cat: '', ...l }).map(q => q.id);
 const answer = (m, d, topic, text, who = 'you') => m.move(d.id, who, { type: 'answer', about: d.checks.find(c => c.id.endsWith(':' + topic) || c.id === topic).id, text });
@@ -78,9 +78,8 @@ test('bad news after an offer: the buyer\u2019s yes is taken back, so nothing se
   assert.equal(d.yes.buyer, true, 'good news changes nothing');
   answer(m, d, 'ride', 'Needs work first');
   assert.equal(d.yes.buyer, null);
-  m.confirm(d.id, 'you', true);
-  assert.equal(d.state, 'ready', 'the seller accepting doesn\u2019t sell it');
-  m.confirm(d.id, 'alex', true);
+  assert.throws(() => m.confirm(d.id, 'you', true), { code: 'no_offer' }, 'the seller can\u2019t accept it any more');
+  m.confirm(d.id, 'alex', true); m.confirm(d.id, 'you', true);
   assert.equal(d.state, 'pickup');
   meet(m, d);
   assert.equal(d.state, 'confirmed');
@@ -120,19 +119,11 @@ test('a seller hears that an outside buyer would come to the door once a place i
   assert.match(heads(m, d, 'you').join(' '), /outside agent, and pickup is at your door/);
 });
 
-test('"make the offer for me" waits for its person when something is unanswered, wrong or listed as faulty', () => {
-  const kettle = { title: 'Kettle', desc: 'Steel.', price: 14, floor: 10, cat: 'Kitchen' };
-  const m = fresh(), l = L(m, kettle), d = deal(m, l, 'alex', 14, { auto_yes: true });
-  assert.equal(d.yes.buyer, null);
-  answer(m, d, 'works', 'Yes, all working');
-  assert.equal(d.yes.buyer, true, 'a good answer lets it go ahead');
-  const l2 = L(m, kettle), d2 = deal(m, l2, 'alex', 14, { auto_yes: true });
-  answer(m, d2, 'works', 'Not fully');
-  assert.equal(d2.yes.buyer, null);
-  const l3 = L(m, { ...kettle, desc: 'Works, lid is cracked.' });
-  assert.equal(deal(m, l3, 'alex', 14, { auto_yes: true }).yes.buyer, null);
-  const l4 = L(m, { ...kettle, desc: 'Works fine.' });
-  assert.equal(deal(m, l4, 'alex', 14, { auto_yes: true }).yes.buyer, true);
+test('a fault or a missing answer never becomes an offer: only the buyer\u2019s own tap does', () => {
+  const kettle = { title: 'Kettle', desc: 'Steel. Works fine.', price: 14, floor: 10, cat: 'Kitchen' };
+  const m = fresh(), d = deal(m, L(m, kettle), 'alex', 14, { auto_yes: true });
+  assert.equal(d.state, 'ready');
+  assert.equal(d.yes.buyer, null, 'an old auto_yes is ignored');
 });
 
 test('the seller\u2019s agent asks how a big thing gets home, and says when another buyer may pay more', () => {
@@ -168,8 +159,10 @@ test('neither secret price shows up in a question or a blind spot', () => {
   for (const who of ['you', 'alex']) assert.doesNotMatch(JSON.stringify([m.publicDeal(d, who).checks, heads(m, d, who)]), who === 'you' ? /\b89\b/ : /\b61\b/);
 });
 
-test('questions add no extra alerts: they ride along with "Ready for you"', () => {
+test('questions add no extra alerts: they ride along with the offer', () => {
   const m = fresh(), l = L(m), d = deal(m, l);
+  assert.equal(m.takeAlerts(0).some(b => b.to === 'you' && b.lines.some(x => /Alex/.test(x.text))), false, 'no offer yet, so nothing for Robin');
+  m.confirm(d.id, 'alex', true);
   let out = Object.fromEntries(m.takeAlerts(0).map(b => [b.to, b.lines.map(x => x.text)]));
   assert.equal(out.you.filter(t => /Road bike/.test(t) && /Alex/.test(t)).length, 1);
   assert.match(out.you.find(t => /Alex/.test(t)), /pass\. 3 quick questions for you first\.$/);
@@ -180,15 +173,39 @@ test('questions add no extra alerts: they ride along with "Ready for you"', () =
   assert.deepEqual(out.map(b => b.to), ['alex'], 'bad news goes out at once');
 });
 
-test('the seller can answer ahead of time, so buyers don\u2019t have to ask', () => {
-  const m = fresh(), l = L(m);
-  const gaps = m.publicListing(l, 'you').gaps;
-  assert.deepEqual(gaps.map(g => g.id), ['ride', 'parts', 'rest']);
+test('the seller is asked once, right after listing: whatever they say, no buyer asks it again', () => {
+  const m = fresh(), l = L(m), pub = () => m.publicListing(l, 'you');
+  assert.deepEqual(pub().gaps.map(g => g.id), ['ride', 'parts', 'rest']);
+  assert.ok(pub().gaps.every(g => g.options.length === 2));
   assert.equal(m.publicListing(l, 'alex').gaps, undefined);
-  m.updateListing('you', l.id, { fact: { id: 'ride', answer: 'Yes, safe to ride' } });
-  assert.throws(() => m.updateListing('you', l.id, { fact: { id: 'parts', answer: 'whatever' } }), { code: 'bad_fact' });
+  const say = (id, answer) => m.updateListing('you', l.id, { fact: { id, answer } });
+  say('ride', 'Yes, safe to ride');
+  assert.throws(() => say('parts', 'whatever'), { code: 'bad_fact' });
   assert.throws(() => m.updateListing('alex', l.id, { fact: { id: 'parts', answer: 'Yes, all there' } }), { code: 'not_yours' });
-  assert.doesNotMatch(deal(m, l).moves.find(x => x.check).text, /safe to ride/);
+  say('parts', 'Not sure');
+  const last = pub().gaps[0];
+  assert.equal(pub().gaps.length, 1, 'answering one never brings up another');
+  say('rest', last.options[0]);
+  assert.deepEqual(pub().gaps, []);
+  const d = deal(m, l);
+  assert.deepEqual(m.publicDeal(d, 'you').checks.filter(c => c.to === 'seller' && c.answer == null), [], 'nothing left to ask Robin in the deal');
+  // "Not sure" is told to the buyer, and stays on the item so Robin can clear it up.
+  assert.match(heads(m, d, 'alex').join(' '), /missing/);
+  assert.deepEqual(pub().unsure.map(g => g.id), ['parts']);
+  say('parts', 'Yes, all there');
+  assert.deepEqual(pub().unsure, []);
+  assert.doesNotMatch(heads(m, d, 'alex').join(' '), /missing/);
+  assert.throws(() => say('parts', 'Not sure'), { code: 'bad_fact' }, 'a clear answer isn\u2019t asked again');
+});
+
+test('a question with no buttons takes a typed answer from the seller, and buyers see it', () => {
+  const m = fresh(), l = L(m, { title: 'Wool rug', cond: 'Brand new', desc: '', price: 30, floor: 20, cat: 'Home' });
+  const g = m.publicListing(l, 'you').gaps[0];
+  assert.deepEqual([g.id, g.options], ['size', null]);
+  assert.throws(() => m.updateListing('you', l.id, { fact: { id: 'size', answer: '  ' } }), { code: 'bad_fact' });
+  m.updateListing('you', l.id, { fact: { id: 'size', answer: '160 by 230 cm' } });
+  assert.equal(m.publicListing(l, 'alex').facts[0].answer, '160 by 230 cm');
+  assert.equal(m.publicListing(l, 'you').gaps.length, 0);
 });
 
 test('a bundle asks about each item by name, and an outside seller answers in its own words', () => {

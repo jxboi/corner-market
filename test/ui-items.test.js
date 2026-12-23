@@ -88,7 +88,7 @@ test('a card says condition and seller, and the item page has every photo, the o
   assert.ok(await p.evaluate(() => { const t = document.querySelector('#item .track'); return Math.round(t.scrollLeft / t.clientWidth) === 2; }), 'the refresh kept the photo Alex was on');
   assert.equal(await item.evaluate(d => d.scrollWidth > d.clientWidth), false);
   await shot(p, 'item-01');
-  await p.click('#item [data-get1]');
+  await p.click('#item [data-get]');
   await card.locator('.st').waitFor();
   assert.equal(await card.locator('.was').count(), 0, 'what your agent is doing takes the old price\u2019s place on the card');
   assert.deepEqual(p.errors, []);
@@ -102,7 +102,7 @@ test('more items below open in place, the seller\u2019s own first', { skip }, as
   await p.locator('#item .also [data-open]', { hasText: 'Bosch' }).click();
   await p.waitForSelector('#item h2 >> text=Bosch');
   assert.equal(await p.locator('#item').evaluate(d => d.scrollTop), 0);
-  assert.equal(await p.isVisible('#item [data-get1]'), true);
+  assert.equal(await p.isVisible('#item [data-get]'), true);
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });

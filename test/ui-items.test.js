@@ -157,7 +157,7 @@ test('phone space: four whole items on the first screen, and search stays in rea
   assert.ok(boxes.filter(([a, b]) => a > 0 && b <= top).length >= 4, `whole items above the menu: ${JSON.stringify(boxes)}`);
   await p.evaluate(() => scrollTo(0, 400));
   await wait(100);
-  for (const s of ['#want', '#talkBtn', '#who']) assert.ok(await p.evaluate(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(s); }, s), `${s} can be tapped after scrolling`);
+  for (const s of ['#want', '#who']) assert.ok(await p.evaluate(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(s); }, s), `${s} can be tapped after scrolling`);
   await shot(p, 'space-01-around');
   assert.deepEqual(p.errors, []);
   await p.context().close();

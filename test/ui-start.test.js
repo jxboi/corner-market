@@ -56,13 +56,9 @@ const mk = () => require('../server/server').market;
 const join = name => mk().addPerson({ name, street: 'Oak Street' }).id;
 const reload = async p => { await wait(400); await p.reload(); await p.waitForSelector('#asWrap:not([hidden])', { state: 'attached' }); };
 
-test('someone new is welcomed, adds family, and lists something only family sees', { skip }, async () => {
+test('someone new adds family, and lists something only family sees', { skip }, async () => {
   const mei = join('Mei Tan'), p = await phone(mei);
-  const hello = p.locator('#hello');
-  await hello.locator('text=Hi Mei Tan').waitFor();
-  assert.ok((await hello.innerText()).split(/\s+/).length <= 40, 'a few words');
-  await shot(p, '80-hello');
-  await hello.locator('[data-go=sell]').click();
+  await p.waitForSelector('#talk >> text=Hi Mei Tan'); await tab(p, 'sell');
   await p.fill('#note', 'Walnut bench, solid, S$45'); await p.click('#describe'); await p.waitForSelector('#publish');
   assert.equal(await p.locator('#dSees').innerText(), '', 'nothing to say while everyone sees it');
   await p.selectOption('#dCircle', '1');
@@ -79,20 +75,11 @@ test('someone new is welcomed, adds family, and lists something only family sees
   await p.waitForSelector('#mine [data-open]');
   const sees = async who => (await as(who, 'GET', '/api/view')).listings.some(l => /bench/i.test(l.title));
   assert.deepEqual([await sees('mum'), await sees('tom'), await sees('alex')], [true, false, false]);
-  await tab(p, 'buy'); assert.equal(await hello.isVisible(), false, 'gone once they have started');
   // Taken off again with a second tap.
   await p.click('#who'); await row('Mum').locator('[data-rel=family]').click();
   await p.waitForSelector('#circle > .who-r', { state: 'detached' });
   assert.equal(await sees('mum'), false);
   assert.deepEqual(p.errors, []); await p.context().close();
-});
-
-test('"Got it" puts the welcome away for good, and people who were here before never see it', { skip }, async () => {
-  const p = await phone(join('Noor'));
-  await p.click('#helloOk'); await p.waitForSelector('#hello', { state: 'hidden' });
-  await reload(p); await p.waitForSelector('#feed .tile'); assert.equal(await p.locator('#hello').isVisible(), false);
-  const r = await phone('you'); await r.waitForSelector('#feed .tile'); assert.equal(await r.locator('#hello').isVisible(), false);
-  assert.deepEqual([...p.errors, ...r.errors], []); await p.context().close(); await r.context().close();
 });
 
 test('an unfinished listing survives a refresh: photos, words, prices, condition and who sees it', { skip }, async () => {

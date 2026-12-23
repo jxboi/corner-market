@@ -750,8 +750,9 @@ test('swap with no cash: the buyer\u2019s one tap on "Make offer: swap" agrees i
   await card(a).locator('[data-yes]', { hasText: 'Offer swap' }).click();
   await card(a).locator('[data-pkok]').click();
   await card(r).locator('[data-pkok]').click({ timeout: 10000 });
-  await card(a).locator('[data-collected]').waitFor({ timeout: 10000 });
+  await card(a).locator('[data-early]').waitFor({ timeout: 10000 });
   assert.match(await card(a).innerText(), /Swap, no cash/);
+  await card(a).locator('[data-early]').click(); // days before the pickup, so it asks first
   await card(a).locator('[data-collected]').click();
   await a.waitForFunction(() => /Swapped with Robin/.test(document.querySelector('#deals').textContent));
   assert.doesNotMatch(await card(a).innerText(), /S\$0/);

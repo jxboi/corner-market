@@ -129,3 +129,20 @@ test('buyer endpoints: near misses, change or stop a watch, say why not, pickup 
   assert.equal((await call('POST', `/deals/${tent}/collected`, undefined, alex)).body.collected, true);
   assert.ok(!allLogs().includes('Saturday at 10'), 'messages are not logged');
 });
+
+test('the person behind an outside agent can accept a counter-offer and call a deal off on the confirm page', async () => {
+  const { meet } = require('../server/scenarios');
+  const { agent_id } = market.registerAgent({ name: 'page-bot', owner: 'Kim' }), l = market.createListing('you', { title: 'Piano stool', desc: 'Good.', price: 50, floor: 38, cat: 'Furniture', circle: 4 });
+  market.createWatch(agent_id, { listing: l.id, max: 48, delegate: true }); for (let i = 0; i < 20 && market.replyAll(); i++);
+  const d = market.s.deals.find(x => x.lid === l.id);
+  const url = `${base}/confirm/${d.tokens.buyer}`, page = async body => (await fetch(url, body && { method: 'POST', body: new URLSearchParams(body) })).text();
+  const likely = d.price; assert.ok(likely < 50);
+  await page({ yes: '1' }); // the page has no price box: a yes is to the price shown
+  market.confirm(d.id, 'you', true, null, 50);
+  assert.match(await page(), new RegExp(`wants <b>S\\$50</b>\\. You said S\\$${likely}\\.[\\s\\S]*>Accept: S\\$50<`));
+  await page({ yes: '1' }); assert.equal(d.price, 50); assert.equal(d.state, 'pickup');
+  meet(market, d); assert.equal(d.state, 'confirmed');
+  assert.match(await page(), /Call it off/);
+  assert.match(await page({ yes: '0' }), /Called off\./);
+  assert.equal(l.status, 'live'); assert.equal(d.why, 'buyer_called_off');
+});

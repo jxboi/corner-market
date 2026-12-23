@@ -9,6 +9,7 @@ const { partOf, sayTime, sayPlace } = require('./pickup');
 const DAY = 864e5;
 const TZ = process.env.MARKET_TZ || 'Asia/Singapore';
 const REMIND_HOUR = 8;  // pickup reminders go out from 8 in the morning
+const LATE_MINUTES = 120; // how long after the pickup time to ask whether it happened
 const KEEP = 60;        // most alerts kept per person
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -18,8 +19,8 @@ const DECIDE = ['lapse', 'place', 'answer', 'offer', 'ready'];
 const NEWS = ['agreed', 'moved', 'out', 'message', 'pickup'];
 
 const parts = ms => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(ms).map(x => [x.type, x.value]));
-  return { date: `${p.year}-${p.month}-${p.day}`, dow: WEEKDAYS.indexOf(p.weekday), hour: +p.hour };
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(ms).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, dow: WEEKDAYS.indexOf(p.weekday), hour: +p.hour, minute: +p.minute };
 };
 const fits = (slot, dow) => slot.startsWith('Weekday') ? dow >= 1 && dow <= 5 : slot.startsWith(WEEKDAYS[dow]);
 const sayDate = date => new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
@@ -56,8 +57,8 @@ const methods = {
   // A deal both sides were deciding on is ending. Tell the person who didn't end it, but only about a
   // "no" from the other person, or when an offer they had made is gone. A lapse had its own nudge.
   alertEnd(d, why) {
-    if (!['ready', 'pickup'].includes(d.state)) return;
-    const side = { seller_said_no: 'buyer', buyer_said_no: 'seller' }[why]
+    if (!['ready', 'pickup', 'confirmed'].includes(d.state)) return;
+    const side = { seller_said_no: 'buyer', buyer_said_no: 'seller', seller_called_off: 'buyer', buyer_called_off: 'seller' }[why]
       || (['sold_to_other', 'paused', 'circle'].includes(why) && d.yes?.buyer === true ? 'buyer' : null);
     if (side) { d.out = side; this.alert(d, side, 'out'); }
   },
@@ -89,15 +90,26 @@ const methods = {
   sayDay(pk) { return `${pk.date ? sayDate(pk.date) : pk.slot}${pk.time ? `, ${sayTime(pk.time)}` : ''}`; },
   // The pickup both people confirmed. While a change waits for an answer, that's still the one before it.
   agreedPickup(d) { return d.pickup?.state === 'agreed' ? d.pickup : d.pickup?.was || null; },
+  // The agreed time came and went, and nobody has said it was collected. Two hours' grace, for people running late.
+  pickupOver(d) {
+    const pk = d.pickup, t = parts(this.calendar());
+    if (d.state !== 'confirmed' || d.collected || pk?.state !== 'agreed' || !pk.date) return false;
+    return pk.date < t.date || (pk.date === t.date && !!pk.time && t.hour * 60 + t.minute >= +pk.time.slice(0, 2) * 60 + +pk.time.slice(3) + LATE_MINUTES);
+  },
   // Is this deal waiting for this person: on the price, or on the place and time? A seller has nothing to decide until there's an offer.
   dueFrom(d, side) { return d.state === 'ready' ? d.yes?.[side] == null && (side === 'buyer' || (d.yes?.buyer === true && !this.heldBy(d))) : d.state === 'pickup' && this.pickupWaits(d).includes(side); },
 
-  // Checked every minute: on the day, remind both people once.
+  // Checked every minute: on the day, remind both people once. After the time has gone, ask both once if it happened.
   remindPickups({ anyHour = false } = {}) {
     const t = parts(this.calendar());
     if (!anyHour && t.hour < REMIND_HOUR) return 0;
     let n = 0;
     for (const d of this.s.deals) {
+      if (this.pickupOver(d) && !d.pickup.asked) {
+        d.pickup.asked = d.pickup.reminded = true; n++;
+        for (const side of ['seller', 'buyer']) this.alert(d, side, 'happened');
+        continue;
+      }
       const pk = d.state === 'confirmed' && !d.collected && this.agreedPickup(d);
       if (!pk || pk.date !== t.date || pk.reminded) continue;
       pk.reminded = true; n++;
@@ -122,11 +134,12 @@ const methods = {
       case 'place': return deciding && d.state === 'pickup';
       case 'offer': return deciding && d.state === 'ready' && d.yes?.[theirs] === true;
       case 'lapse': return deciding || (d.state === 'talking' && a.side === 'seller' && d.swap?.state === 'asked');
-      case 'agreed': return d.state === 'confirmed' && !d.collected;
+      case 'agreed': return d.state === 'confirmed' && !d.collected && !this.pickupOver(d);
       case 'moved': return d.state === 'confirmed' && !d.collected && d.pickup?.state === 'agreed';
       case 'message': return ['pickup', 'confirmed'].includes(d.state);
       case 'out': return d.out === a.side;
-      case 'pickup': return d.state === 'confirmed' && !d.collected && set?.date === this.today();
+      case 'pickup': return d.state === 'confirmed' && !d.collected && set?.date === this.today() && !this.pickupOver(d);
+      case 'happened': return this.pickupOver(d);
       default: return false;
     }
   },
@@ -141,9 +154,11 @@ const methods = {
       return `${pk.date === this.today() ? 'today' : pk.date ? sayDate(pk.date) : pk.slot}, ${at}, ${plain(sell ? sayPlace(pk.place).replace('the seller\u2019s door', 'your door') : sayPlace(pk.place), 80)}`;
     };
     const pk = d.pickup, set = this.agreedPickup(d);
-    const choices = sell ? 'Accept, ask more or pass.' : 'Make offer, ask more or pass.';
+    const agreed = d.yes?.[theirs] === true, mine = d.said?.[a.side], moved = agreed && !swap && mine && mine !== d.price;
+    const choices = sell || (agreed && !swap) ? 'Accept, ask more or pass.' : 'Make offer, ask more or pass.';
     const decide = swap ? `${who} is happy to swap for ${it}. ${choices}`
-      : d.yes?.[other(a.side)] === true ? (sell ? `${who} offers ${price} for ${it}. ${choices}` : `${who} is happy with ${price} for ${it}. ${choices}`)
+      : moved ? `${who} ${sell ? 'offers' : 'wants'} ${price} for ${it}. You said S$${Math.round(mine)}. ${choices}`
+      : agreed ? (sell ? `${who} offers ${price} for ${it}. ${choices}` : `${who} is happy with ${price} for ${it}. ${choices}`)
       : `Ready for you: ${item}, likely ${price} with ${who}. ${choices}`;
     const where = !pk ? '' : pk.state === 'proposed' && pk.by === theirs ? `${who} is happy with ${plan(pk)}, for ${it}. Confirm it, or suggest another.`
       : `You and ${who} agreed on ${swap ? 'the swap' : price} for ${it}. ${pk.date ? `Next, confirm the place and time: ${plan(pk)}.` : 'Next, pick a place and time.'}`;
@@ -159,7 +174,8 @@ const methods = {
       case 'agreed': return `It\u2019s agreed: ${item} with ${who}. ${set ? `Pickup ${plan(set)}. ` : ''}${swap && !d.price ? 'It\u2019s a swap, so no cash.' : `${sell ? 'Collect' : 'Bring'} ${price} cash.`}`;
       case 'moved': return `Pickup for ${it} with ${who} is ${plan(pk)}.`;
       case 'message': return `${who} sent you a message about ${it}.`;
-      case 'out': return d.why === 'sold_to_other' ? `${item} went to another buyer.` : d.why === 'paused' || d.why === 'circle' ? `${who} took ${item} off the market.` : `${who} backed out of ${it}.`;
+      case 'out': return d.why === 'sold_to_other' ? `${item} went to another buyer.` : d.why === 'paused' || d.why === 'circle' ? `${who} took ${item} off the market.` : /called_off$/.test(d.why) ? `${who} called off the deal for ${it}.${sell ? ' It\u2019s back on sale.' : ''}` : `${who} backed out of ${it}.`;
+      case 'happened': return `Did the pickup happen? ${item} with ${who}, ${plan(set)}. Say yes, change the time or call it off.`;
       case 'pickup': return `Pickup today: ${item}, ${plan(set).replace(/^today, /, '')}. ${swap && !d.price ? 'It\u2019s a swap, so no cash.' : `${sell ? 'Collect' : 'Bring'} ${price} cash.`}`;
       default: {
         // Still one alert: it says when there's something to answer or know before deciding.

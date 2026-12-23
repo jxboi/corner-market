@@ -438,6 +438,8 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  #dPic{height:120px}#dPic:has(.photo){height:min(34dvh,230px)}#dPhotos{bottom:10px}#dPhotos button{width:48px;height:48px}
  #draft .sheet-in{padding-top:14px}#pvTitle{font-size:32px}#pvDesc{margin-top:6px;font-size:16px;line-height:1.35}
  .price-now{margin:0;flex:none;display:grid;gap:0;justify-items:end}.price-now .pr{font-size:46px}.price-now .muted{font-size:14px}.scale{margin-top:0}.minmax{margin-top:-4px}.minmax label,.edit .minmax label{margin:0;font-size:14px}.amt,.amt input{height:44px;min-height:0}
+ .off{scroll-margin-bottom:calc(var(--navh) + var(--safe) + 36px)}
+ .over{margin-bottom:14px}.over .q{margin-top:0}.over .go{margin-top:10px}
  .q{margin-top:12px;font-size:17px}#draft .chips{margin-top:8px}#draft .chips button{padding-inline:14px}
  .seen{margin:10px 0 4px}
  /* Deals */
@@ -825,7 +827,7 @@ function tick(){
  const mine=S.deals.filter(d=>d.stage==='ready'&&needsYou(d)).length;
  if(!mine)toast(`Day ${S.day}: agents checked every listing and want.`);
 }
-const needsYou=d=>{const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);return(d.stage==='ready'&&((l.seller==='you'&&d.ok?.b&&!d.ok.s&&!d.heldFor)||(w.who==='you'&&!d.ok?.b)))||pickupNeedsYou(d)||questionNeedsYou(d)||moreNeedsYou(d);};
+const needsYou=d=>{const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);return(d.stage==='ready'&&((l.seller==='you'&&d.ok?.b&&!d.ok.s&&!d.heldFor)||(w.who==='you'&&!d.ok?.b)))||pickupNeedsYou(d)||overNeedsYou(d)||questionNeedsYou(d)||moreNeedsYou(d);};
 // While talking, show whose agent is working on its reply, so you can watch the haggle live.
 function typing(d,l,w){
  if(!SERVER||!d.turn||d.swap?.state==='asked')return'';
@@ -887,6 +889,8 @@ const sayTime=t=>{const [h,m]=t.split(':').map(Number);return`${h%12||12}${m?'.'
 const sayDay=pk=>`${pk.date?pickupDay(pk.date):esc(pk.slot)}${pk.time?`, ${sayTime(pk.time)}`:''}`;
 const pickupDay=x=>x===TODAY?'Today':new Date(x+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'}).replace(',','');
 const pickupNeedsYou=d=>{const you=S.listings.find(x=>x.id===d.lid)?.seller==='you'?'seller':S.wants.find(x=>x.id===d.wid)?.who==='you'?'buyer':null;return !d.collected&&!!you&&!!d.pickup?.waiting_for?.includes(you);};
+// The pickup time has gone and nobody has said whether it happened.
+const overNeedsYou=d=>d.stage==='done'&&!d.collected&&!!d.pickup?.over;
 const moreNeedsYou=d=>S.listings.find(x=>x.id===d.lid)?.seller==='you'&&(d.swap?.state==='asked'||d.hold?.state==='asked');
 // Bundles, holds and swaps: what the buyer can offer, and what the seller must decide.
 function moreHTML(d,you,other){
@@ -1048,7 +1052,7 @@ const myLive=lid=>S.deals.find(d=>d.lid===lid&&['spotted','talking','ready','pla
 function buyerStatus(l){
  if(!SERVER)return'';
  const d=myLive(l.id);
- if(d)return d.stage==='spotted'?'Found for you':d.stage==='talking'?'Agents chatting':d.stage==='place'?'Price agreed':d.swap?.state==='agreed'?(d.ok.b?'You offered a swap':'Swap looks likely'):d.ok.b?`You offered ${sgd(d.price)}`:`${sgd(d.price)} looks likely`;
+ if(d)return d.stage==='spotted'?'Found for you':d.stage==='talking'?'Agents chatting':d.stage==='place'?'Price agreed':d.swap?.state==='agreed'?(d.ok.b?'You offered a swap':'Swap looks likely'):d.ok.b?`You offered ${sgd(d.price)}`:d.ok.s?`${first(l.seller)} wants ${sgd(d.price)}`:`${sgd(d.price)} looks likely`;
  return'';
 }
 const tile=l=>{const st=buyerStatus(l);return`<button type="button" class="tile ${tone(l)}${l.img?' has-photo':''}" data-open="${l.id}">${pic(l)}${price(l.price,st?0:l.was)}${st?`<span class="st">${esc(st)}</span>`:''}<span class="cap"><b>${esc(l.title)}</b><small>${esc(l.cond)} \u00b7 ${esc(first(l.seller))}</small></span></button>`;};
@@ -1187,7 +1191,8 @@ const agentSays=d=>{ // the one thing your agent would tell you first
  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid),sell=l.seller==='you',o=sell?w.who:l.seller;
  if(d.stage==='spotted')return[`Found: ${short(l.title)}`,`${sgd(l.price)} from ${first(l.seller)}`];
  if(sell?d.question:d.buyerQuestion)return[`${first(o)} has a question`,short(l.title)];
- if(d.stage==='ready')return[`${short(l.title)} for ${sgd(d.price)}?`,sell&&d.ok.b?`${first(o)} made an offer`:`Likely price with ${first(o)}`];
+ if(d.stage==='ready')return[`${short(l.title)} for ${sgd(d.price)}?`,sell&&d.ok.b?`${first(o)} made an offer`:!sell&&d.ok.s?`${first(o)} wants this price`:`Likely price with ${first(o)}`];
+ if(overNeedsYou(d))return['Did the pickup happen?',`${short(l.title)} with ${first(o)}`];
  if(d.stage==='place')return['Confirm place and time',`${short(l.title)} with ${first(o)}`];
  return[short(l.title),`${first(o)} is waiting for you`];
 };
@@ -1284,12 +1289,23 @@ function spottedCard(d,l,w){
  <div style="margin-top:8px">${longText(l.desc||'','t'+d.id,110)}</div>
  <div class="decide"><button class="ghost" data-pass="${d.id}">Not for me</button><button class="go" data-interest="${d.id}">I\u2019m interested</button></div></div></article>`;
 }
-const ENDED={lapsed:'Ran out of time',quiet:'Went quiet',sold_to_other:'Sold to someone else',paused:'Stopped',circle:'Stopped',stopped:'Stopped',watch_stopped:'Stopped',bundled:'Moved to a bundle'};
+const ENDED={lapsed:'Ran out of time',quiet:'Went quiet',sold_to_other:'Sold to someone else',paused:'Stopped',circle:'Stopped',stopped:'Stopped',seller_called_off:'Called off',buyer_called_off:'Called off',watch_stopped:'Stopped',bundled:'Moved to a bundle'};
 const whyNot=d=>`<p class="q">Why not?</p><div class="acts"><button class="ghost" data-nowhy="not_for_me" data-deal="${d.id}">Not for me</button><button class="ghost" data-nowhy="too_expensive" data-deal="${d.id}">Too pricey</button></div><button class="link" data-nocancel="1">Back</button>`;
 const bubble=(m,l,w,you)=>{const who=m.from==='s'?l.seller:w.who;return`<div class="msg ${m.from}${who==='you'?' mine':''}">${face(who)}<p><span class="vh">${esc(agentOf(who))}: </span>${esc(m.text)}</p></div>`;};
 // The button and the small print under a price, which change as the person moves it.
-const yesLabel=(d,side,p)=>d.swap?.state==='agreed'?`${side==='b'?'Offer':'Accept'} swap${d.price?' + '+sgd(d.price):''}`:`${side==='b'?'Offer':p!==d.price?'Suggest':'Accept'} ${sgd(p)}`;
+const yesLabel=(d,side,p)=>d.swap?.state==='agreed'?`${side==='b'?'Offer':'Accept'} swap${d.price?' + '+sgd(d.price):''}`:`${p===d.price&&d.ok?.[side==='b'?'s':'b']?'Accept':side==='b'?'Offer':'Suggest'} ${sgd(p)}`;
+// Whose price is showing, and the other number that matters: what they asked for, or what you said before.
+const kindText=(d,l,w,side,p)=>{
+ if(d.swap?.state==='agreed')return d.price?`plus ${sgd(d.price)}`:'instead of cash';
+ const o=esc(first(side==='s'?w.who:l.seller)),theirs=d.ok?.[side==='s'?'b':'s'],mine=d.said?.[side==='s'?'seller':'buyer'],asking=d.bundle||d.price===l.price?'':` \u00b7 asking ${sgd(l.price)}`;
+ if(p!==d.price)return`Your price \u00b7 ${theirs?side==='s'?`${o} offered`:`${o} wants`:'likely'} ${sgd(d.price)}`;
+ if(!theirs)return`Likely price${asking}`;
+ return`${o}\u2019s ${side==='s'?'offer':'price'}${mine&&mine!==d.price?` \u00b7 you said ${sgd(mine)}`:asking}`;
+};
 const warn=(d,l,w,side,p)=>d.bundle||d.swap?.state==='agreed'?'':side==='s'&&p<l.floor?`Below your min (${sgd(l.floor)})`:side==='b'&&w.max&&p>w.max?`Over your top price (${sgd(w.max)})`:'';
+// Calling off is always two taps: the link, then the button under what it means.
+const offLink=d=>SERVER||d.stage==='place'?callOff===d.id?'':`<button class="link" data-off="${d.id}">Call it off</button>`:'';
+const offHTML=(d,says)=>callOff===d.id?`<div class="off"><p class="q">Call it off?</p><p class="hint">${says}</p><div class="acts"><button class="ghost" data-nocancel="1">Keep it</button><button class="ghost" data-calloff="${d.id}">Call it off</button></div></div>`:'';
 function dealCard(d){
  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid);
  const you=l.seller==='you'?'s':w.who==='you'?'b':null,them=you==='s'?'b':'s',otherId=you==='s'?w.who:l.seller,other=nm(otherId),o1=first(otherId);
@@ -1310,7 +1326,7 @@ function dealCard(d){
   <div class="folds">${ask?'':extra}${SERVER&&you?`<button class="tool" data-talk="1" data-about="${d.id}" aria-label="Tell my agent something">${face('you')}Tell</button>`:''}${SERVER&&you&&noAsk!==d.id?`<button class="link by-when" data-no="${d.id}" aria-label="${you==='b'?'Not interested any more':'Stop talking to this buyer'}">Pass</button>`:''}</div>${noAsk===d.id?whyNot(d):''}</div></article>`;
  }
  if(d.stage==='ready'){
-  const theirs=!!d.ok?.[them],p=ownOf(d);
+  const theirs=!!d.ok?.[them],p=sw||(you==='s'&&d.heldFor)?d.price:ownOf(d);
   // The buyer goes first. Until they make an offer there is nothing for the seller to decide.
   if(you==='s'&&!youYes&&!theirs)return`<article data-card="${d.id}" class="deal"><div class="body">${mini(`${esc(o1)} is deciding${sw?'':`, likely ${sgd(d.price)}`}`)}${path(d,'you',otherId)}
   ${swapLine(d)}${checkHTML(d,you,o1)}${rivals}<div class="folds">${extra}${all()}${SERVER?`<button class="link by-when" data-no="${d.id}" aria-label="Stop talking to this buyer">Pass</button>`:''}</div></div></article>`;
@@ -1319,29 +1335,29 @@ function dealCard(d){
   const facts=d.bundle?.items[0]?.condition?`<dl class="facts">${d.bundle.items.map(i=>`<dt>${esc(i.title)}</dt><dd>${esc(i.condition)}${you==='b'&&i.description?`. ${esc(i.description)}`:''}</dd>`).join('')}</dl>
   ${swapLine(d)}${qa.length?`<div class="chat">${qa.map(m=>bubble(m,l,w,you)).join('')}</div>`:''}`:`${swapLine(d)}${qa.length?`<div class="chat">${qa.map(m=>bubble(m,l,w,you)).join('')}</div>`:''}`;
   if(you&&youYes)return`<article data-card="${d.id}" class="deal"><div class="body">${mini()}${path(d,'you',otherId)}
-  <div class="sum">${sw?'<span class="pr">Swap</span>':price(d.price)}<span>${you==='b'?'Your offer':'You said yes'}. ${esc(o1)}\u2019s turn.</span></div>
+  <div class="sum">${sw?'<span class="pr">Swap</span>':price(d.price)}<span>${you==='b'?'Your offer':sw?'You said yes':'Your price'}. ${esc(o1)}\u2019s turn.</span></div>
   ${swapLine(d)}${checkHTML(d,you,o1)}${rivals}<div class="folds">${extra}${all()}${SERVER?`<button class="link by-when" data-no="${d.id}">Take it back</button>`:''}</div></div></article>`;
-  const kind=sw?`${d.price?`plus ${sgd(d.price)}`:'instead of cash'}`:theirs?(you==='s'?`${esc(o1)}\u2019s offer`:`${esc(o1)} said yes to this`):'Likely price',ask=sw||d.bundle||d.price===l.price?'':` \u00b7 asking ${sgd(l.price)}`;
   const main=noAsk===d.id?whyNot(d):you==='s'&&d.heldFor?`<p class="note">Held for ${esc(d.heldFor.split(',')[0])}. This one\u2019s your backup.</p><button class="link" data-no="${d.id}">Pass</button>`:`<div class="decide"><button class="ghost" data-no="${d.id}">Pass</button>${SERVER?`<button class="ghost" data-askmore="${d.id}">Ask</button>`:''}<button class="go" data-yes="${d.id}">${yesLabel(d,you,p)}</button></div>`;
   const by=noAsk===d.id?'':leftHTML(d);
   return`<article data-card="${d.id}" class="deal"><div class="body">${headRow(l,otherId,you==='b'&&!d.bundle?`${o1} \u00b7 ${l.cond}`:o1,title)}
   ${sw?'<div class="sum"><span class="pr">Swap</span></div>':!SERVER||(you==='s'&&d.heldFor)?`<div class="sum">${price(d.price)}</div>`:`<form class="own" data-own="${d.id}" data-fk="own${d.id}"><button type="button" data-step="-1" aria-label="Lower">\u2212</button><label>S$<input type="number" min="1" inputmode="numeric" value="${p}" style="--n:${String(p).length}" aria-label="${you==='b'?'Your offer':'Your price'}, S$"></label><button type="button" data-step="1" aria-label="Higher">+</button></form>`}
-  <p class="kind">${kind}${ask}</p><p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>
+  <p class="kind" data-kind>${kindText(d,l,w,you,SERVER?p:d.price)}</p><p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>
   ${path(d,'you',otherId)}${facts}${spotsHTML(d,you)}${you==='s'?checkHTML(d,you,o1):''}${main}${you==='b'?checkHTML(d,you,o1):''}${rivals}<div class="folds">${extra}${all()}${by}</div></div></article>`;
  }
  // The price is settled. Now each person confirms where and when, and they can talk to each other.
  if(d.stage==='place'){
-  const off=callOff===d.id?`<p class="q">Call it off?</p><p class="hint">You lose the agreed price too.</p><div class="acts"><button class="ghost" data-nocancel="1">Keep going</button><button class="ghost" data-calloff="${d.id}">Call it off</button></div>`:'';
+  const off=offHTML(d,'You lose the agreed price too.');
   return`<article data-card="${d.id}" class="deal"><div class="body">${headRow(l,otherId,`${o1} \u00b7 ${sw?'swap':sgd(d.price)} agreed`,title)}
-  ${path(d,'you',otherId)}${lateHTML(d)}${planHTML(d,you,o1,'c')}${swapLine(d)}${lookHTML(d)}${chatRow(d,o1)}<div class="folds">${extra}${all()}${callOff===d.id?'':`<button class="link" data-off="${d.id}">Call it off</button>`}${leftHTML(d)}</div>${off}</div></article>`;
+  ${path(d,'you',otherId)}${lateHTML(d)}${planHTML(d,you,o1,'c')}${swapLine(d)}${lookHTML(d)}${chatRow(d,o1)}<div class="folds">${extra}${all()}${offLink(d)}${leftHTML(d)}</div>${off}</div></article>`;
  }
  if(d.stage==='done'){
-  const now=d.pickup?.state==='agreed',pk=now?d.pickup:d.pickup?.was||null,cash=sw&&!d.price?'Swap, no cash':`${sgd(d.price)} cash`;
+  const now=d.pickup?.state==='agreed',pk=now?d.pickup:d.pickup?.was||null,over=overNeedsYou(d),soon=!!pk?.date&&pk.date>TODAY,cash=sw&&!d.price?'Swap, no cash':`${sgd(d.price)} cash`;
   if(!SERVER||!you||d.collected)return`<article data-card="${d.id}" class="deal"><div class="body">${mini(sw?`Swapped with ${esc(o1)}${d.price?`, plus ${sgd(d.price)}`:''}`:`${sgd(d.price)}, ${you==='b'?'bought from':'sold to'} ${esc(o1)}`)}${!SERVER&&you&&d.pickup?`<p class="muted" style="margin-top:8px">Pickup ${sayDay(d.pickup)}, ${yourPlace(d.pickup.place,you)}.</p>`:''}${you&&SERVER?chatRow(d,o1):''}${all()}</div></article>`;
   return`<article data-card="${d.id}" class="deal ticket"><div class="stub"><div><div class="when">${pk?sayDay(pk):'Pick a time'}</div>${pk?whereHTML(pk,you):''}<p class="where fact">${IC.cash}<span>${cash}</span></p></div>${thumb(l)}</div>
-  <div class="body"><h3>${title}</h3><p class="from">${face(otherId)}<span>${esc(other)}${!pk&&d.contactStreet&&!other.includes(d.contactStreet)?`, ${esc(d.contactStreet)}`:''}</span></p>${path(d,'you',otherId)}${now||!d.pickup?'':`<p class="q">Suggested change</p>${planHTML(d,you,o1,'c')}`}${swapLine(d)}${holdLine(d)}${lookHTML(d)}
+  <div class="body">${over?`<div class="over"><p class="q">Did the pickup happen?</p><button class="go" data-collected="${d.id}">Yes, all done</button><p class="hint">If not, change the time or call it off.</p></div>`:''}<h3>${title}</h3><p class="from">${face(otherId)}<span>${esc(other)}${!pk&&d.contactStreet&&!other.includes(d.contactStreet)?`, ${esc(d.contactStreet)}`:''}</span></p>${path(d,'you',otherId)}${now||!d.pickup?'':`<p class="q">Suggested change</p>${planHTML(d,you,o1,'c')}`}${swapLine(d)}${holdLine(d)}${lookHTML(d)}
   ${chatRow(d,o1)}
-  <button class="ghost wide" style="margin-top:10px" data-collected="${d.id}">${you==='b'?'I\u2019ve got it':'Collected'}</button><div class="folds">${now?changeForm(d,you,'c'):''}${extra}${all()}</div></div></article>`;
+  ${over?'':early===d.id?`<p class="q">${you==='b'?'Got it already?':'Collected already?'}</p><div class="acts"><button class="ghost" data-nocancel="1">Not yet</button><button class="ghost" data-collected="${d.id}">Yes</button></div>`
+   :`<button class="ghost wide" style="margin-top:10px" ${soon?'data-early':'data-collected'}="${d.id}">${you==='b'?'I\u2019ve got it':'Collected'}</button>`}<div class="folds">${now?changeForm(d,you,'c'):''}${extra}${all()}${offLink(d)}</div>${offHTML(d,sw?'Both items go back on sale.':you==='s'?'It goes back on sale.':`${esc(o1)} can sell it to someone else.`)}</div></article>`;
  }
  return`<article data-card="${d.id}" class="deal"><div class="body">${mini(`${ENDED[d.endCode]||'No deal'} \u00b7 ${esc(o1)}`)}${d.endText?`<p style="margin-top:12px">${esc(d.endText)}</p>`:''}${all()}</div></article>`;
 }
@@ -1382,8 +1398,27 @@ function show(t){
  document.body.dataset.tab=t;document.body.classList.toggle('drafting',!!draft&&t==='sell');paintBar();
  // Each room keeps its place; tapping the one you're in goes back to the top.
  scrollTo(0,t===tabNow?0:scrolls[t]||0);tabNow=t;
- if(location.hash!=='#'+t)history.replaceState(null,'','#'+t);
+ setAddress(location.pathname+location.search+'#'+t);
 }
+// Whatever is open over the page (an item, a chat, the menu) counts as one step, so going back closes it
+// instead of leaving the app. `address` is where the page itself is, whichever step the browser is on.
+let address=location.href,layered=false,leaving=false;
+function setAddress(u){if(new URL(u,location.href).href===location.href)return;history.replaceState(history.state,'',u);address=location.href;}
+const LAYERS=['item','chat','pchat','sheet'].map($);
+function syncLayers(){
+ if(leaving)return; // on the way back already: look again once we're there
+ const open=LAYERS.some(d=>d.open);
+ if(open&&!layered){address=location.href;layered=true;history.pushState({layer:true},'',address);}
+ else if(!open&&layered){leaving=true;history.back();}
+}
+{const o=new MutationObserver(syncLayers);for(const d of LAYERS)o.observe(d,{attributes:true,attributeFilter:['open']});}
+addEventListener('popstate',()=>{
+ if(!layered)return;
+ layered=false;
+ history.replaceState(null,'',address); // the tab may have changed while it was open
+ if(leaving)leaving=false;else for(const d of LAYERS)if(d.open)d.close();
+ syncLayers();
+});
 // The page edge and the phone's own bars take the room's colour.
 function paintBar(){
  const p=document.createElement('i');p.style.color='var(--field)';document.body.append(p);const c=getComputedStyle(p).color;p.remove();
@@ -1637,6 +1672,7 @@ function decided(r,d){
  const l=S.listings.find(x=>x.id===d.lid),buyer=l.seller!=='you',other=buyer?PEOPLE[l.seller].name:PEOPLE[S.wants.find(x=>x.id===d.wid).who].name;
  if(r.state==='pickup')return'Price agreed. Now the place and time.';
  if(r.yes?.[buyer?'buyer':'seller']!==true)return`${other} can\u2019t do that price. ${sgd(r.price)} still works.`;
+ if(!buyer&&r.price!==d.price)return`Suggested ${sgd(r.price)} to ${other}.`;
  if(r.swap?.state==='agreed')return buyer?'Swap offered.':`Told ${other} you\u2019d swap.`;
  return buyer?'Offer sent.':`Told ${other} yes to ${sgd(r.price)}.`;
 }
@@ -1647,6 +1683,7 @@ function setOwn(form,p){
  if(+i.value!==p)i.value=p||'';
  i.style.setProperty('--n',Math.max(1,String(p||'').length));
  const y=card.querySelector('[data-yes]');if(y)y.textContent=yesLabel(d,side,p);
+ const k=card.querySelector('[data-kind]');if(k)k.innerHTML=kindText(d,l,w,side,p||d.price);
  const n=card.querySelector('[data-warn]'),t=warn(d,l,w,side,p);n.textContent=t;n.hidden=!t;
 }
 $('deals').addEventListener('input',e=>{const f=e.target.closest('form.own');if(f)setOwn(f,Math.round(+e.target.value)||0);});
@@ -1670,15 +1707,19 @@ $('deals').onclick=e=>{
  if(t.dataset.swapok||t.dataset.swapno)return go(`/deals/${t.dataset.swapok||t.dataset.swapno}/moves`,{type:t.dataset.swapok?'swap_ok':'swap_no'},t.dataset.swapok?'Swap accepted.':'Cash only, then.');
  if(t.dataset.holdok||t.dataset.holdno)return go(`/deals/${t.dataset.holdok||t.dataset.holdno}/moves`,{type:t.dataset.holdok?'hold_ok':'hold_no'},t.dataset.holdok?'Held.':'Done.');
  if(planTap(t))return;
- if(t.dataset.off){callOff=+t.dataset.off;return render();}
+ if(t.dataset.off){early=null;callOff=+t.dataset.off;render();
+  // The two buttons open at the bottom of the card: bring them clear of the menu.
+  return $('deals').querySelector('.off')?.scrollIntoView({block:'nearest'});}
+ if(t.dataset.early){callOff=null;early=+t.dataset.early;return render();}
  if(t.dataset.calloff){callOff=null;
   if(!SERVER){const d=S.deals.find(x=>x.id==t.dataset.calloff);d.stage='no deal';return render();}
   return go(`/deals/${t.dataset.calloff}/confirm`,{yes:false},'Called off.');}
- if(t.dataset.nocancel){noAsk=callOff=null;return render();}
+ if(t.dataset.nocancel){noAsk=callOff=early=null;return render();}
  if(t.dataset.nowhy){
   const why=t.dataset.nowhy;noAsk=null;
   return api('POST',`/deals/${t.dataset.deal}/confirm`,{yes:false,reason:why}).then(()=>{toast(why==='not_for_me'?'Passed.':'Passed. You\u2019ll hear if the price drops.');return load();});
  }
+ if(t.dataset.collected)early=null;
  if(t.dataset.collected)return api('POST',`/deals/${t.dataset.collected}/collected`).then(()=>{toast('Collected.');return load();});
  const y=t.dataset.yes,n=t.dataset.no;if(!y&&!n)return;const d=S.deals.find(x=>x.id==(y||n));if(!d)return;
  if(SERVER){
@@ -1756,7 +1797,7 @@ $('myWants').onsubmit=async e=>{
 };
 
 // ---------- the two people, talking to each other ----------
-let callOff=null,peopleOn=null,reading=false;
+let callOff=null,early=null,peopleOn=null,reading=false;
 // Confirming, keeping or suggesting a place and time, from the card or from the chat.
 function planTap(t){
  const v=t.dataset,after=msg=>r=>{toast(msg(r));$('deals')._h=null;return load();};
@@ -1986,7 +2027,7 @@ async function load(){
   if(!S.listings.some(l=>l.id===d.listing.id))S.listings.push(L(d.listing));
   const wid='d'+d.id;S.wants.push({id:wid,who:id(d.buyer.id),q:d.watch.q,max:d.watch.max,done:true,hidden:true});
   return{id:d.id,lid:d.listing.id,wid,yesBy:d.yes_by_day,stage:STAGE[d.state]||'no deal',price:d.price,ok:{s:d.yes?.seller===true,b:d.yes?.buyer===true},msgs:d.moves.map(m=>({from:m.side==='seller'?'s':'b',type:m.type,text:m.text,check:m.check})),checks:d.checks,heads:d.heads_up,look:d.check_short||d.check_at_pickup,
-   endText:d.end_reason?.text,endCode:d.end_reason?.code,endedDay:d.ended_day,turn:d.turn,pickup:d.pickup,question:d.question,buyerQuestion:d.buyer_question,bundle:d.bundle,hold:d.hold,swap:d.swap,backup:d.backup,others:d.others_talking,rivals:d.rivals,chat:d.chat,unread:d.unread,places:d.places,side:d.your_side,heldFor:d.held_for,collected:d.collected,contactStreet:d.contact_street};
+   endText:d.end_reason?.text,endCode:d.end_reason?.code,endedDay:d.ended_day,turn:d.turn,pickup:d.pickup,said:d.said,question:d.question,buyerQuestion:d.buyer_question,bundle:d.bundle,hold:d.hold,swap:d.swap,backup:d.backup,others:d.others_talking,rivals:d.rivals,chat:d.chat,unread:d.unread,places:d.places,side:d.your_side,heldFor:d.held_for,collected:d.collected,contactStreet:d.contact_street};
  });
  S.wants=S.wants.filter(w=>!w.hidden||S.deals.some(d=>d.wid===w.id));
  render();
@@ -2040,12 +2081,12 @@ async function boot(){
  await people();refreshPeople=people;
  $('talkBtn').hidden=false;$('asWrap').hidden=false;$('joinWrap').hidden=false;$('sheetT').classList.add('vh');
  const switchTo=id=>{me=id;TALK=[];talkAbout=null;PREFS=null;prefOpen='';$('tgLink').hidden=true;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants','tell','theirWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
-  if(qs.has('as')){qs.delete('as');history.replaceState(null,'',location.pathname+(qs.size?'?'+qs:'')+location.hash);}api('POST','/api/opened').catch(()=>{});return load().then(readyTg);};
+  if(qs.has('as')){qs.delete('as');setAddress(location.pathname+(qs.size?'?'+qs:'')+location.hash);}api('POST','/api/opened').catch(()=>{});return load().then(readyTg);};
  $('as').onchange=()=>switchTo($('as').value);
  $('newWho').onsubmit=async e=>{e.preventDefault();const name=$('newName').value.trim();if(!name)return $('newName').focus();
   const p=await api('POST','/api/people',{name,street:$('newStreet').value});$('newName').value='';await people();await switchTo(p.id);toast(`You’re ${p.name} in this window.`);};
  $('newWin').onclick=()=>open(location.pathname+'?pick=1','_blank');
- if(qs.get('pick')==='1'){$('sheet').showModal?.();qs.delete('pick');history.replaceState(null,'',location.pathname+location.hash);}
+ if(qs.get('pick')==='1'){$('sheet').showModal?.();qs.delete('pick');setAddress(location.pathname+location.hash);}
  // Real-life situations to play with several windows open.
  let live1='';
  const scs=await fetch('/api/scenarios').then(r=>r.json()).catch(()=>null);
@@ -2069,7 +2110,7 @@ async function boot(){
  // Opened from an alert: go to that deal. Seeing it counts as reading what it said.
  const at=+qs.get('deal');
  if(at){
-  qs.delete('deal');history.replaceState(null,'',location.pathname+(qs.size?'?'+qs:'')+location.hash);
+  qs.delete('deal');setAddress(location.pathname+(qs.size?'?'+qs:'')+location.hash);
   const wrote=NEWS.some(a=>a.deal_id===at&&a.kind==='message');
   if(NEWS.some(a=>a.deal_id===at))await api('POST','/api/news/seen',{deal:at}).then(load).catch(()=>{});
   show('deals');if(!showDeal(at))toast('That one is no longer here.');else if(wrote)openPeople(at); // straight to what they said

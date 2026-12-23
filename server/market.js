@@ -419,7 +419,8 @@ class Market {
     // Otherwise another go if the seller paused it or the buyer stopped a watch, or once the price
     // has dropped below where it was, or the buyer has raised their top price, since the last talks ended.
     const last = past.at(-1);
-    if (last && last.state !== 'withdrawn' && !(l.price < (last.endPrice ?? -1)) && !(w.max > (last.endMax ?? Infinity))) return 0;
+    // (Losing it to a sale that was then called off is another go too.)
+    if (last && last.state !== 'withdrawn' && last.why !== 'sold_to_other' && !(l.price < (last.endPrice ?? -1)) && !(w.max > (last.endMax ?? Infinity))) return 0;
     return this.score(l, w);
   }
 
@@ -744,13 +745,14 @@ class Market {
   // Yes: the buyer makes an offer, then the seller accepts it. With a price that differs
   // from the likely one, it is this person's own offer and the other person decides again.
   // This is about the price only. Once both have said yes to it, they confirm the place and time with pickup().
-  // No: works from the moment something is spotted until the pickup is confirmed too, even after your own yes.
+  // No: works from the moment something is spotted until it's collected, even after your own yes.
   // reason, when a buyer says no: 'not_for_me' (default, their agent won't bring it up again)
   // or 'too_expensive' (their agent brings it up again if the price drops).
   confirm(dealId, by, yes, reason, price) {
     const d = this.deal(dealId);
     const side = this.sideOf(d, by);
     if (yes && d.state === 'pickup') fail(409, 'price_agreed', 'You\u2019ve both agreed the price. Next, confirm the place and time.');
+    if (!yes && d.state === 'confirmed') return this.callOff(d, side);
     const open = yes ? ['ready'] : ['spotted', ...ACTIVE];
     if (!open.includes(d.state)) fail(409, 'not_ready', d.state === 'talking' || d.state === 'spotted' ? 'The agents haven\u2019t got a likely price yet.' : `This deal is ${d.state.replace('_', ' ')}.`);
     const w = this.watch(d.wid);
@@ -770,6 +772,7 @@ class Market {
     const p = price == null || price === '' ? d.price : Math.round(+price);
     if (p !== d.price) return this.ownPrice(d, side, p);
     if (d.yes[side] === true) return d;
+    this.said(d, side, p);
     d.yes[side] = true; d.readyDay = this.s.day; // the other person gets the full time to answer
     this.answerForPerson(d, side === 'buyer' ? 'seller' : 'buyer');
     this.maybeConfirm(d, side);
@@ -777,12 +780,16 @@ class Market {
     return d;
   }
 
+  // The last price each person put their name to, so a counter-offer can be shown next to it.
+  said(d, side, p) { if (d.swap?.state !== 'agreed') (d.said ||= {})[side] = p; }
+
   // A person names their own price instead of the likely one. The agents' limits don't apply to people,
   // but the other person must say yes to the new price.
   ownPrice(d, side, p) {
     if (!(p > 0)) fail(422, 'bad_price', 'price must be more than S$0.');
     if (d.swap?.state === 'agreed') fail(422, 'swap_price', 'This is a swap, so there is no price to change.');
     const other = side === 'seller' ? 'buyer' : 'seller', before = d.price;
+    this.said(d, side, p);
     d.price = p; d.readyDay = this.s.day;
     d.yes = { [side]: true, [other]: null };
     this.record(d, side, side === 'seller' ? 'counter' : 'offer', p, side === 'seller' ? `My person would sell for ${sgd(p)}.` : `My person would like to offer ${sgd(p)}.`, false);
@@ -810,7 +817,7 @@ class Market {
     this.alert(d, side === 'seller' ? 'buyer' : 'seller', 'offer');
     const l = this.listing(d.lid), w = this.watch(d.wid);
     if (side === 'buyer') this.log(l, `${this.name(w.buyer)} offers ${this.terms(d)}. It's up to you now.`);
-    this.notify(d, 'offer', side === 'buyer' ? `The buyer offers ${this.terms(d)}. Your person can accept with the link.` : `The seller is happy with ${this.terms(d)}. Your person can make the offer with the link.`, side === 'seller' ? 'buyer' : 'seller');
+    this.notify(d, 'offer', side === 'buyer' ? `The buyer offers ${this.terms(d)}. Your person can accept with the link.` : `The seller ${d.said?.buyer && d.said.buyer !== d.price ? 'wants' : 'is happy with'} ${this.terms(d)}. Your person can accept with the link.`, side === 'seller' ? 'buyer' : 'seller');
   }
 
   // by: the side whose tap this was, if any. They know already, so only the other one is alerted.
@@ -848,6 +855,20 @@ class Market {
     // This buyer has it: close any competing deals.
     for (const x of this.items(d)) this.endAll(x, 'no_deal', 'sold_to_other', o => o !== d);
     this.dropSpotted(w);
+    return d;
+  }
+
+  // Either person calls off a deal that was already agreed, until it's collected: plans change, or nobody showed up.
+  // What was sold goes back on sale, and a buyer who was let down keeps looking.
+  callOff(d, side) {
+    if (d.collected) fail(409, 'collected', 'This one has been collected.');
+    d.missed = this.pickupOver(d);
+    const w = this.watch(d.wid), back = this.uses(d).map(id => this.listing(id)).filter(x => x.status === 'sold');
+    for (const x of back) x.status = 'live';
+    if (side === 'buyer') d.noReason = 'not_for_me';
+    else if (!w.lid && !w.stopped) w.done = false;
+    this.end(d, 'no_deal', `${side}_called_off`);
+    for (const x of back) if (x.id !== d.lid) { this.log(x, `The deal with ${this.name(side === 'seller' ? w.buyer : this.listing(d.lid).seller)} was called off, so it's back on sale.`); this.matchListing(x); }
     return d;
   }
 
@@ -1111,7 +1132,7 @@ class Market {
       this.demoPickup(d);
       return d;
     }
-    pk.state = 'agreed'; pk.reminded = false; delete pk.by; delete pk.was; delete pk.options;
+    pk.state = 'agreed'; pk.reminded = false; delete pk.asked; delete pk.by; delete pk.was; delete pk.options;
     if (d.state === 'pickup') return this.finish(d, side);
     this.alert(d, other, 'moved');
     this.notify(d, 'pickup', `Pickup agreed: ${this.sayPickup(pk)}.`, other);
@@ -1225,6 +1246,10 @@ class Market {
       case 'buyer_agent_declined': return buyer ? `Your agent stopped: ${them} wanted more than your top price (${sgd(w.max)}).` : `${them}'s agent couldn't go any higher.`;
       case 'buyer_said_no': return buyer ? (d.noReason === 'too_expensive' ? 'You passed. Your agent will tell you if the price drops.' : 'You passed. Your agent won\u2019t bring this one up again.') : `${them} decided not to go ahead.`;
       case 'seller_said_no': return buyer ? `${them} decided not to ${d.pickup ? 'go ahead' : 'sell at this price'}.` : 'You said no to this buyer.';
+      case 'seller_called_off': case 'buyer_called_off': {
+        const mine = d.why === `${side}_called_off`;
+        return `${d.missed ? 'The pickup didn\u2019t happen. ' : ''}${mine ? 'You' : them} called it off.${buyer ? '' : ' It went back on sale.'}`;
+      }
       case 'quiet': return `The talks went quiet for ${QUIET_DAYS} days.`;
       case 'lapsed': {
         if (d.pickup) {
@@ -1400,7 +1425,9 @@ class Market {
     }
     if (d.why) out.end_reason = { code: d.why, text: this.reasonText(d, side) };
     if (d.endDay != null) out.ended_day = d.endDay;
-    if (d.pickup) out.pickup = { ...d.pickup, by: d.pickup.by, waiting_for: this.pickupWaits(d) };
+    if (d.pickup) out.pickup = { ...d.pickup, by: d.pickup.by, waiting_for: this.pickupWaits(d), ...(this.pickupOver(d) && { over: true }) };
+    // The last price each person named. Both have been told these already: they are offers, not secret limits.
+    if (d.state === 'ready' && d.said) out.said = { ...d.said };
     if (d.extra?.length) out.bundle = { items: this.items(d).map(x => ({ id: x.id, title: x.title, price: x.price, img: x.img || undefined, category: x.cat, condition: x.cond, description: x.desc })), asking: this.askOf(d) };
     if (d.hold) out.hold = { ...d.hold };
     if (d.swap) { const sw = this.listing(d.swap.lid); out.swap = { state: d.swap.state, top_up: d.swap.topUp, listing: { id: sw.id, title: sw.title, price: sw.price, img: sw.img || undefined, category: sw.cat } }; }

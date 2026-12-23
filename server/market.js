@@ -1329,7 +1329,7 @@ class Market {
     if (l.seller === viewer) Object.assign(out, { compete: l.compete, auto_yes: l.autoYes ?? null, delegate: !!l.delegate, floor: l.floor, fresh: l.fresh, views: l.views, log: l.log });
     // What the seller told their agent in a tap. "Not sure" helps nobody browsing, so it stays out.
     const facts = Object.values(l.facts || {}).filter(f => f.flag !== 'unsure');
-    if (facts.length) out.facts = facts.map(f => ({ question: f.q, answer: f.a, good: f.flag === 'good' }));
+    if (facts.length) out.facts = facts.map(f => ({ question: f.q, answer: f.a, good: f.flag === 'good', ...(f.flag === 'good' && f.label && { label: f.label }) }));
     if (l.seller === viewer && l.status === 'live') out.gaps = this.gaps(l).map(c => ({ id: c.id, question: c.q, options: [c.good, c.bad] }));
     if (l.img) out.img = l.img;
     if (l.more?.length) out.photo_ids = this.photosOf(l).map(p => p.id);
@@ -1386,7 +1386,7 @@ class Market {
     if (d.checks?.length) out.checks = d.checks.map(c => ({ id: c.id, to: c.to, question: c.q, options: c.good ? [c.good, c.bad] : null, answer: c.a, result: c.flag, label: c.label }));
     const heads = this.headsUp(d, side);
     if (heads.length) out.heads_up = heads;
-    if (['pickup', 'confirmed'].includes(d.state) && side === 'buyer') { const look = protect.atPickup(d.checks || [], this.items(d).map(x => `${x.title}. ${x.desc} . ${x.cond}`).join(' . ')); if (look.length) out.check_at_pickup = look; }
+    if (['pickup', 'confirmed'].includes(d.state) && side === 'buyer') { const look = protect.atPickup(d.checks || [], this.items(d).map(x => `${x.title}. ${x.desc} . ${x.cond}`).join(' . ')); if (look.length) { out.check_at_pickup = look; out.check_short = protect.atPickup(d.checks || [], this.items(d).map(x => `${x.title}. ${x.desc} . ${x.cond}`).join(' . '), 'short'); } }
     if (side === 'buyer') {
       out.watch.q = w.q;
     } else {

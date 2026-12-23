@@ -117,7 +117,7 @@ test('the 4-second refresh keeps an opened listing, and a half-typed edit, as th
   const p = await phone('you');
   await tab(p, 'sell');
   await p.click('#mine [data-open]');
-  await p.click('#item summary:has-text("What your agent did")');
+  await p.click('#item summary:has-text("Agent log")');
   await wait(4600);
   assert.equal(await p.locator('#item details').first().evaluate(d => d.open), true);
   await p.click('#item [data-edit]');
@@ -225,7 +225,7 @@ test('editing a listing: the same two dots and boxes, room for a typed price, an
   await p.click('#item [data-edit]');
   const v = id => p.inputValue('#' + id).then(Number);
   assert.deepEqual([await v('eLow'), await v('eSlide'), await v('eFloor'), await v('ePrice')], [8, 10, 8, 10]);
-  assert.match(await p.innerText('.edit .minmax'), /Min your secret limit[\s\S]*Max buyers see this/);
+  assert.match(await p.innerText('.edit .minmax'), /Min\s*secret[\s\S]*Max\s*buyers see/);
   assert.equal(await p.inputValue('#eCond'), 'Well used');
   assert.deepEqual(await p.locator('#eCond option').allTextContents(), ['Brand new', 'Like new', 'Lightly used', 'Well used', 'Heavily used']);
   assert.match(await p.inputValue('#eDesc'), /Washed\. Complete, played with\./, 'the old words are kept');
@@ -247,7 +247,7 @@ test('editing a listing: the same two dots and boxes, room for a typed price, an
   const body = (await sent).postDataJSON();
   assert.deepEqual([body.floor, body.price, body.cond], [7, 9, 'Lightly used']);
   await p.waitForSelector('#item [data-edit]');
-  assert.match(await p.innerText('#item'), /Condition\s+Lightly used[\s\S]*Your min\s+S\$7, secret/);
+  assert.match(await p.innerText('#item'), /Lightly used[\s\S]*S\$7 min/);
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
@@ -284,7 +284,7 @@ test('buyer: "I\u2019m interested" commits to nothing; the agent comes back with
   await shot(p, '04-find');
   const desk = await open(p, 'Pine desk');
   await shot(p, '04b-item');
-  assert.match(await desk.innerText(), /You decide after/);
+  assert.match(await desk.innerText(), /You decide later/);
   await desk.locator('[data-get1]').click();
   await p.waitForSelector('#item', { state: 'hidden' });
   await as('alex', 'POST', '/api/tick'); await as('alex', 'POST', '/api/tick');
@@ -293,12 +293,11 @@ test('buyer: "I\u2019m interested" commits to nothing; the agent comes back with
   const c = card(p, 'Pine desk');
   await c.locator('[data-yes]').waitFor({ timeout: 10000 });
   const text = await c.innerText();
-  assert.match(text, /Condition\s+Lightly used/);
-  assert.match(text, /You agree the place and time after the price/);
+  assert.match(text, /Grace \u00b7 Lightly used/);
   assert.doesNotMatch(text, /corner shop|8pm/, 'nothing about where or when yet');
-  assert.match(await c.locator('[data-yes]').innerText(), /^Make offer: S\$\d+$/);
+  assert.match(await c.locator('[data-yes]').innerText(), /^Offer S\$\d+$/);
   assert.equal(await c.locator('.path [aria-current]').innerText(), 'Price');
-  assert.equal(await c.locator('details', { hasText: 'What the agents said' }).evaluate(d => d.open), false, 'the chat is folded away');
+  assert.equal(await c.locator('details:has(summary[aria-label="What the agents said"])').evaluate(d => d.open), false, 'the chat is folded away');
   await shot(p, '05-ready-for-you');
   // Grace is a demo resident who is happy with the price, so Alex's offer settles that. Place and time come next.
   await c.locator('[data-yes]').click();
@@ -329,16 +328,17 @@ test('watching: the agent only shows a match; the seller sees nothing until the 
   await tab(p, 'deals');
   const c = card(p, 'Cello');
   await c.waitFor();
-  assert.equal(await p.locator('#deals .grp h2', { hasText: 'Spotted for you' }).count(), 1);
-  assert.match(await c.innerText(), /asking price, over your S\$85/);
+  assert.equal(await p.locator('#deals .grp h2', { hasText: 'Spotted' }).count(), 1);
+  assert.match(await c.innerText(), /over your S\$85/);
   await shot(p, '16-spotted');
   const r = await phone('you');
   await tab(r, 'deals');
   assert.equal(await card(r, 'Cello').count(), 0, 'Robin isn\u2019t told');
   await c.locator('[data-interest]').click();
   await card(r, 'Cello').waitFor({ timeout: 10000 });
-  assert.match(await card(r, 'Cello').innerText(), /is interested[\s\S]*You haven\u2019t agreed to anything/);
-  await c.locator('text=interested, nothing more').waitFor();
+  // The stage says it's only interest, on both sides, and there's nothing to say yes to.
+  await c.locator('.path [aria-current]', { hasText: 'Interested' }).waitFor();
+  for (const x of [c, card(r, 'Cello')]) { assert.equal(await x.locator('.path [aria-current]').innerText(), 'Interested'); assert.equal(await x.locator('[data-yes]').count(), 0); }
   await shot(p, '17-interested');
   assert.deepEqual([...p.errors, ...r.errors], []);
   const { deals } = await as('alex', 'GET', '/deals');
@@ -362,16 +362,16 @@ test('ready: ask more, offer another price, and the seller accepts or passes', {
   // The price moves with + and \u2212, or by typing it, and the button follows.
   const now = +await a.locator('form.own input').inputValue();
   await a.locator('[data-step="-1"]').click();
-  assert.equal(await a.locator('[data-yes]').innerText(), `Make offer: S$${now - 5}`);
+  assert.equal(await a.locator('[data-yes]').innerText(), `Offer S$${now - 5}`);
   await a.locator('form.own input').fill('99');
-  assert.match(await a.innerText(), /over your top price \(S\$95\)/);
+  assert.match(await a.innerText(), /Over your top price \(S\$95\)/);
   await a.locator('form.own input').fill('75');
   await wait(4600); // the refresh doesn't wipe what Alex typed
   assert.equal(await a.locator('form.own input').inputValue(), '75');
-  await a.locator('[data-yes]', { hasText: 'Make offer: S$75' }).click();
-  await a.locator('text=You made this offer. Waiting for Robin').waitFor();
-  await b.locator('[data-yes]', { hasText: 'Accept offer: S$75' }).waitFor({ timeout: 10000 });
-  assert.match(await b.innerText(), /below your lowest price \(S\$80\)/);
+  await a.locator('[data-yes]', { hasText: 'Offer S$75' }).click();
+  await a.locator('text=Your offer. Robin\u2019s turn').waitFor();
+  await b.locator('[data-yes]', { hasText: 'Accept S$75' }).waitFor({ timeout: 10000 });
+  assert.match(await b.innerText(), /Below your min \(S\$80\)/);
   assert.doesNotMatch(await a.innerText(), /S\$80/, 'Alex never learns the lowest price');
   await b.scrollIntoViewIfNeeded();
   await shot(r, '18-seller-offer');
@@ -400,7 +400,7 @@ test('"make the offer for me" is off by default, and only there at S$20 or less'
   await tab(p, 'deals');
   await card(p, 'Tin whistle').waitFor();
   settle();
-  await card(p, 'Tin whistle').locator('text=Your agent said yes for you, as you asked').waitFor({ timeout: 10000 });
+  await card(p, 'Tin whistle').locator('text=Your agent offered this').waitFor({ timeout: 10000 });
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
@@ -505,7 +505,7 @@ test('prices show in Singapore dollars on every tab, and a budget typed in dolla
   await p.locator('#feed [data-open]').first().click();
   const item = p.locator('#item');
   await item.locator('[data-get]').click();
-  assert.equal(await p.textContent('label[for=gMax]'), "Most you'd pay, S$");
+  assert.equal(await p.textContent('label[for=gMax]'), "Most you'd pay, S$ secret");
   await shot(p, '20-sgd-buy');
   await p.click('#item [data-close]');
   for (const t of ['sell', 'buy', 'deals', 'open']) {
@@ -607,7 +607,7 @@ test('two windows: price first, then each confirms the place and time, they chat
     assert.equal(await ticket(p).count(), 0, 'not agreed yet');
     if (p === a) await shot(p, '12-place-and-time');
     await c.locator('[data-pkok]').click();
-    if (p === a) { await c.getByText('You\u2019re happy with this. Waiting for Robin').waitFor(); await r.getByText('Alex is happy with this. Are you?').waitFor({ timeout: 10000 }); }
+    if (p === a) { await c.getByText('You said yes. Robin\u2019s turn').waitFor(); await r.getByText('Alex said yes').waitFor({ timeout: 10000 }); }
   }
   await ticket(r).waitFor(); await ticket(a).waitFor({ timeout: 10000 });
   assert.match(await ticket(a).innerText(), /, 2pm\s+Bishan MRT, Exit A/);
@@ -631,16 +631,16 @@ test('two windows: price first, then each confirms the place and time, they chat
   assert.deepEqual([await a.inputValue('#pplan [name=time]'), await a.inputValue('#pplan [name=other]')], ['18:30', 'Void deck, Block 12']);
   await shot(a, '13c-chat-suggest');
   await a.click('#pplan form button');
-  await a.getByText('You\u2019re happy with this. Waiting for Robin').first().waitFor();
+  await a.getByText('You said yes. Robin\u2019s turn').first().waitFor();
   await r.waitForSelector('#pplan [data-pkok]', { timeout: 10000 });
   await shot(r, '14-chat-new-time');
   await r.click('#pchat form[method=dialog] button');
-  assert.match(await ticket(r).innerText(), /Until you both agree, it\u2019s still .*2pm, Bishan MRT, Exit A/);
+  assert.match(await ticket(r).innerText(), /Keep .*2pm/);
   assert.match(await ticket(r).locator('.stub').innerText(), /2pm\s+Bishan/, 'the ticket keeps the agreed one');
   assert.match(await r.textContent('#deals .grp h2'), /Needs you/);
   await shot(r, '14b-new-time');
   await ticket(r).locator('[data-pkok]').click();
-  await ticket(r).locator('.stub .where', { hasText: ', 6.30pm' }).waitFor();
+  await ticket(r).locator('.stub .when', { hasText: ', 6.30pm' }).waitFor();
   assert.match(await ticket(r).locator('.stub').innerText(), /Void deck, Block 12/);
   assert.deepEqual([...a.errors, ...r.errors], []);
   await as('you', 'PATCH', '/api/me', { spot: '', slots: ['Saturday morning', 'Saturday afternoon', 'Sunday afternoon'] });
@@ -670,21 +670,21 @@ test('bundle, swap and hold: one tap each from the deal\u2019s More options, and
   const p = await phone('alex');
   await tab(p, 'deals');
   const card = p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: /^Garden chair$/ }) });
-  await card.locator('summary', { hasText: 'More options' }).click();
+  await card.locator('summary[aria-label="More options"]').click();
   await shot(p, '10-more-options');
   await card.locator(`[data-bundle="${b.id}"]`).click();
   await p.waitForSelector('#deals .deal >> text=Garden chair + Garden table');
   // Swap on the bundle deal: only Robin can decide it.
   const bundle = p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: 'Garden chair + Garden table' }) });
-  await bundle.locator('summary', { hasText: 'More options' }).click();
+  await bundle.locator('summary[aria-label="More options"]').click();
   await bundle.locator(`[data-swap="${mine.id}"]`).click();
-  await p.waitForSelector('#deals >> text=Waiting for Robin');
+  await p.waitForSelector('#deals >> text=Robin\u2019s turn');
   const r = await phone('you');
   await tab(r, 'deals');
   await r.waitForSelector('#deals [data-swapok]');
   await shot(r, '11-seller-swap');
   await r.click('#deals [data-swapok]');
-  await r.waitForSelector('#deals >> text=Waiting for Alex');
+  await r.waitForSelector('#deals >> text=Alex\u2019s turn');
   assert.deepEqual([...p.errors, ...r.errors], []);
   await p.context().close(); await r.context().close();
 });
@@ -697,10 +697,10 @@ test('swap with no cash: the buyer\u2019s one tap on "Make offer: swap" agrees i
   const [a, r] = [await phone('alex'), await phone('you')];
   await tab(a, 'deals'); await tab(r, 'deals');
   const card = p => p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: 'Bird table' }) });
-  await card(a).locator('summary', { hasText: 'More options' }).click();
+  await card(a).locator('summary[aria-label="More options"]').click();
   await card(a).locator(`[data-swap="${mine.id}"]`).click();
   await card(r).locator('[data-swapok]').click();
-  await card(a).locator('[data-yes]', { hasText: 'Make offer: swap' }).click();
+  await card(a).locator('[data-yes]', { hasText: 'Offer swap' }).click();
   await card(a).locator('[data-pkok]').click();
   await card(r).locator('[data-pkok]').click({ timeout: 10000 });
   await card(a).locator('[data-collected]').waitFor({ timeout: 10000 });
@@ -757,7 +757,7 @@ test('polish: competing offers sit together, best price first, and a long chat s
   const a = await phone('alex');
   await tab(a, 'deals');
   const card = a.locator('#deals .deal').filter({ has: a.locator('h3', { hasText: /^Brass doorstop$/ }) });
-  await card.locator('summary', { hasText: /Earlier messages/ }).waitFor();
+  await card.locator('summary', { hasText: /\d earlier/ }).waitFor();
   assert.equal(await card.locator('.chat > .msg:not(.typing):visible').count(), 1, 'the latest message shows');
   assert.deepEqual([...p.errors, ...a.errors], []);
   await p.context().close(); await a.context().close();

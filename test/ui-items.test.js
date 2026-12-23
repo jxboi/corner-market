@@ -78,7 +78,7 @@ test('a card says condition and seller, and the item page has every photo, the o
   await card.click();
   const item = p.locator('#item');
   await p.waitForSelector('#item [data-shot="2"]');
-  assert.match(await item.innerText(), /Teak chair[\s\S]*48[\s\S]*S\$60[\s\S]*Condition\s+Lightly used[\s\S]*Listed\s+Today[\s\S]*Solid teak[\s\S]*Grace, Ash Lane[\s\S]*2 things for sale/);
+  assert.match(await item.innerText(), /Teak chair[\s\S]*48[\s\S]*S\$60[\s\S]*Lightly used[\s\S]*Today[\s\S]*Solid teak[\s\S]*Grace, Ash Lane/);
   assert.equal((await item.innerText()).includes('S$41'), false, 'the lowest price stays secret');
   await p.click('#item [data-shot="2"]');
   await p.waitForSelector('#item [data-shot="2"][aria-current]');
@@ -190,7 +190,7 @@ test('example searches show while the box is in use, and one tap uses it', { ski
   await p.context().close();
 });
 
-test('deals: price, facts and the offer button share the first screen; a long description opens, and the picture opens the item', { skip }, async () => {
+test('deals: price, condition and the offer button share the first screen, and the picture opens the item with the whole description', { skip }, async () => {
   const { market } = require('../server/server');
   const desc = 'Oak bookcase with five shelves, bought in 2019. One shelf has a small water mark on the left. ' + 'It comes apart with one hex key, which is included.';
   const { body: l } = await as('you', 'POST', '/listings', { title: 'Oak bookcase', description: desc, price: 50, floor: 38, category: 'Furniture', condition: 'Used, good' });
@@ -204,12 +204,10 @@ test('deals: price, facts and the offer button share the first screen; a long de
   const go = await c.locator('[data-yes]').boundingBox();
   assert.ok(go.y + go.height <= await menuTop(p), `the offer button ends at ${go.y + go.height}`);
   await shot(p, 'space-02-deal');
-  await c.locator('.more summary').click();
-  await wait(4600);
-  assert.equal(await c.locator('.more').evaluate(d => d.open), true, 'the refresh leaves it open');
-  assert.match(await c.innerText(), /hex key, which is included/);
+  assert.match(await c.locator('.from').innerText(), /Robin \u00b7 Lightly used/);
   await c.locator('.head').click();
   await p.waitForSelector('#item h2 >> text=Oak bookcase');
+  assert.match(await p.innerText('#item'), /hex key, which is included/);
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
@@ -312,7 +310,7 @@ test('phone space: a whole deal and the start of the next fit, with the choices 
   const ys = await cards.first().locator('.decide button').evaluateAll(bs => bs.map(b => b.getBoundingClientRect().top));
   assert.equal(ys.length, 3); assert.equal(new Set(ys).size, 1);
   // Opening one of the small print lines gives it the whole width.
-  await cards.first().locator('.folds summary', { hasText: 'What the agents said' }).click();
+  await cards.first().locator('.folds summary[aria-label="What the agents said"]').click();
   assert.ok((await cards.first().locator('.folds details[open] .chat').boundingBox()).width > 300);
   await shot(p, 'space-06-deals');
   assert.deepEqual(p.errors, []);
@@ -327,7 +325,31 @@ test('phone space: the item page puts the price beside the name', { skip }, asyn
   const n = await box(p, '#item h2'), c = await box(p, '#item .cost'), foot = await box(p, '#item .foot');
   assert.ok(c.x >= n.x + n.width && Math.abs(c.y - n.y) < 12, 'same row');
   for (const s of ['#item .dets', '#item .seller']) assert.ok(await bottom(p, s) <= foot.y, `${s} is on the first screen`);
-  assert.match(await p.innerText('#item .seller'), /Meet up, pay cash/);
+  assert.match(await p.innerText('#item .seller'), /cash on pickup/);
   assert.deepEqual(p.errors, []);
   await p.context().close();
+});
+
+// Jx, 2026-12-22: "The whole app is starting to feel texty". Counts the words a person can see, so they don't creep back.
+const seen = el => el.evaluate(e => {
+  let n = 0; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) { const p = w.currentNode.parentElement; if (!p.closest('.vh, option') && p.checkVisibility({ visibilityProperty: true }) && getComputedStyle(p).fontSize !== '0px') n += (w.currentNode.data.match(/[\p{L}\p{N}$]\S*/gu) || []).length; }
+  return n;
+});
+test('few words: a decision fits in 60, drawings have names for screen readers, and nothing slides sideways', { skip }, async () => {
+  const { market } = require('../server/server');
+  const { body: l } = await as('you', 'POST', '/listings', { title: 'Oak sideboard', description: 'Oak sideboard. One hinge is broken.', price: 90, floor: 60, category: 'Furniture', condition: 'Well used' });
+  await as('alex', 'POST', '/watches', { listing: l.id, max: 88 });
+  for (let i = 0; i < 30 && market.replyAll(); i++);
+  for (const who of ['alex', 'you']) {
+    const p = await phone(who); await small(p); await tab(p, 'deals');
+    const c = p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: 'Oak sideboard' }) }); await c.waitFor();
+    const n = await seen(c); assert.ok(n <= 60, `${who} reads ${n} words`);
+    // Fewer words, but every warning still shows without a tap.
+    if (who === 'alex') { assert.match(await c.locator('.spots').innerText(), /broken[\s\S]*Pricey: others ask about S\$\d+[\s\S]*No answer yet/); await c.locator('[data-yes]').click(); await c.locator('text=Your offer').waitFor(); }
+    assert.equal(await p.locator('#deals summary, #deals button').evaluateAll(xs => xs.every(x => (x.getAttribute('aria-label') || x.textContent).trim())), true);
+    assert.equal(await p.locator('#deals svg.ic').evaluateAll(xs => xs.every(x => x.getAttribute('aria-hidden') === 'true')), true);
+    for (const t of ['buy', 'sell', 'deals']) { await tab(p, t); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${t} fits the screen width`); }
+    assert.deepEqual(p.errors, []); await p.context().close();
+  }
 });

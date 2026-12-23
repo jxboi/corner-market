@@ -34,44 +34,43 @@ test('buyer and seller: the agents ask, the seller taps, bad news undoes the off
 
   // Alex sees the fault first, with the rest a tap away, and is asked how the desk gets home.
   await alex.waitForSelector('.spots');
-  assert.match(await alex.innerText('.spots li'), /The listing mentions \u201c.*cracked\u201d/);
+  assert.match(await alex.innerText('.spots li'), /^\u201c.*cracked\u201d$/);
   const go = await alex.locator('[data-yes]').boundingBox(), menu = await alex.locator('nav').boundingBox();
   assert.ok(go.y + go.height <= menu.y + 4, `the offer button is on the first screen (${go.y + go.height} of ${menu.y})`);
   await shot(alex, '1-buyer');
-  await alex.click('.spots summary');
-  assert.match(await alex.innerText('.spots'), /Robin hasn\u2019t answered yet: size/);
+  assert.match(await alex.innerText('.spots'), /No answer yet: size/); // every warning is in view, nothing to open
   await alex.locator('[data-check]', { hasText: 'Not yet' }).click();
   await alex.waitForSelector('[data-check]', { state: 'detached' });
   await alex.click('[data-yes]');
-  await alex.waitForSelector('text=You made this offer');
+  await alex.waitForSelector('text=Your offer. Robin\u2019s turn');
 
   // Robin hears Alex has no way to carry it, and answers one question at a time.
-  await robin.waitForSelector('text=Alex offered this');
-  assert.match(await robin.innerText('.spots'), /how they\u2019ll get it home\. Alex said \u201cNot yet\u201d/);
-  assert.match(await robin.innerText('.check'), /Alex\u2019s agent asks \(1 of 3\): What size is it\?/);
+  await robin.waitForSelector('text=Alex\u2019s offer');
+  assert.match(await robin.innerText('.spots'), /How they\u2019ll get it home: \u201cNot yet\u201d/);
+  assert.match((await robin.textContent('.check')).replace(/\s+/g, ' '), /Alex\u2019s agent asks: What size is it\?.*1\/3/);
   await shot(robin, '2-seller');
   await robin.fill('.check input', '120 by 60 cm'); await robin.click('.check button');
-  await robin.waitForSelector('.check >> text=(1 of 2)');
+  await robin.waitForSelector('.check >> text=1/2');
   await robin.click('.check >> text=Yes, all there');
   await robin.waitForSelector('.check >> text=Does the listing mention every fault?');
   await robin.click('.check >> text=There\u2019s more');
 
   // Alex's offer was made before that, so Alex looks again.
   await alex.waitForSelector('[data-yes]');
-  assert.match(await alex.innerText('.spots li'), /whether there are other faults\. Robin said \u201cThere\u2019s more\u201d\. I took your offer back/);
+  assert.match(await alex.innerText('.spots li'), /Other faults: \u201cThere\u2019s more\u201d\. I took your offer back/);
   await alex.click('.spots summary');
   assert.match(await alex.innerText('.spots'), /What size is it\? \u201c120 by 60 cm\u201d[\s\S]*Nothing missing/);
   await shot(alex, '3-buyer-again');
   await alex.click('[data-yes]');
-  await robin.waitForSelector('text=Alex offered this'); await robin.click('[data-yes]');
+  await robin.waitForSelector('text=Alex\u2019s offer'); await robin.click('[data-yes]');
   // Then the place and time, with what to check already on Alex's card.
   await alex.waitForSelector('[data-pkok]');
-  assert.match(await alex.innerText('.deal'), /Before you pay, check whether there are other faults/);
+  assert.match(await alex.innerText('.deal'), /Check before you pay: other faults/);
   assert.equal(await alex.locator('.pk').evaluateAll(xs => xs.every(x => getComputedStyle(x).display === 'flex')), true);
   await shot(alex, '4-place');
-  await alex.click('[data-pkok]'); await robin.waitForSelector('text=Alex is happy with this. Are you?'); await robin.click('[data-pkok]');
+  await alex.click('[data-pkok]'); await robin.waitForSelector('text=Alex said yes'); await robin.click('[data-pkok]');
   await alex.waitForSelector('.ticket');
-  assert.match(await alex.innerText('.ticket'), /Before you pay, check whether there are other faults and \u201c.*cracked\u201d/);
+  assert.match(await alex.innerText('.ticket'), /Check before you pay: other faults, \u201c.*cracked\u201d/);
   await alex.locator('.ticket').scrollIntoViewIfNeeded(); await shot(alex, '5-pickup');
   for (const p of [robin, alex]) { assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false); assert.deepEqual(p.errors, []); await p.context().close(); }
 });
@@ -86,7 +85,7 @@ test('the seller answers what buyers will ask on the item itself, and buyers see
   await robin.waitForSelector('#item .told');
   const alex = await phone('alex');
   await alex.click('nav [data-tab=buy]'); await alex.click(`#feed [data-open="${l.id}"]`);
-  assert.match(await alex.innerText('#item .told'), /Does it work properly\? Yes, all working/);
+  assert.match(await alex.innerText('#item .told'), /Works properly/);
   assert.equal(await alex.locator('#item [data-gap]').count(), 0);
   for (const p of [robin, alex]) { assert.deepEqual(p.errors, []); await p.context().close(); }
 });

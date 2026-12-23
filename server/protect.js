@@ -99,41 +99,43 @@ const median = ns => { const s = [...ns].sort((a, b) => a - b), i = s.length >> 
 // Is this price far from what such things usually cost? `usual` is the AI's range; otherwise similar listings
 // here, and only when there are at least three. No guess is better than a made-up one.
 function priceCheck(price, { usual, similar = [] }) {
-  if (usual) return price > usual.high * 1.15 ? { off: 'high', text: `things like this usually go for ${sgd(usual.low)} to ${sgd(usual.high)}` }
-    : price < usual.low * 0.6 ? { off: 'low', text: `things like this usually go for ${sgd(usual.low)} to ${sgd(usual.high)}` } : null;
+  if (usual) return price > usual.high * 1.15 ? { off: 'high', text: `things like this usually go for ${sgd(usual.low)} to ${sgd(usual.high)}`, short: `usually ${sgd(usual.low)} to ${sgd(usual.high)}` }
+    : price < usual.low * 0.6 ? { off: 'low', text: `things like this usually go for ${sgd(usual.low)} to ${sgd(usual.high)}`, short: `usually ${sgd(usual.low)} to ${sgd(usual.high)}` } : null;
   if (similar.length < 3) return null;
-  const mid = median(similar), text = `${similar.length} similar listings here ask about ${sgd(mid)}`;
-  return price > mid * 1.5 ? { off: 'high', text } : price < mid * 0.5 ? { off: 'low', text } : null;
+  const mid = median(similar), text = `${similar.length} similar listings here ask about ${sgd(mid)}`, short = `others ask about ${sgd(mid)}`;
+  return price > mid * 1.5 ? { off: 'high', text, short } : price < mid * 0.5 ? { off: 'low', text, short } : null;
 }
 
 // What this side's person might miss, most important first. At most `max`, so they get read.
+// text is the full sentence, for the chat and for outside agents. short is the same fact for a card with a picture beside it.
 // c: { them, checks, open, listing, photo, price, swap, usual, similar, better, outsideAtDoor }
 function blindSpots(side, c, max = 3) {
-  const out = [], add = (kind, text) => out.push({ kind, text });
+  const out = [], add = (kind, text, short) => out.push({ kind, text, short }), Cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   const asked = c.checks.filter(x => x.to !== side), by = f => asked.filter(x => x.flag === f);
   const waiting = asked.filter(x => x.a == null).map(x => x.short || x.about);
   const pc = c.swap ? null : priceCheck(c.price, c);
   if (side === 'buyer') {
-    for (const x of by('bad')) add('answer', `I asked ${x.about}. ${c.them} said \u201c${clip(x.a, 90)}\u201d.${x.held ? ' I took your offer back so you can look again.' : ''}`);
+    for (const x of by('bad')) add('answer', `I asked ${x.about}. ${c.them} said \u201c${clip(x.a, 90)}\u201d.${x.held ? ' I took your offer back so you can look again.' : ''}`, `${Cap(x.short || x.about)}: \u201c${clip(x.a, 90)}\u201d.${x.held ? ' I took your offer back.' : ''}`);
     const f = fault(c.listing);
-    if (f) add('fault', `The listing mentions \u201c${f}\u201d. Make sure the price allows for it.`);
-    if (pc?.off === 'high') add('price', `${sgd(c.price)} is on the high side: ${pc.text}.`);
-    if (pc?.off === 'low') add('price', `${sgd(c.price)} is unusually cheap: ${pc.text}. Look it over before you pay.`);
-    if (waiting.length || c.open) add('waiting', `${c.them} hasn\u2019t answered yet: ${[...(c.open ? ['your question'] : []), ...waiting].join(', ')}.`);
-    if (by('unsure').length) add('unsure', `${c.them} isn\u2019t sure ${either(by('unsure').map(x => x.about))}. Check before you pay.`);
-    if (!c.photo) add('photo', 'There\u2019s no photo, so look it over before you pay.');
+    if (f) add('fault', `The listing mentions \u201c${f}\u201d. Make sure the price allows for it.`, `\u201c${f}\u201d`);
+    if (pc?.off === 'high') add('price', `${sgd(c.price)} is on the high side: ${pc.text}.`, `Pricey: ${pc.short}`);
+    if (pc?.off === 'low') add('price', `${sgd(c.price)} is unusually cheap: ${pc.text}. Look it over before you pay.`, `Very cheap: ${pc.short}`);
+    if (waiting.length || c.open) add('waiting', `${c.them} hasn\u2019t answered yet: ${[...(c.open ? ['your question'] : []), ...waiting].join(', ')}.`, `No answer yet: ${[...(c.open ? ['your question'] : []), ...waiting].join(', ')}`);
+    if (by('unsure').length) add('unsure', `${c.them} isn\u2019t sure ${either(by('unsure').map(x => x.about))}. Check before you pay.`, `${c.them} isn\u2019t sure: ${by('unsure').map(x => x.short || x.about).join(', ')}`);
+    if (!c.photo) add('photo', 'There\u2019s no photo, so look it over before you pay.', 'No photo');
   } else {
-    if (c.better) add('better', `${c.better.name} may pay more: ${sgd(c.better.price)} ${c.better.offered ? 'is their offer' : 'looks likely'}.`);
-    for (const x of by('bad')) add('answer', `I asked ${x.about}. ${c.them} said \u201c${clip(x.a, 90)}\u201d.`);
-    if (pc?.off === 'low') add('price', `${sgd(c.price)} is low: ${pc.text}.`);
-    if (waiting.length) add('waiting', `${c.them} hasn\u2019t said yet: ${waiting.join(', ')}.`);
-    if (by('unsure').length) add('unsure', `${c.them} isn\u2019t sure ${either(by('unsure').map(x => x.about))}.`);
-    if (c.outsideAtDoor) add('door', 'This buyer comes through an outside agent, and pickup is at your door. You can pick a public spot instead.');
+    if (c.better) add('better', `${c.better.name} may pay more: ${sgd(c.better.price)} ${c.better.offered ? 'is their offer' : 'looks likely'}.`, `${c.better.name} ${c.better.offered ? 'offers' : 'may pay'} ${sgd(c.better.price)}`);
+    for (const x of by('bad')) add('answer', `I asked ${x.about}. ${c.them} said \u201c${clip(x.a, 90)}\u201d.`, `${Cap(x.short || x.about)}: \u201c${clip(x.a, 90)}\u201d`);
+    if (pc?.off === 'low') add('price', `${sgd(c.price)} is low: ${pc.text}.`, `Low: ${pc.short}`);
+    if (waiting.length) add('waiting', `${c.them} hasn\u2019t said yet: ${waiting.join(', ')}.`, `No answer yet: ${waiting.join(', ')}`);
+    if (by('unsure').length) add('unsure', `${c.them} isn\u2019t sure ${either(by('unsure').map(x => x.about))}.`, `${c.them} isn\u2019t sure: ${by('unsure').map(x => x.short || x.about).join(', ')}`);
+    if (c.outsideAtDoor) add('door', 'This buyer comes through an outside agent, and pickup is at your door. You can pick a public spot instead.', 'Outside agent, pickup at your door');
   }
   return out.slice(0, max);
 }
 
 // Once it's agreed: what the buyer should still look at before handing over cash.
-const atPickup = (checks, listing) => [...checks.filter(x => x.to === 'seller' && (x.a == null || x.flag === 'unsure' || x.flag === 'bad')).map(x => x.about), ...(fault(listing) ? [`\u201c${fault(listing)}\u201d`] : [])].slice(0, 3);
+// say: 'about' reads inside a sentence, 'short' as an item on a list.
+const atPickup = (checks, listing, say = 'about') => [...checks.filter(x => x.to === 'seller' && (x.a == null || x.flag === 'unsure' || x.flag === 'bad')).map(x => x[say] || x.about), ...(fault(listing) ? [`\u201c${fault(listing)}\u201d`] : [])].slice(0, 3);
 
 module.exports = { worth, TOPICS, kindOf, questions, buyerQuestions, fault, judge, priceCheck, blindSpots, atPickup, clip };

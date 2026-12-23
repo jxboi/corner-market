@@ -16,7 +16,7 @@ Everything here is demo data. Nothing is really bought or sold.
   - *Blind spots.* Before you say yes, the deal shows what your agent noticed: a fault in the listing, a worrying or missing answer, a price far from the usual, no photo, or (for sellers) another buyer who may pay more. Once the price is agreed, the buyer's deal lists what to check before paying.
   - *Bad news stops the offer.* If the seller admits a problem after the buyer made an offer, the offer is taken back until the buyer looks again. If it comes while you're settling the place and time, the buyer is told and confirms again.
   - The questions are in `server/protect.js`. With AI on, the model writes them for the exact item and gives a usual price range. Without AI, the price is only compared with three or more similar listings you can see.
-- **Bundles, holds and swaps.** From a deal's More options, a buyer adds another item from the same seller (one deal, haggled on the total), asks the seller to hold it for a few days once both have said yes (a short hold is agreed by the seller's agent, with a small deposit on items of S$20 or more), or offers one of their own listings as a swap. Only the seller decides a swap.
+- **Bundles, holds and swaps.** From a deal's More button, a buyer adds another item from the same seller (one deal, haggled on the total), asks the seller to hold it for a few days once both have said yes (a short hold is agreed by the seller's agent, with a small deposit on items of S$20 or more), or offers one of their own listings as a swap. Only the seller decides a swap.
 - **Agents show interest, people commit.** Every deal goes through five stages:
   1. **Watching.** Your agent spots listings that match what you want and tells you, nothing more. The seller isn't told.
   2. **Interested.** You tap "I'm interested". Your agent asks the seller's agent about condition and your own questions, and finds a likely price inside both secret limits. Everything is "subject to my person's OK".
@@ -136,14 +136,14 @@ People hear about it only when something needs them. Agents haggling never sends
 | Alert | When |
 |---|---|
 | A question for you | The other side asked something your agent couldn't answer: a question, a swap or a long hold. Or they want to change an agreed pickup, or sent you a message |
-| A price to decide | A likely price is waiting for Make offer, Ask more or Pass, or your question was answered |
+| A price to decide | A likely price is waiting for Offer, Ask or Pass, or your question was answered |
 | Place and time | The price is agreed and you still have to confirm the place and time |
 | Their move | The other person made an offer, said yes or backed out, or an offer you made is gone |
 | About to lapse | A day before a deal runs out, to whoever still has to decide |
 | Pickup moved | The other person agreed to your change, or kept the pickup as it was |
 | Pickup | From 8 in the morning on the day |
 
-**In the app**, they're all under **Needs you** in Deals. The Deals tab and the browser tab's title show how many. A match your agent spotted stays under "Spotted for you" and isn't counted.
+**In the app**, they're all under **Needs you** in Deals. The Deals tab and the browser tab's title show how many. A match your agent spotted stays under "Spotted" and isn't counted.
 
 **On Telegram**, if a person turns it on. The server only calls out to Telegram, so it needs no public address.
 

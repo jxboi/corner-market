@@ -6,6 +6,7 @@ const agents = require('./agents');
 const { SLOTS, DEFAULT_SLOTS, SLOT_HOURS, MEET_PLACE, suggestTime, timeIn, clockTime, slotAt, sayTime, sayPlace, cleanSpot } = require('./pickup');
 const alerts = require('./alerts');
 const protect = require('./protect');
+const { banned } = require('./banned');
 
 const CIRCLES = { 1: 'Family only', 2: 'Friends and family', 3: 'My street', 4: 'Whole neighbourhood' };
 const LEVEL = { family: 1, friend: 2 };
@@ -69,6 +70,9 @@ function toCondition(text) {
 const withDetail = (desc, detail) => !detail || String(desc).toLowerCase().includes(detail.toLowerCase()) ? desc
   : `${desc}${desc && !/[.!?]\s*$/.test(desc) ? '.' : ''} ${detail[0].toUpperCase()}${detail.slice(1)}${/[.!?]$/.test(detail) ? '' : '.'}`.trim();
 const words = s => String(s ?? '').toLowerCase().match(/[a-z]+/g) || [];
+// The same for finding things, where "ps5", "v8" and "s22" are names: they're kept whole, and only they lead to a PS5.
+const terms = s => (String(s ?? '').toLowerCase().match(/[a-z0-9]*[a-z][a-z0-9]*/g) || []).flatMap(x => /^\d/.test(x) ? [x, ...x.match(/[a-z]+/g)] : [x]);
+const wantTerms = s => terms(s).filter(x => x.length > 2 || /\d/.test(x));
 // Every price in the market is in Singapore dollars.
 const CURRENCY = 'SGD';
 const sgd = n => 'S$' + Math.round(n);
@@ -182,6 +186,7 @@ class Market {
     let circle = +b.circle || 4;
     if (!CIRCLES[circle]) fail(422, 'bad_circle', 'circle must be 1 (family), 2 (friends), 3 (street) or 4 (neighbourhood).');
     if (p.outside) circle = 4;
+    this.allowed(b.title, b.desc ?? b.description);
     const { cond, detail } = toCondition(b.cond ?? b.condition ?? '');
     const l = {
       id: ++this.s.seq, seller,
@@ -201,6 +206,9 @@ class Market {
     this.matchListing(l);
     return l;
   }
+
+  // Some things can't be sold here, whoever lists them (server/banned.js).
+  allowed(title, desc) { const no = banned(`${title || ''}. ${desc || ''}`); if (no) fail(422, 'not_allowed', no.text); }
 
   // More photos of one listing. `img` is always the main one, and the only one sent with every view; the rest
   // are fetched when someone opens the item. Photo 0 is the main one.
@@ -232,6 +240,7 @@ class Market {
     if (l.seller !== actor) fail(403, 'not_yours', 'Only the seller can change this listing.');
     if (l.status === 'sold') fail(409, 'sold', 'This listing is sold.');
     if ('fresh' in b) { l.fresh = !!b.fresh; this.log(l, l.fresh ? 'Keep-it-fresh switched on.' : 'Keep-it-fresh switched off. I\u2019ll leave the price alone.'); }
+    if ('title' in b || 'desc' in b || 'description' in b) this.allowed(b.title ?? l.title, b.desc ?? b.description ?? l.desc);
     // Check prices first, so a bad edit changes nothing.
     const price = 'price' in b ? Math.round(+b.price) : l.price;
     const floor = 'floor' in b ? Math.round(+b.floor) : l.floor;
@@ -304,7 +313,7 @@ class Market {
     if (pin) for (const d of this.dealsFor(pin.id)) if (d.state === 'spotted' && this.watch(d.wid).buyer === buyer) this.drop(d);
     const w = {
       id: ++this.s.seq, buyer, q, label: cleanQ(q), max, lid: pin ? pin.id : null,
-      words: (Array.isArray(b.words) && b.words.length ? b.words : words(cleanQ(q)).filter(x => x.length > 2)).slice(0, 12).map(x => String(x).toLowerCase()),
+      words: (Array.isArray(b.words) && b.words.length ? b.words : wantTerms(cleanQ(q))).slice(0, 12).map(x => String(x).toLowerCase()),
       cat: String(b.cat ?? b.category ?? '').slice(0, 40),
       ask: String(b.ask || '').trim().slice(0, 200) || null,
       delegate: !!b.delegate && !!this.person(buyer).outside,
@@ -337,7 +346,7 @@ class Market {
     }
     if ('q' in b && String(b.q).trim()) {
       w.q = String(b.q).trim().slice(0, 120); w.label = cleanQ(w.q);
-      if (!w.lid) w.words = words(w.label).filter(x => x.length > 2).slice(0, 12);
+      if (!w.lid) w.words = wantTerms(w.label).slice(0, 12);
     }
     w.expires = Math.max(w.expires, this.s.day + WATCH_DAYS);
     this.matchWatch(w);
@@ -357,17 +366,20 @@ class Market {
   dealsFor(lid) { return this.s.deals.filter(d => d.lid === lid || d.extra?.includes(lid)); }
 
   search(viewer, { q, max } = {}) {
-    const qs = words(q);
+    const qs = terms(q);
     return this.s.listings.filter(l => l.status === 'live' && this.visible(l, viewer)
-      && (!qs.length || qs.some(x => words(`${l.title} ${l.desc} ${l.cat} ${l.kw.join(' ')}`).includes(x)))
+      && (!qs.length || qs.some(x => terms(`${l.title} ${l.desc} ${l.cat} ${l.kw.join(' ')}`).includes(x)))
       && (!max || l.price <= +max));
   }
 
   // ---------- matching ----------
   wordScore(l, w) {
-    const lw = new Set(words(`${l.title} ${l.desc} ${l.cat} ${l.kw.join(' ')}`));
-    let s = 0;
-    for (const x of w.words) if (lw.has(x)) s += 2;
+    const lw = new Set(terms(`${l.title} ${l.desc} ${l.cat} ${l.kw.join(' ')}`)), own = new Set(terms(w.label ?? cleanQ(w.q)));
+    let s = 0, said = false;
+    // The buyer's own words count for more than the ones their agent added to widen the search.
+    for (const x of w.words) if (lw.has(x)) { if (own.has(x)) { said = true; s += 2; } else s += 1; }
+    // "Office chair" widened with "seat" must not find a car seat: an added word alone only counts for the same kind of thing.
+    if (!said && w.cat && l.cat && w.cat !== l.cat) return 0;
     return s;
   }
 
@@ -515,9 +527,20 @@ class Market {
   settleCheck(d, c, text, flag = protect.judge(c, text)) {
     c.a = text; c.flag = flag;
     this.record(d, c.to, 'answer', null, `${c.q} ${text}`, false);
-    d.moves.at(-1).check = true;
+    Object.assign(d.moves.at(-1), { check: true, about: c.id });
     const l = c.to === 'seller' && this.items(d).find(x => c.id.startsWith(`${x.id}:`)), id = l && c.id.slice(`${l.id}:`.length);
     if (l && [c.good, c.bad, NOT_SURE].includes(text)) { this.keepFact(l, id, { ...protect.TOPICS[id], ...(d.extra?.length ? {} : c) }, text, flag); this.shareFact(l, id, d); }
+    this.weigh(d, c);
+  }
+  // An answer in the seller's own words that turned out to admit a problem, read again by the AI (server/ai.js).
+  foundBad(d, c) {
+    if (c.flag !== 'said' || !['talking', 'ready', 'pickup'].includes(d.state)) return;
+    c.flag = 'bad';
+    this.weigh(d, c);
+  }
+  // What an answer changes for the person who hears it.
+  weigh(d, c) {
+    const flag = c.flag;
     // Bad news once the price is agreed: the buyer hears it at once, and confirms the place and time again knowing it.
     if (d.state === 'pickup' && flag === 'bad' && c.to === 'seller') {
       const pk = d.pickup;
@@ -635,7 +658,9 @@ class Market {
       }
       // An outside agent answers in its own words, all at once.
       const waiting = type === 'answer' && this.person(actor).outside ? (d.checks || []).filter(x => x.to === side && x.a == null) : [];
-      for (const c of waiting) { c.a = text.slice(0, 300); c.flag = waiting.length === 1 ? protect.judge(c, text) : 'said'; }
+      // One reply to several questions can't be a clear yes to each, but a problem in it still counts, once.
+      const heard = waiting.length ? protect.judge(waiting[0], text) : null;
+      waiting.forEach((c, i) => { c.a = text.slice(0, 300); c.flag = waiting.length === 1 || (heard === 'bad' && i === 0) ? heard : 'said'; });
       this.record(d, side, type, null, text, false);
       if (type === 'answer') {
         const slot = side === 'seller' ? 'question' : 'buyerQuestion';
@@ -1419,4 +1444,4 @@ class Market {
 }
 Object.assign(Market.prototype, alerts.methods);
 
-module.exports = { Market, MarketError, clipPhrase, CONDITIONS, toCondition, withDetail, CIRCLES, words, sgd, cleanQ, CURRENCY, ACTIVE, DECIDING, PICKUP_DAYS, MAX_MOVES, QUIET_DAYS, YES_DAYS, DAILY_MATCHES, SLOTS, MEET_PLACE };
+module.exports = { Market, MarketError, clipPhrase, CONDITIONS, toCondition, withDetail, CIRCLES, words, terms, sgd, cleanQ, CURRENCY, ACTIVE, DECIDING, PICKUP_DAYS, MAX_MOVES, QUIET_DAYS, YES_DAYS, DAILY_MATCHES, SLOTS, MEET_PLACE };

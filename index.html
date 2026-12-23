@@ -682,10 +682,11 @@ let sample=null;
 window.claude?.use?.('sample').then(s=>{sample=s;$('aiState').textContent=s?'':'';}).catch(()=>{});
 
 // The server's own AI (OpenRouter), when it has a key. Quiet: any failure means "use the next option".
+// {say}: the agent has something to tell the person instead: it can't be sold here, or it can't tell what it is.
 let SERVER_AI=false;
 async function serverAI(path,body){
  if(!SERVER_AI)return null;
- try{const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json','x-person':me},body:JSON.stringify(body)});return r.ok?await r.json():null;}catch(e){return null;}
+ try{const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json','x-person':me},body:JSON.stringify(body)});const j=await r.json();return r.ok?j:['not_allowed','unclear'].includes(j.error)?{say:j.message,no:j.error==='not_allowed'}:null;}catch(e){return null;}
 }
 
 // Condition is one of these five, the same list Carousell uses and the server keeps to. The number is what
@@ -698,6 +699,7 @@ const CATS=()=>[...new Set(CATALOG.map(c=>c.cat))];
 async function agentDescribe(note,floor,imgBlob,answers=[]){
  const g=guess(note);
  const sv=await serverAI('/api/agent/describe',{note,floor:floor||undefined,img:imgBlob?imgURL:undefined,categories:CATS(),answers:answers.length?answers:undefined});
+ if(sv&&sv.say&&(sv.no||!note))return sv;
  if(sv&&sv.title)return{title:sv.title,desc:sv.description,cat:sv.category||g.cat,cond:sv.condition,price:sv.price,low:sv.priceLow,high:sv.priceHigh,floor:sv.floor,reason:sv.priceReason||'',kw:sv.keywords||[],qs:sv.questions||[],by:'AI'};
  if(sample){
   try{
@@ -713,7 +715,7 @@ ${answers.length?'The seller answered: '+answers.map(a=>a.q+' '+a.a).join('; ')+
 Seller's note: """${note||'(photo only)'}"""
 Reply with JSON only: {"title":string,"description":string,"category":string,"condition":one of ${JSON.stringify(CONDS)},"price":number,"priceLow":number,"priceHigh":number,"floor":number,"priceReason":string,"keywords":[string],"questions":[{"q":string,"options":[string]}]}`,opts);
    if(v&&v.title){const price=+v.price||g.price;return{title:v.title,desc:v.description,cat:v.category||g.cat,cond:CONDS.includes(v.condition)?v.condition:'Lightly used',price,low:+v.priceLow||Math.round(price*.85),high:+v.priceHigh||Math.round(price*1.15),floor:floor||+v.floor||Math.round(price*.75),reason:v.priceReason||'',kw:v.keywords||[],
-    qs:answers.length?[]:(Array.isArray(v.questions)?v.questions:[]).filter(q=>q&&q.q&&Array.isArray(q.options)&&q.options.length>1).slice(0,3).map(q=>({q:String(q.q).slice(0,90),options:q.options.slice(0,4).map(o=>String(o).slice(0,32))})),by:'Claude'};}
+    qs:answers.length?[]:(Array.isArray(v.questions)?v.questions:[]).filter(q=>q&&q.q&&Array.isArray(q.options)&&q.options.length>1).slice(0,3).map(q=>({q:String(q.q).slice(0,90),options:q.options.slice(0,4).map(o=>String(o).slice(0,48))})),by:'Claude'};}
    }
   }catch(e){if(e&&e.code==='rate_limited')toast('Your agent is busy, using its quick mode.');}
  }
@@ -1455,6 +1457,7 @@ async function write(){
  writing=true;const b=$('describe');b.disabled=true;$('snapFace').classList.add('think');$('aiState').textContent=imgURL&&!note?'Your agent is looking at your photo\u2026':'Your agent is writing\u2026';
  let d;try{d=await agentDescribe(note,0,imgBlob);}finally{b.disabled=false;writing=false;$('snapFace').classList.remove('think');}
  if(!d){$('aiState').textContent='Add a few words too.';$('note').focus();return;}
+ if(d.say){$('aiState').textContent=d.say;noteBtn();$('note').focus();return;}
  $('aiState').textContent='';
  draft={...d,qs:[COND_Q,...d.qs.filter(q=>!/\bcondition\b/i.test(q.q))],circle:4,img:imgURL,photos:imgURL?[{url:imgURL,blob:imgBlob}]:[],note,answers:{},touched:false};
  renderDraft();
@@ -1535,6 +1538,9 @@ function answer(i,a,btn){
   if(n!==answerN||draft!==dr)return;
   $('dState').textContent='';
   if(!v)return;
+  // An answer showed it can't be sold here (say, a helmet that's been in a crash).
+  dr.no=v.say||'';$('publish').disabled=!!dr.no;$('dState').textContent=dr.no;
+  if(v.say)return;
   // Words the seller typed and a price or lowest they set are theirs; the rest follows the answers.
   if(!dr.touched){
    Object.assign(dr,{title:v.title,desc:v.desc,cat:v.cat,kw:v.kw?.length?v.kw:dr.kw});

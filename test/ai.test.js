@@ -198,7 +198,8 @@ test('describe and parseWant clean up what the model returns', async () => {
   assert.deepEqual(v.keywords, ['bike', 'kids']);
   assert.equal((await ai.describe(llm, { note: 'x', floor: 35 })).floor, 35, 'the seller\u2019s own lowest price wins');
   assert.deepEqual(await ai.parseWant(llm, { text: 'bike under 35' }), { words: ['bike', 'bicycle'], category: 'Bikes', max: 35 });
-  assert.equal(await ai.describe({ on: true, json: async () => ({ title: 'x', price: -1 }) }, { note: 'x' }), null);
+  assert.deepEqual(await ai.describe({ on: true, json: async () => ({ title: 'x', price: -1 }) }, { note: 'x' }), { unclear: true }, 'no price even when asked again: it says so instead of blaming the connection');
+  assert.equal(await ai.describe({ on: true, json: async () => { throw new Error('down'); } }, { note: 'x' }), null, 'null only when the AI can\u2019t be reached');
 });
 
 test('with AI deferred, the sync market leaves built-in moves to the runner', () => {
@@ -229,7 +230,7 @@ test('photo first: a photo alone gets a listing, a price range and at most 3 tid
   assert.ok(v.priceLow <= v.price && v.price <= v.priceHigh, 'a nonsense range is replaced by one around the price');
   assert.equal(v.questions.length, 3);
   assert.deepEqual(v.questions.map(q => q.q), ['Does it ride well?', 'Comes with a helmet?', 'Gears?'], 'a question with one answer is dropped');
-  assert.ok(v.questions[1].options[2].length <= 32, 'long answers are clipped');
+  assert.ok(v.questions[1].options[2].length <= 48, 'long answers are clipped');
 });
 
 test('photo first: answers go back to the model, and the finished listing asks nothing more', async () => {

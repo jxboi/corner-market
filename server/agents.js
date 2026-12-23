@@ -103,14 +103,14 @@ function keepFresh(l, m) {
 
 // The seller's agent answers a buyer's question from the listing alone. Null means "I don't know,
 // ask my person". It never makes things up and never talks about the lowest price.
-const QSTOP = new Set(['does', 'have', 'with', 'come', 'comes', 'there', 'what', 'this', 'that', 'still', 'your', 'they', 'them', 'would', 'could', 'should', 'about', 'into', 'from', 'any', 'item', 'it', 'is', 'are', 'the', 'and', 'how', 'much', 'many', 'will', 'were', 'been', 'which', 'when', 'where', 'please', 'thanks', 'hello', 'know']);
+const QSTOP = new Set(['does', 'have', 'with', 'come', 'comes', 'there', 'what', 'this', 'that', 'still', 'your', 'they', 'them', 'would', 'could', 'should', 'about', 'into', 'from', 'any', 'item', 'it', 'is', 'are', 'the', 'and', 'how', 'much', 'many', 'will', 'were', 'been', 'which', 'when', 'where', 'please', 'thanks', 'hello', 'know', 'anything', 'something', 'everything', 'fine', 'good', 'okay', 'really', 'also', 'actually', 'tell', 'sure', 'just', 'some', 'more', 'other']);
 // "Which leg is cracked?" can't be answered by "one leg is cracked": the detail asked for isn't there.
 // "How wide?" needs a number in the reply.
 const WHICH = /\b(which|whose|who|why|whereabouts|where(?:\u2019|')?s?)\b/, HOW_MUCH = /\bhow (many|much|big|small|wide|tall|high|long|deep|heavy|old|far|large|thick)\b/;
 const NUMBERY = /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|twelve|dozen)\b/i;
 function answer(l, q, { slots = [], place = '' } = {}) {
   const t = String(q || '').toLowerCase();
-  if (/(lowest|least|minimum|bottom|floor|best price|cheapest)/.test(t)) return 'The price is in the listing, and I can talk numbers in the offers.';
+  if (/\b(?:lowest|least|minimum|cheapest|best price|(?:floor|bottom) (?:price|line)|(?:your|his|her|their) (?:floor|bottom))\b/.test(t)) return 'The price is in the listing, and I can talk numbers in the offers.';
   if (/condition/.test(t)) return `Condition: ${l.cond}.${l.desc ? ` ${l.desc}` : ''}`.slice(0, 400);
   if (/(available|still for sale|still got|sold yet)/.test(t)) return 'Yes, it\u2019s still available.';
   if (/(collect|pick ?up|pickup|when can|where (?:can|do|should|would|will|are|to)\b|where is it\b)/.test(t)) return `Pickup is usually ${slots.slice(0, 3).map(s => SLOT_HOURS[s] ? `${s} (${SLOT_HOURS[s]})` : s).join(', ')}. The place would be ${sayPlace(place)}. We'll settle that once you've both said yes to a price.`;
@@ -118,7 +118,11 @@ function answer(l, q, { slots = [], place = '' } = {}) {
   if (!ws.length || WHICH.test(t)) return null;
   const text = `${l.desc} Condition: ${l.cond}.`;
   const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
-  const hit = sentences.find(s => { const sw = s.toLowerCase().match(/[a-z]+/g) || []; return ws.some(w => sw.some(x => x.slice(0, 5) === w.slice(0, 5))); });
+  // One word in common isn't an answer: "front brake not working" says nothing about the rear one, and every sentence
+  // about a bike has "bike" in it. So everything asked about, apart from the item's own name, must be in the sentence.
+  const own = new Set((String(l.title || '').toLowerCase().match(/[a-z]+/g) || []).map(w => w.slice(0, 5)));
+  const about = ws.map(w => w.slice(0, 5)), asked = about.filter(w => !own.has(w));
+  const hit = sentences.find(s => { const sw = (s.toLowerCase().match(/[a-z]+/g) || []).map(x => x.slice(0, 5)); return (asked.length ? asked : about).every(w => sw.includes(w)); });
   if (hit && HOW_MUCH.test(t) && !NUMBERY.test(hit)) return null;
   return hit ? `From the listing: "${hit.trim()}"` : null;
 }

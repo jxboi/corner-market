@@ -11,7 +11,7 @@
 // Amounts must be ones the person typed, so neither a model's slip nor text hidden in a listing can move a price.
 'use strict';
 const { MarketError, ACTIVE, DECIDING, cleanQ, words, sgd } = require('./market');
-const { SLOTS, sayPlace, cleanSpot } = require('./pickup');
+const { SLOTS, partOf, sayPlace, cleanSpot } = require('./pickup');
 const { sayDate } = require('./alerts');
 
 const TEXT_MAX = 500, KEEP = 60, MAX_ASKS = 4;
@@ -91,6 +91,21 @@ function stated(amount, said, was) {
 
 // ---------- pickup times in words ----------
 const TIMEY = /\b(?:week ?ends?|week ?days?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|sat|sun|mornings?|afternoons?|evenings?|nights?|any ?time)\b/i;
+// Where the times start after a place: ", weekday evenings after 7", " on Saturdays".
+const WHEN_TAIL = /[,;]?\s+(?:(?:on|in|only|any|every|for|and|but|the)\s+)*(?:week ?ends?|week ?days?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|mornings?|afternoons?|evenings?|nights?|any ?time)\b.*$/i;
+// "After 7" and "before 12" that are the edges of the parts of the day are already in the times. Anything else can't be kept.
+const CLOCK = /\b(?:after|from|before|until|till|by|around|at)\s+(\d{1,2})(?::\d{2}|\.\d{2})?\s*(am|pm)?\b/gi;
+function clockNote(text, slots) {
+  const edges = new Set(slots.flatMap(s => { const { from, to } = partOf(s); return [from, to, from % 12, to % 12]; }));
+  const odd = [...String(text).matchAll(CLOCK)].find(x => !edges.has(x[2]?.toLowerCase() === 'pm' && +x[1] < 12 ? +x[1] + 12 : +x[1]) || /[:.]\d/.test(x[0]));
+  return odd ? ` I can\u2019t keep \u201c${odd[0].trim()}\u201d as a rule, so check the time on each deal.` : '';
+}
+// A message that sets a place and names times sets both, even if only the place was read.
+function withTimes(asks, text) {
+  if (!asks.some(a => a.type === 'place') || asks.some(a => a.type === 'times')) return asks;
+  const place = asks.find(a => a.type === 'place'), rest = place.spot ? String(text).replace(place.spot, ' ') : String(text);
+  return TIMEY.test(rest) && slotsIn(rest).length ? [...asks, { type: 'times', text: rest, said: text }] : asks;
+}
 function slotsIn(text) {
   const t = text.toLowerCase();
   const out = [];
@@ -165,8 +180,9 @@ function readOne(raw) {
   if (/\b(?:price|drop|lower|reduce|cut|sell|mark)\b/.test(low) && (amount || /\d\s?%/.test(low)) && !neg) return { type: 'price', amount };
   if (/\bdrop\b.*\bprice\b/.test(low) && !neg) return { type: 'price', amount: null };
   if (/\b(?:my|at the|the) door\b|\bat my (?:place|home|house)\b/.test(low) && !neg) return { type: 'place', place: 'door' };
+  // "Meet at Bishan MRT, weekday evenings after 7": the times are an ask of their own (see withTimes).
   const spot = t.match(/\b(?:meet|pick ?ups?|collect(?:ion)?|hand ?over)\b(?: (?:them|up|people|is|only|always))* (?:at|outside|by|near)\s+(.+)$/i);
-  if (spot && !neg) return { type: 'place', place: 'meet', spot: spot[1].replace(/[.!\s]+$/, '') };
+  if (spot && !neg) return { type: 'place', place: 'meet', spot: spot[1].replace(WHEN_TAIL, '').replace(/[.!,\s]+$/, '') };
   if (/\b(?:in public|public place)\b/.test(low) && !neg) return { type: 'place', place: 'meet' };
   if (TIMEY.test(low)) return { type: 'times', text: t };
   if (/^(?:S?\$|sgd)?\s*[\d,.]+\s*(?:sgd|dollars?|bucks)?[.!]?$/i.test(t)) return { type: 'amount', amount };
@@ -345,7 +361,7 @@ function act(m, who, a, ctx) {
       m.setPrefs(who, { slots: next });
       // A time already on a deal stays put.
       const old = my.deals.filter(d => ['pickup', 'confirmed'].includes(d.state) && !d.collected && d.pickup?.slot && !next.includes(d.pickup.slot));
-      return { text: `Done. I\u2019ll only offer those times from now on.${old.length ? ` ${titleOf(m, old[0])} still says ${m.sayDay(old[0].pickup)}. If that no longer suits you, suggest another time on the deal.` : ''}`, changes: [changed(`Pickups: ${sayTimes(next)}`, { kind: 'prefs', was: { slots: now }, now: { slots: next } })], links: links(old.slice(0, 1)) };
+      return { text: `Done. I\u2019ll only offer those times from now on.${clockNote(said, next)}${old.length ? ` ${titleOf(m, old[0])} still says ${m.sayDay(old[0].pickup)}. If that no longer suits you, suggest another time on the deal.` : ''}`, changes: [changed(`Pickups: ${sayTimes(next)}`, { kind: 'prefs', was: { slots: now }, now: { slots: next } })], links: links(old.slice(0, 1)) };
     }
     case 'place': {
       if (!['door', 'meet'].includes(a.place)) return null;
@@ -545,7 +561,8 @@ async function send(m, who, b, { llm, current = () => m } = {}) {
   const bare = readRules(text)[0]?.type === 'amount' && need;
   // The agent's own buttons are worded for the rules, so they never need a model to read them back.
   const tapped = yes || (last?.from === 'agent' && last.choices?.some(c => c.text === text));
-  const asks = (bare || tapped ? null : await readAI(llm, m, who, text, about, talk)) || rules();
+  let asks = (bare || tapped ? null : await readAI(llm, m, who, text, about, talk)) || rules();
+  asks = withTimes(asks, text);
   if (current() !== m) throw new MarketError(409, 'started_afresh', 'The market started afresh. Say that again.');
   // Amounts may come from this message, or from the one before when the agent just asked something.
   const said2 = [text, ...(last?.from === 'agent' ? talk.filter(x => x.from === 'me').slice(-1).map(x => x.text) : [])].join('\n');

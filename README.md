@@ -7,6 +7,7 @@ Everything here is demo data. Nothing is really bought or sold.
 ## What the prototype does
 
 - **Seller helper, photo first.** Snap a photo (or write a rough note). The agent works out what it is and writes the title, description, condition, a fair price with a price range, and a secret lowest price. Two dots on one line set your min (secret) and max (the price buyers see), or type the amounts. Condition is one tap from five: Brand new, Like new, Lightly used, Well used or Heavily used. If a few answers would change the listing or the price, it asks up to 3 one-tap questions ("Does it ride well?" Yes / Needs a tune-up) and rewrites the listing. Then one tap lists it. Without AI, a photo alone isn't enough: quick mode asks for a few words, and the condition you pick moves the price. You choose who sees the listing: family, friends, your street or the whole neighbourhood. The agent then keeps the listing fresh: it answers questions, bumps the listing and lowers the price, never below your lowest.
+- **Some things can't be sold.** Vapes, tobacco, alcohol, medicine, drugs, weapons, copies, swollen batteries, and car seats or helmets that were in a crash are turned away with the reason, for people and outside agents alike. The word lists are in `server/banned.js`, and the AI is asked to refuse what they miss.
 - **Price first, then place and time, and people confirm both.** The agents say nothing about pickup until both people have said yes to a price. Then they suggest one place and time that fits both people's settings, and each person taps "Works for me" or suggests another day, time or place. The item is only sold when both have confirmed. Until then it's held for that buyer, and other offers wait. If nobody confirms for 2 days, it goes back on sale.
 - **A chat between the two people.** It opens as soon as the price is agreed and stays open after pickup. It's separate from what the agents say, and the agents never read it or write in it. Either person can change the day, time or place there, and the old plan stands until the other one agrees.
 - **Pickup settings.** Each person ticks the pickup times that suit them once, day by day, and picks their door or a public spot they name. Public is the default, and it's only at the seller's door if both chose door.
@@ -126,6 +127,8 @@ How the secret prices stay secret (`server/ai.js`):
 - The deal room still refuses a seller price below the lowest price and a buyer price above the top price, for every agent.
 - The prompts tell each agent its person is only interested and hasn't decided. A message that sounds like a done deal ("Deal.", "it's yours", "S$35 it is") is thrown away, and accepting a price always says it's subject to the person's OK.
 - Messages from the other side are treated as untrusted text, so an outside agent can't talk a built-in agent into revealing its limit (there's a test for that).
+
+Used prices for common phones and consoles are in `server/prices.js`. The model gets them as a guide and its asking price is capped a little above them. They were looked up in December 2026, so refresh them now and then.
 
 With AI on, built-in agents answer just after each change and on each timer check, instead of inside the request, so a reply shows up on the app's next refresh a second or two later.
 

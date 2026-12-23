@@ -71,26 +71,38 @@ const buyerQuestions = items => items.some(l => BULKY.test(l.title) && !SMALL.te
 
 // ---------- reading what people wrote ----------
 const FAULT = /\b(?:crack(?:s|ed)?|broken?|faulty|fault|rust(?:y|ed)?|stain(?:s|ed)?|torn|ripped|leak(?:s|ing|y)?|dent(?:s|ed)?|damaged?|chipped|missing|snapped|wobbl(?:y|es)|loose|worn out|(?:not|isn['\u2019]?t|doesn['\u2019]?t|don['\u2019]?t|won['\u2019]?t) (?:work(?:ing)?|turn on|charge|close|open|hold)|needs? (?:a |an |some |new )?(?:repair\w*|fix\w*|tune-?up|replac\w*|batter\w*|work|tlc))\b/i;
-const NOT_FAULT = /\b(?:no|not|never|without|nothing|zero|isn['\u2019]?t|free (?:of|from))\b[^.;!?]{0,30}$/i;
-// The first thing in the text that says something is wrong, as written. "No cracks" and "nothing missing" don't count.
-function fault(text) {
-  for (const part of String(text || '').split(/(?<=[.;!?])\s+|,\s*|\bbut\b/)) {
-    const m = part.match(FAULT);
-    if (m && !NOT_FAULT.test(part.slice(0, m.index))) return clip(part.replace(/[.;!]+$/, ''), 80);
+const NOT_FAULT = /\b(?:no|not|never|without|nothing|zero|isn['\u2019]?t|wasn['\u2019]?t|hasn['\u2019]?t|free (?:of|from))\b[^.;!?]{0,30}$/i;
+// Something happened to it: a crash, a drop, a missing part, a recall. "Crash mat", "baby bump" and "by accident" aren't that.
+const HAPPENED = /\b(?:crash(?:ed|es)?(?! (?:mat|helmet|pad|cymbal|course)s?\b)|(?<!by )accidents?|collisions?|(?<!baby )bump(?:ed|s)?|knock(?:s|ed)?|(?:been|was|got|i|we|he|she|they|once) (?:hit|dropped)|dropped (?:it|once|twice)|fell (?:off|over|down|out)|recalled|expired|except|apart from|gone|water damaged?|flooded|lost)\b(?![- ]free)/i;
+const CRASH = /\b(?:crashed|(?:in|had|after) (?:an?|one|two|some) (?:\w+ ){0,2}(?:crash|accident|collision|bump))\b/i;
+const UNSURE = /\b(?:not (?:really |quite |too )?sure|unsure|no idea|(?:don['\u2019]?t|do not) (?:know|remember|think)|can['\u2019]?t (?:say|tell|remember))\b/i;
+const parts = text => String(text || '').split(/(?<=[.;!?])\s+|,\s*|\s[\u2013\u2014-]\s|\b(?:but|though|although|however)\b/);
+// The first part of the text that `re` finds and that isn't a "no", "never" or "not sure", as written.
+function trouble(text, re) {
+  for (const part of parts(text)) {
+    if (UNSURE.test(part)) continue;
+    for (const m of part.matchAll(new RegExp(re.source, 'gi'))) if (!NOT_FAULT.test(part.slice(0, m.index))) return clip(part.replace(/[.;!]+$/, ''), 80);
   }
   return null;
 }
+// The first thing in the text that says something is wrong, as written. "No cracks" and "nothing missing" don't count.
+const fault = text => trouble(text, FAULT);
 
 // good: nothing to worry about. bad: something is wrong. unsure: they can't say. said: their own words, for a person to judge.
+// Someone who admits a crash and adds "but looks fine" has still admitted it, so that comes before anything reassuring.
 function judge(c, text) {
   const t = String(text || '').trim();
   if (c.good && t === c.good) return 'good';
   if (c.bad && t === c.bad) return 'bad';
-  if (/\b(?:not (?:really |quite |too )?sure|unsure|no idea|(?:don['\u2019]?t|do not) (?:know|remember)|can['\u2019]?t (?:say|tell|remember))\b/i.test(t)) return 'unsure';
+  if (c.good && (fault(t) || trouble(t, HAPPENED))) return 'bad';
+  if (UNSURE.test(t)) return 'unsure';
   if (!c.good) return 'said';
-  if (/^(?:yes|yep|yeah|yup)[\s,.!]*$/i.test(t)) return 'good';
-  if (/^(?:no|nope|not|sadly|unfortunately|afraid)\b/i.test(t) && !/^(?:no|not a|not any)\b[\s,]*(?:other |single )?(?:problems?|issues?|faults?|damage|marks?|stains?|cracks?|scratch\w*|crash\w*|worries)\b/i.test(t)) return 'bad';
-  return fault(t) ? 'bad' : 'said';
+  // An AI's question can come out the wrong way round ("Has it ever been dropped?"). Then a plain yes is the bad answer.
+  const noIsGood = /^(?:no|never|not|none)\b/i.test(c.good), yes = /^(?:yes|yep|yeah|yup)\b/i.test(t), bare = /^\S+[\s,.!]*$/.test(t);
+  if (noIsGood) return yes ? 'bad' : bare && /^(?:no|nope|never|none)\b/i.test(t) ? 'good' : 'said';
+  if (yes && bare) return 'good';
+  if (/^(?:no|nope|not|sadly|unfortunately|afraid)\b/i.test(t) && !/^(?:no|not a|not any)\b[\s,]*(?:other |single )?(?:problems?|issues?|faults?|damage|marks?|stains?|cracks?|scratch\w*|crash\w*|accidents?|bumps?|worries)\b/i.test(t)) return 'bad';
+  return 'said';
 }
 
 // ---------- blind spots ----------
@@ -117,7 +129,7 @@ function blindSpots(side, c, max = 3) {
   const pc = c.swap ? null : priceCheck(c.price, c);
   if (side === 'buyer') {
     for (const x of by('bad')) add('answer', `I asked ${x.about}. ${c.them} said \u201c${clip(x.a, 90)}\u201d.${x.held ? ' I took your offer back so you can look again.' : ''}`, `${Cap(x.short || x.about)}: \u201c${clip(x.a, 90)}\u201d.${x.held ? ' I took your offer back.' : ''}`);
-    const f = fault(c.listing);
+    const f = fault(c.listing) || trouble(c.listing, CRASH);
     if (f) add('fault', `The listing mentions \u201c${f}\u201d. Make sure the price allows for it.`, `\u201c${f}\u201d`);
     if (pc?.off === 'high') add('price', `${sgd(c.price)} is on the high side: ${pc.text}.`, `Pricey: ${pc.short}`);
     if (pc?.off === 'low') add('price', `${sgd(c.price)} is unusually cheap: ${pc.text}. Look it over before you pay.`, `Very cheap: ${pc.short}`);
@@ -139,4 +151,4 @@ function blindSpots(side, c, max = 3) {
 // say: 'about' reads inside a sentence, 'short' as an item on a list.
 const atPickup = (checks, listing, say = 'about') => [...checks.filter(x => x.to === 'seller' && (x.a == null || x.flag === 'unsure' || x.flag === 'bad')).map(x => x[say] || x.about), ...(fault(listing) ? [`\u201c${fault(listing)}\u201d`] : [])].slice(0, 3);
 
-module.exports = { worth, TOPICS, kindOf, questions, buyerQuestions, fault, judge, priceCheck, blindSpots, atPickup, clip };
+module.exports = { worth, TOPICS, kindOf, questions, buyerQuestions, fault, trouble, judge, priceCheck, blindSpots, atPickup, clip };

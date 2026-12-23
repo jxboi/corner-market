@@ -702,9 +702,33 @@ async function serverAI(path,body){
 const COND_K={'Brand new':1.4,'Like new':1.2,'Lightly used':1,'Well used':.8,'Heavily used':.6},CONDS=Object.keys(COND_K);
 const COND_Q={q:'What condition is it in?',options:CONDS};
 const CATS=()=>[...new Set(CATALOG.map(c=>c.cat))];
+// A price the seller typed is theirs to set: "bench, S$50", "selling for 50 dollars", "lowest S$40". What they paid
+// for it, or what it costs new, isn't one. `rest` is the note without it, so the listing never repeats an old price.
+const MONEY=/((?:[a-z'\u2019]+[ :]+){0,4})(?:(?:\bS\$|\bSGD|\$)\s?(\d[\d,]*(?:\.\d+)?)(?![\d.]*\s?(?:each|per)\b)|\b(\d[\d,]*(?:\.\d+)?)\s?(?:sgd|dollars?|bucks)\b)/gi;
+const NOT_ASKING=/\b(?:bought|paid|cost|costs|costed|was|were|originally|original|retails?|rrp|new|worth|value|valued|usual|usually|spent|repair|repairs|replace|replacement|fix|deposit|delivery)\b/i,LOWEST=/\b(?:min|minimum|lowest|least|below|under|less than|floor)\b/i;
+function notedPrice(note){
+ let price=0,floor=0;
+ const rest=note.replace(MONEY,(all,before,a,b)=>{
+  const n=Math.round(+(a||b).replace(/,/g,''));
+  if(!(n>0)||n>100000||NOT_ASKING.test(before))return all;
+  if(LOWEST.test(before)){if(floor)return all;floor=n;}else{if(price)return all;price=n;}
+  return before.replace(/(?:\b(?:asking|price|priced|selling|sell|sale|going|yours|for|at|is|only|just|about|around|want|wanting|looking|i|i'm|my|the|not|no|nothing|accept|will|won't|take|go|or|lower|than|min|minimum|lowest|at|least|below|under|less|floor)\b[ :]*)+$/i,'');
+ }).replace(/\s*\b(?:o\.?n\.?o|o\.?b\.?o|neg|negotiable|firm)\b\.?/gi,m=>price?'':m).replace(/\s+([,.])/g,'$1').replace(/([,.])(?:\s*[,.])+/g,'$1').replace(/^[\s,.]+|[\s,]+$/g,'').replace(/^for (?:my |the |a |an )?/i,'').replace(/ {2,}/g,' ');
+ return{price,floor:floor&&(!price||floor<=price)?floor:0,rest:price||floor?rest:note};
+}
+const asTyped=(v,t)=>{
+ if(t.price)Object.assign(v,{price:t.price,floor:t.floor||Math.round(t.price*.75)});
+ else if(t.floor)Object.assign(v,{floor:t.floor,price:Math.max(v.price,t.floor)});
+ return v;
+};
+async function agentDescribe(note,floor,imgBlob,answers=[]){
+ const t=notedPrice(note||''),v=await writeListing(note,floor,imgBlob,answers,t);
+ return v&&v.title?asTyped(v,t):v;
+}
 // Photo first: a photo, a note, or both. Returns a draft with a price range and up to 3 one-tap questions,
 // or null if there's nothing to go on (a photo alone with no AI on this view).
-async function agentDescribe(note,floor,imgBlob,answers=[]){
+async function writeListing(note,floor,imgBlob,answers,typed){
+ if(typed.floor)note=typed.rest||note; // the lowest price is secret: it never gets near the public listing
  const g=guess(note);
  const sv=await serverAI('/api/agent/describe',{note,floor:floor||undefined,img:imgBlob?imgURL:undefined,categories:CATS(),answers:answers.length?answers:undefined});
  if(sv&&sv.say&&(sv.no||!note))return sv;
@@ -729,6 +753,7 @@ Reply with JSON only: {"title":string,"description":string,"category":string,"co
  }
  if(!note)return null;
  // fallback: simple rules
+ note=typed.rest||note;
  const parts=note.split(/[,.\n]/).map(x=>x.trim()).filter(Boolean);
  // A very short first clause ("camping tent") makes a thin title, so add the next one.
  const head=parts.length>1&&parts[0].split(/\s+/).length<3?parts.slice(0,2):parts.slice(0,1);
@@ -740,7 +765,7 @@ Reply with JSON only: {"title":string,"description":string,"category":string,"co
  const c=answers.find(a=>a.q===COND_Q.q),cond=c?.a||CONDS.find(x=>note.toLowerCase().includes(x.toLowerCase()))||'Lightly used';
  const price=Math.max(1,Math.round(g.price*COND_K[cond]));
  const desc=`${title}${rest?', '+rest:''}.${c?' Condition: '+cond.toLowerCase()+'.':''}`;
- return{title,desc,cat:g.cat,cond,price,low:Math.round(price*.8),high:Math.round(price*1.2),floor:floor||Math.round(price*.75),reason:`Similar ${g.cat.toLowerCase()} go for about ${sgd(price)} round here.`,kw,qs:[],by:'quick mode'};
+ return{title,desc,cat:g.cat,cond,price,...(typed.price&&g.cat==='Other'?{}:{low:Math.round(price*.8),high:Math.round(price*1.2)}),floor:floor||Math.round(price*.75),reason:`Similar ${g.cat.toLowerCase()} go for about ${sgd(price)} round here.`,kw,qs:[],by:'quick mode'};
 }
 
 async function agentParseWant(text){

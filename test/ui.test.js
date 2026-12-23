@@ -235,6 +235,8 @@ test('editing a listing: the same two dots and boxes, room for a typed price, an
   await p.locator('#ePrice').blur();
   assert.equal(await v('eSlide'), 60);
   const end = await p.getAttribute('#eSlide', 'max');
+  // The item page slides up as it opens: measure the dot once it has stopped moving.
+  await p.waitForFunction(() => { const y = document.getElementById('eSlide').getBoundingClientRect().top, same = y === window.lastY; window.lastY = y; return same; }, null, { polling: 100 });
   const c = await p.evaluate(() => { const r = document.getElementById('eSlide'), b = r.getBoundingClientRect(); return { x: b.left + 17 + (b.width - 34) * (r.value - r.min) / (r.max - r.min), y: b.top + b.height / 2 }; });
   await p.mouse.move(c.x, c.y); await p.mouse.down(); await p.mouse.move(c.x - 400, c.y, { steps: 6 }); await p.mouse.up();
   assert.deepEqual([await v('eSlide'), await v('ePrice'), await v('eFloor')], [8, 8, 8], 'it stops at the min');
@@ -425,7 +427,7 @@ test('seller: a question left for later shows on one buyer\u2019s card, and one 
 test('seller: buyers\u2019 questions come once, right after listing, and never again in a deal', { skip }, async () => {
   const p = await phone('you');
   await tab(p, 'sell');
-  await p.fill('#note', 'Mountain bike, blue, 16 gears, used, S$60');
+  await p.fill('#note', 'Mountain bike, blue, 16 gears, used, S$45');
   await p.click('#describe');
   await p.waitForSelector('#publish', { timeout: 10000 });
   assert.equal(await p.locator('#dCompete, #dAuto').count(), 0);
@@ -968,6 +970,35 @@ test('on a phone: the top edge is one fixed strip in the page\u2019s colour, so 
   await check('checking a listing', 'poster'); await shot(p, 'top-edge-draft');
   await tab(p, 'buy'); await check('Around, mid-draft');
   await tab(p, 'sell'); await p.click('#discard'); await check('after starting again');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('seller, AI off: a price typed in the note is the price, and a lowest stays secret', { skip }, async () => {
+  const p = await phone('you');
+  await tab(p, 'sell');
+  const draft = async note => {
+    await p.fill('#note', note); await p.click('#describe'); await p.waitForSelector('#publish');
+    const v = { price: +await p.inputValue('#dPrice'), floor: +await p.inputValue('#dFloor'), title: await p.textContent('#pvTitle'), desc: await p.textContent('#pvDesc') };
+    return v;
+  };
+  const again = async () => { await p.click('#discard'); await p.waitForSelector('#note', { state: 'visible' }); };
+  const is = async (note, price, floor, title) => { const v = await draft(note); assert.deepEqual([v.price, v.floor, v.title], [price, floor, title], note); await again(); return v; };
+  await is('Walnut bench, solid, S$50', 50, 38, 'Walnut bench, solid');
+  await is('Mountain bike, blue, 16 gears, S$60 neg', 60, 45, 'Mountain bike, blue');
+  await is('Piano S$1,200. Must collect', 1200, 900, 'Piano, Must collect');
+  await is('desk lamp with shade, bought for S$200, asking 80 dollars', 80, 60, 'Desk lamp with shade');
+  await is('I want S$30 for my reading lamp', 30, 23, 'Reading lamp');
+  // Money that isn't an asking price changes nothing, and neither do other numbers.
+  const plain = await draft('Oddly shaped vase'); await again();
+  for (const n of ['Oddly shaped vase, paid S$300', 'Oddly shaped vase, 20 inch']) { const v = await draft(n); assert.equal(v.price, plain.price, n); await again(); }
+  // The lowest price is for the agent only: buyers never see it.
+  const v = await draft('Velvet armchair, selling for S$120, lowest S$90');
+  assert.deepEqual([v.price, v.floor], [120, 90]); assert.doesNotMatch(v.title + v.desc, /90|120|lowest/i);
+  await p.click('#publish');
+  await p.waitForSelector('#mine [data-open][aria-label^="Velvet armchair"]');
+  const seen = (await as('alex', 'GET', '/api/view')).listings.find(l => /^Velvet armchair/.test(l.title));
+  assert.equal(seen.price, 120); assert.doesNotMatch(JSON.stringify(seen), /\b90\b|lowest/i);
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });

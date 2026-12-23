@@ -88,3 +88,21 @@ test('photo first: one photo, two taps to answer, one tap to list', { skip }, as
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('AI on: a price and a lowest typed in the note are the seller\u2019s, and the lowest never reaches the model', { skip }, async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => localStorage.setItem('cm-as', 'you'));
+  const p = await ctx.newPage(), n = calls.length;
+  await p.goto(base + '/'); await p.waitForSelector('#asWrap:not([hidden])', { state: 'attached' });
+  await p.click('nav [data-tab=sell]');
+  await p.fill('#note', 'kids bike, blue, asking S$55, lowest S$47'); await p.click('#describe');
+  await p.waitForSelector('#publish');
+  assert.deepEqual([await p.inputValue('#dPrice'), await p.inputValue('#dFloor')], ['55', '47'], 'not the model\u2019s S$40 and S$30');
+  assert.match(await p.textContent('#pvRange'), /S\$35.S\$50/, 'the model\u2019s fair range still shows');
+  // Answering a question writes the listing again, and still leaves the price alone.
+  await p.click('[data-qa="Needs a tune-up"]');
+  await p.waitForFunction(() => /tune-up/.test(document.querySelector('#pvTitle').textContent));
+  assert.deepEqual([await p.inputValue('#dPrice'), await p.inputValue('#dFloor')], ['55', '47']);
+  assert.ok(calls.length > n); for (const c of calls.slice(n)) assert.doesNotMatch(c.text, /47/);
+  await ctx.close();
+});

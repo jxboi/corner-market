@@ -13,7 +13,7 @@ try { ({ chromium } = require('playwright')); } catch (e) { /* not installed */ 
 const skip = chromium ? false : 'Playwright is not installed';
 
 // The fake model: from a photo it "sees" a kids bike and asks two questions; with answers it reprices.
-const calls = [];
+const calls = []; let blind = false; // blind: it can't tell what's in the photo
 const fake = http.createServer((req, res) => {
   let body = '';
   req.on('data', c => body += c);
@@ -24,7 +24,7 @@ const fake = http.createServer((req, res) => {
     const hasImage = Array.isArray(user) && user.some(x => x.type === 'image_url');
     calls.push({ text, hasImage });
     let out = {};
-    if (/selling agent/.test(b.messages[0].content)) {
+    if (/selling agent/.test(b.messages[0].content) && !(blind && /only sent a photo/.test(text))) {
       out = /answered/.test(text)
         ? { title: 'Blue kids bike, 20 inch, needs a tune-up', description: 'Blue kids bike with 20 inch wheels. Rides, but needs a tune-up.', category: 'Bikes', condition: 'Needs a tune-up', price: 30, priceLow: 25, priceHigh: 35, floor: 22, priceReason: 'Kids bikes needing work go for S$25-S$35 locally.', keywords: ['bike', 'kids'], questions: [] }
         : { title: 'Blue kids bike, 20 inch', description: 'Blue kids bike with 20 inch wheels.', category: 'Bikes', condition: 'Used', price: 40, priceLow: 35, priceHigh: 50, floor: 30, priceReason: 'Similar kids bikes sell for S$35-S$50 round here.', keywords: ['bike', 'kids'],
@@ -105,4 +105,19 @@ test('AI on: a price and a lowest typed in the note are the seller\u2019s, and t
   assert.deepEqual([await p.inputValue('#dPrice'), await p.inputValue('#dFloor')], ['55', '47']);
   assert.ok(calls.length > n); for (const c of calls.slice(n)) assert.doesNotMatch(c.text, /47/);
   await ctx.close();
+});
+
+test('from the chat: a photo is written up at once, and a few words help when it can\u2019t tell what it is', { skip }, async () => {
+  const { market } = require('../server/server');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p = await ctx.newPage(), errors = []; p.on('pageerror', e => errors.push(e.message));
+  await p.goto(`${base}/?as=tom#chat`); await p.waitForSelector('#talk .msg');
+  const send = () => p.setInputFiles('#sayPic', { name: 'bike.png', mimeType: 'image/png', buffer: PNG }), n = market.s.listings.length;
+  blind = true; await send(); await p.waitForSelector('#talk >> text=can\u2019t tell what this is');
+  assert.equal(await p.locator('.wrote').count(), 0);
+  await p.fill('#sayT', 'kids bike, blue'); await p.click('#say button'); await p.waitForSelector('.wrote >> text=Blue kids bike');
+  assert.ok(calls.at(-1).hasImage, 'the photo went along with the words'); assert.match(calls.at(-1).text, /kids bike, blue/);
+  blind = false; await p.click('[data-check]'); await p.click('#discard'); await p.click('nav [data-tab=chat]');
+  await send(); await p.waitForSelector('.wrote >> text=Blue kids bike'); assert.equal(market.s.listings.length, n);
+  assert.deepEqual(errors, []); await ctx.close();
 });

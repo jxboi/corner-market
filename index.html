@@ -13,7 +13,7 @@
 :root{--sep:color-mix(in srgb,var(--mute) 28%,transparent);color-scheme:light dark;
 --ink:light-dark(#141a3c,#f3f4ff);--mute:light-dark(#565d80,#a9afd0);--bg:light-dark(#fff,#12152b);--card:light-dark(#fff,#1d2140);--line:light-dark(#d5d9ea,#383e68);--soft:light-dark(#eef1fb,#282d52);
 --key:light-dark(#2340e8,#5468ff);--link:light-dark(#2340e8,#a9b5ff);--hot:#ff5436;--dark:#141a3c;
---pink:light-dark(#ffb3cf,#4b1c38);--butter:light-dark(#ffd84a,#574000);--sky:light-dark(#a9d5ff,#143a63);--cobalt:light-dark(#2340e8,#1b2fa8);
+--pink:light-dark(#ffb3cf,#4b1c38);--butter:light-dark(#ffd84a,#574000);--sky:light-dark(#a9d5ff,#143a63);--cobalt:light-dark(#2340e8,#1b2fa8);--mint:light-dark(#a8e6c8,#124534);
 --t-k:#2340e8;--t-t:#ff6a4d;--t-b:#ffd84a;--t-p:#ffb3cf;--t-m:#8ddcb6;--t-s:#a9d5ff;
 --d:'Sofia Sans Extra Condensed','Arial Narrow',Impact,sans-serif;--f:'Sofia Sans',system-ui,sans-serif;
 --navh:66px;--safe:env(safe-area-inset-bottom,0px)}
@@ -23,7 +23,7 @@
 html{background:var(--field,var(--pink))}
 html:has(dialog[open]){overflow:hidden}
 body{--field:var(--pink);margin:0;min-height:100dvh;--page:var(--field);background:var(--page);color:var(--ink);font:400 17px/1.45 var(--f);overflow-x:clip}
-body[data-tab=sell]{--field:var(--butter)}body[data-tab=deals]{--field:var(--sky)}body[data-tab=open]{--field:var(--cobalt)}
+body[data-tab=sell]{--field:var(--butter)}body[data-tab=deals]{--field:var(--sky)}body[data-tab=open]{--field:var(--cobalt)}body[data-tab=chat]{--field:var(--mint)}
 /* a room is its colour all the way down; pages of plain reading and form filling stay plain */
 body[data-tab=open],body.drafting{--page:var(--bg)}
 h1,h2,h3,p{margin:0}
@@ -88,7 +88,7 @@ header{position:absolute;inset:0 0 auto;z-index:3;padding:calc(10px + env(safe-a
 .who{width:48px;padding:0;background:var(--dark);color:#fff;border-radius:50%;font:800 18px var(--f)}
 body[data-tab=open] header{color:#fff}body.drafting header{color:#141a3c}body[data-tab=open] .brand .ag{--c:#ffb3cf}
 /* the three rooms, each painted its own colour */
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,1fr);background:var(--page);padding-bottom:var(--safe)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--page);padding-bottom:var(--safe)}
 /* the bar is the page's own colour, and what scrolls under it fades out instead of being cut off */
 nav.tabs::before{content:'';position:absolute;inset:auto 0 100%;height:28px;background:linear-gradient(to top,var(--page),transparent);pointer-events:none}
 nav.tabs button{display:grid;place-items:center;align-content:center;gap:1px;height:var(--navh);padding:0;border-radius:0;background:none;color:color-mix(in srgb,var(--ink) 78%,var(--page));font:700 13px/1.2 var(--f);position:relative;isolation:isolate}
@@ -261,7 +261,6 @@ form.watch label{margin:0}form.watch input{width:86px}
 .sees{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;color:var(--mute);margin:4px 0 0}.sees:empty{display:none}.sees span{flex:1;display:flex;gap:6px;align-items:center}.sees .link{width:auto;margin:0;flex:none;min-height:40px}
 .who-r{display:flex;align-items:center;gap:6px;min-height:54px;padding:4px 12px 4px 16px}.who-r>span{flex:1;display:flex;align-items:center;gap:10px;min-width:0}.who-r b{font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis}.who-r .ag{--z:26px;flex:none}.who-r button{min-height:40px;padding:6px 11px;font-size:15px;border-radius:10px;background:var(--soft);color:var(--ink)}.who-r button[aria-pressed=true]{background:var(--ink);color:var(--card)}
 #circle summary{padding:0 16px;min-height:54px;font-size:17px;color:var(--link)}#circleWrap{scroll-margin-top:76px}#circleWrap .hint{margin:7px 16px 0}
-#hello{margin:18px 14px 6px;max-width:640px}.hi{display:flex;gap:14px;align-items:center;margin:0 4px 14px}.hi .ag{--z:58px;flex:none}.hi p{margin-top:4px;line-height:1.35}
 .opts>summary{justify-content:center;min-height:48px;margin-top:4px;font-size:16px;color:var(--ink)}.opts[open]{padding-bottom:4px}.opts>.decide.or{margin-top:2px}.fold[open]>summary::after,.opts[open]>summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
 .decide.or{margin-top:8px;flex-wrap:wrap}.decide.or .ghost{flex:1 1 auto;padding-inline:10px;white-space:nowrap}
 .viabtn:not([open]),.viabtn>summary{display:none}
@@ -356,12 +355,23 @@ dialog[open]{animation:up .28s cubic-bezier(.2,.9,.3,1)}@keyframes up{from{trans
 .tg{display:grid;place-items:center;text-decoration:none;margin-top:10px}
 /* talking to your own agent */
 .bar>div{display:flex;gap:8px;align-items:center}
-.talk{width:48px;padding:0;background:var(--card);border-radius:50%;display:grid;place-items:center}.talk svg{width:30px;height:30px}
-#chat,#pchat{height:var(--vvh,100dvh);margin:0;overflow:hidden}
-#chat[open],#pchat[open]{display:flex;flex-direction:column}
-#chat .top,#pchat .top{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 8px 10px 18px;border-bottom:1px solid var(--line)}
-#chat .top .ag,#pchat .top .ag{--z:32px}#chat .top h2,#pchat .top h2{flex:1;font:750 20px/1.2 var(--f);outline:0}
-#chat .top button,#pchat .top button{background:none;color:var(--link);padding:8px 12px;font-size:17px}
+/* a page of its own: the talk scrolls, the box to type in stays put just over the menu, or over the keyboard */
+#tab-chat{position:fixed;inset:0 0 auto;height:var(--vvh,100dvh);background:var(--field);padding-bottom:calc(var(--navh) + var(--safe))}
+#chat{display:flex;flex-direction:column;height:100%;max-width:720px;margin:auto}
+#chat .top{display:flex;align-items:center;gap:10px;min-height:48px;margin:calc(12px + env(safe-area-inset-top)) 74px 6px 16px}
+#chat .top .ag{--z:38px}#chat h1{font:750 20px/1.2 var(--f);letter-spacing:0}
+#chat .msg:not(.mine) p,#chat .did>div:not(.chips),#chat .chips button,#chat #say input{background:var(--card)}#chat .did>div:not(.chips){border-color:transparent}
+#chat #say{border:0;padding:8px 12px 10px;align-items:center}#chat #aboutWhat{color:var(--ink)}
+#say .pic{flex:none;width:48px;height:48px;margin:0;border-radius:50%;background:var(--card);color:var(--link);display:grid;place-items:center;cursor:pointer}#say .pic:focus-within{outline:3px solid var(--key);outline-offset:2px}
+#say .pic svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.msg p img{display:block;width:min(200px,48vw);max-height:220px;object-fit:cover;border-radius:12px;margin:3px -6px 8px}
+.wrote{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:18px;padding:10px;max-width:400px}.wrote .th{flex:none}.wrote b{display:block;font-size:17px;line-height:1.2}.wrote>div:not(.th){flex:1}.wrote button{flex:none;padding-inline:16px}
+body[data-tab=chat] nav.tabs::before{display:none}body.typing nav.tabs{display:none}body.typing #tab-chat{padding-bottom:0}
+#pchat{height:var(--vvh,100dvh);margin:0;overflow:hidden}
+#pchat[open]{display:flex;flex-direction:column}
+#pchat .top{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 8px 10px 18px;border-bottom:1px solid var(--line)}
+#pchat .top h2{flex:1;font:750 20px/1.2 var(--f);outline:0}
+#pchat .top button{background:none;color:var(--link);padding:8px 12px;font-size:17px}
 #talk,#ptalk{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:12px;overscroll-behavior:contain}
 #talk .msg p,#ptalk .msg p{white-space:pre-line;overflow-wrap:anywhere}#talk>:first-child,#ptalk>:first-child{margin-top:auto}
 /* two people talking: no agents' faces, the time under each message, and pickup changes in between */
@@ -396,7 +406,7 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
 .toast{position:fixed;inset:auto auto calc(var(--navh) + var(--safe) + 14px) 50%;transform:translateX(-50%);margin:0;border:0;background:#141a3c;color:#fff;padding:14px 20px;border-radius:18px;font-weight:650;font-size:16px;width:max-content;max-width:min(92vw,480px);box-shadow:0 6px 24px #0005;z-index:9}
 @media(min-width:760px){
  :root{--navh:0px}
- nav.tabs{position:absolute;inset:14px auto auto 50%;transform:translateX(-50%);width:360px;border-radius:18px;overflow:hidden;background:var(--card)}nav.tabs::before{display:none}
+ nav.tabs{position:absolute;inset:14px auto auto 50%;transform:translateX(-50%);width:460px;border-radius:18px;overflow:hidden;background:var(--card)}nav.tabs::before{display:none}
  body:not(.drafting) nav.tabs [aria-selected=true]::before{background:var(--mine)}
  nav.tabs button{height:52px;display:flex;justify-content:center;align-items:center;gap:8px;font-size:16px}nav .n{position:static}
  nav.tabs button::before{inset:4px;border-radius:14px}
@@ -413,7 +423,7 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  #item[open]{width:min(1040px,94vw);height:min(720px,92dvh);display:grid;grid-template-columns:1fr 1fr;align-content:start}
  .xw{grid-column:1/-1}.pics{position:sticky;top:0;height:min(720px,92dvh);display:flex;flex-direction:column;background:var(--soft)}.pics .poster{flex:1;height:auto;min-height:0}#item .pics .strip{padding-bottom:14px}
  .info{display:flex;flex-direction:column;min-height:min(720px,92dvh)}.info>*{width:100%;margin-inline:0}.info .foot{margin-top:auto}#item h2{padding-right:56px}
- #chat{height:min(720px,92dvh);margin:auto}
+ #tab-chat{padding:88px 24px 24px}#chat .top{margin:0 16px 6px}
  .toast{bottom:26px}
 }
 /* phones: the top row holds the title or the search box instead of our name, and pictures and spacing shrink so the first screen shows more */
@@ -421,12 +431,12 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  /* iPhone Safari paints the area behind the clock and address bar from the fixed element at the very top of the page.
     It has to be the same element on every tab, with a plain colour, or the last tab's colour sticks. Under 11px it is ignored. */
  #edge{display:block;position:fixed;inset:0 0 auto;z-index:5;height:max(11px,env(safe-area-inset-top));background:var(--field)}
- body.drafting #edge{background:var(--t)}body:not([data-tab=buy]):has(#scNote:not([hidden])) #edge{background:var(--dark)}
+ body.drafting #edge{background:var(--t)}body:not([data-tab=buy],[data-tab=chat]):has(#scNote:not([hidden])) #edge{background:var(--dark)}
  header{padding-top:calc(12px + env(safe-area-inset-top))}
  body:not([data-tab=open]):not(.drafting) .brand{visibility:hidden}
  body[data-tab=buy] header{position:fixed;background:var(--field);padding-bottom:8px}
  #tab-buy h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
- .ask{position:fixed;z-index:4;top:calc(12px + env(safe-area-inset-top));left:14px;right:130px;margin:0;border-radius:24px;padding:0 4px}
+ .ask{position:fixed;z-index:4;top:calc(12px + env(safe-area-inset-top));left:14px;right:74px;margin:0;border-radius:24px;padding:0 4px}
  .ask input{min-height:48px}
  #tab-buy .field{padding:calc(68px + env(safe-area-inset-top)) 18px 8px}
  #addWant{width:100%;margin-top:4px}.cats{margin-top:0}.row{margin-top:6px}
@@ -482,7 +492,7 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
  .pics .strip button{width:26px;height:26px;background:none;border-radius:50%;overflow:visible;display:grid;place-items:center}.pics .strip img{display:none}
  .pics .strip button::before{content:'';width:8px;height:8px;border-radius:50%;background:#fff;opacity:.55}.pics .strip button[aria-current=true]{box-shadow:none}.pics .strip button[aria-current=true]::before{opacity:1;scale:1.35}
 }
-@media(max-width:359px){.decide{flex-wrap:wrap}.decide .go{order:-1;flex:1 1 100%}.decide .ghost{flex:1}.snap b{padding-inline:18px}.compose h1{font-size:7.6vw}#dPic .art{left:100px}.head .th{width:52px;height:52px}.tile{aspect-ratio:1/1.2}.tile .art{inset:20% 23% auto;width:54%}.ask{right:124px}.ask input{padding-inline:12px 4px}}
+@media(max-width:359px){.decide{flex-wrap:wrap}.decide .go{order:-1;flex:1 1 100%}.decide .ghost{flex:1}.snap b{padding-inline:18px}.compose h1{font-size:7.6vw}#dPic .art{left:100px}.head .th{width:52px;height:52px}.tile{aspect-ratio:1/1.2}.tile .art{inset:20% 23% auto;width:54%}.ask input{padding-inline:12px 4px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -490,13 +500,13 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
 <div id="edge" aria-hidden="true"></div>
 <header><div class="bar">
  <a class="brand" href="#buy"><span class="ag look-r" aria-hidden="true"><i></i><i></i></span>Corner market</a>
- <div><button class="talk" id="talkBtn" data-talk="1" aria-haspopup="dialog" aria-label="Talk to your agent" hidden><svg viewBox="0 0 30 30" aria-hidden="true"><path fill="#2340e8" d="M8 3h14a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-7l-7 5v-5a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6z"/><ellipse cx="10.500" cy="13" rx="3" ry="4" fill="#fff"/><ellipse cx="19.500" cy="13" rx="3" ry="4" fill="#fff"/><circle cx="11.200" cy="13.600" r="1.700" fill="#141a3c"/><circle cx="20.200" cy="13.600" r="1.700" fill="#141a3c"/></svg></button>
- <button class="who" id="who" aria-haspopup="dialog" aria-label="You and your settings"><span id="whoAv">Y</span></button></div>
+ <div><button class="who" id="who" aria-haspopup="dialog" aria-label="You and your settings"><span id="whoAv">Y</span></button></div>
 </div></header>
 <nav role="tablist" class="tabs" aria-label="Sections">
  <button role="tab" data-tab="buy" aria-selected="true" style="--mine:var(--pink)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path d="M4 4h12v12H4zM18 4h6v6h-6zM18 12h6v12h-6zM4 18h12v6H4z"/></svg>Around</button>
  <button role="tab" data-tab="sell" aria-selected="false" style="--mine:var(--butter)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 4h8l2 4h5v16H3V8h5zm4 6a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zm0 3a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5z"/></svg>Sell</button>
  <button role="tab" data-tab="deals" aria-selected="false" style="--mine:var(--sky)"><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M2 23v-7a6 6 0 0 1 12 0 6 6 0 0 1 12 0v7zM6 14v4h2.500v-4zm13.500 0v4H22v-4z"/></svg>Deals<span class="n" id="dealN" hidden>0</span></button>
+ <button role="tab" id="talkBtn" data-tab="chat" aria-selected="false" aria-label="Your agent" style="--mine:var(--mint)" hidden><svg viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M8 3h12a6 6 0 0 1 6 6v7a6 6 0 0 1-6 6h-6l-7 4.500V22a6 6 0 0 1-5-6V9a6 6 0 0 1 6-6zm2.200 5.500c-1.500 0-2.700 1.800-2.700 4s1.200 4 2.700 4 2.700-1.800 2.700-4-1.200-4-2.700-4zm7.600 0c-1.500 0-2.700 1.800-2.700 4s1.200 4 2.700 4 2.700-1.800 2.700-4-1.200-4-2.700-4z"/></svg>Agent</button>
 </nav>
 
 <main>
@@ -513,7 +523,6 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
    <div class="row" id="myWants"></div>
    <div class="tell" id="tell"></div>
   </div></div>
-  <div id="hello" hidden></div>
   <div id="feed" class="wall"></div>
  </section>
 
@@ -535,6 +544,16 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
 
  <!-- DEALS -->
  <section id="tab-deals" hidden><div id="deals"></div></section>
+
+ <!-- YOUR AGENT -->
+ <section id="tab-chat" hidden><div id="chat">
+  <div class="top"><span class="ag" id="chatFace" aria-hidden="true"><i></i><i></i></span><h1>Your agent</h1></div>
+  <div id="talk" role="log" aria-live="polite"></div>
+  <div id="ideas" class="chips"></div>
+  <div id="aboutWhat" hidden><span></span><button type="button" class="link" id="aboutX">Clear</button></div>
+  <form id="say"><label class="pic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3"/></svg><span class="vh">Send a photo of something to sell</span><input id="sayPic" class="vh" type="file" accept="image/*"></label>
+   <input id="sayT" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Message" aria-label="Message your agent"><button type="submit">Send</button></form>
+ </div></section>
 
  <!-- OPEN -->
  <section id="tab-open" hidden>
@@ -569,14 +588,6 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
 </main>
 
 <dialog id="item" aria-label="Item"></dialog>
-
-<dialog id="chat" aria-labelledby="chatT">
- <div class="top"><span class="ag" id="chatFace" aria-hidden="true"><i></i><i></i></span><h2 id="chatT" tabindex="-1" autofocus>Your agent</h2><form method="dialog"><button>Done</button></form></div>
- <div id="talk" role="log" aria-live="polite"></div>
- <div id="ideas" class="chips"></div>
- <div id="aboutWhat" hidden><span></span><button type="button" class="link" id="aboutX">Clear</button></div>
- <form id="say"><input id="sayT" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Tell or ask your agent" aria-label="Message your agent"><button type="submit">Send</button></form>
-</dialog>
 
 <dialog id="pchat" aria-labelledby="pchatT">
  <div class="top"><h2 id="pchatT" tabindex="-1" autofocus></h2><form method="dialog"><button>Done</button></form></div>
@@ -1476,8 +1487,8 @@ $('want').onblur=()=>setTimeout(()=>{if(document.activeElement!==$('want'))docum
 $('cats').onclick=e=>{if(e.target.closest('[data-watching]')){watchOpen=!watchOpen;render();return $('cats').querySelector('[data-watching]')?.focus({preventScroll:true});}const b=e.target.closest('[data-cat]');if(!b)return;catNow=b.dataset.cat;render();$('cats').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});};
 $('want').onkeydown=e=>{if(e.key==='Enter')$('want').blur();};
 
-const TABS=['buy','sell','deals','open'];
-document.querySelector('nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)show(b.dataset.tab);};
+const TABS=['buy','sell','deals','chat','open'];
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;if(b.dataset.tab==='chat')openTalk();else show(b.dataset.tab);};
 document.addEventListener('click',e=>{
  const go=e.target.closest('[data-go]'),op=e.target.closest('[data-open]');
  if(go)return show(go.dataset.go);
@@ -1485,28 +1496,30 @@ document.addEventListener('click',e=>{
  if(e.target.closest('[data-close]')||e.target===$('item'))closeItem();
  if(e.target===$('sheet'))$('sheet').close?.();
 });
-let tabNow='buy';const scrolls={};
+let tabNow='buy',chatFrom=null;const scrolls={}; // chatFrom: the tab to go back to from the chat
 function show(t){
  closeItem();if($('sheet').open)$('sheet').close?.();
  if(t!==tabNow)scrolls[tabNow]=scrollY;
  if(tabNow==='deals'&&t!=='deals'){if(pick.size){pick.clear();render();}}
+ if(t==='chat'){if(tabNow!=='chat')chatFrom=tabNow;}else{chatFrom=null;if(tabNow==='chat'&&S.fresh){S.fresh=false;api('PATCH','/api/me',{welcomed:true}).catch(()=>{});}} // met, so the next visit starts on Around
  document.querySelectorAll('nav [data-tab]').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===t));
  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='tab-'+t);
  document.body.dataset.tab=t;document.body.classList.toggle('drafting',!!draft&&t==='sell');paintBar();
  // Each room keeps its place; tapping the one you're in goes back to the top.
  scrollTo(0,t===tabNow?0:scrolls[t]||0);tabNow=t;
  setAddress(location.pathname+location.search+'#'+t);
+ if(t!=='chat')$('sayT').blur();fitTalk();syncLayers();if(t==='chat')loadTalk();
 }
 // On an item, what just opened comes clear of the buttons at the bottom.
 $('item').addEventListener('click',e=>{const f=e.target.closest('.fold>summary')?.parentElement;if(f)setTimeout(()=>f.open&&f.scrollIntoView({block:'center'}));});
 // Whatever is open over the page (an item, a chat, the menu) counts as one step, so going back closes it
-// instead of leaving the app. `address` is where the page itself is, whichever step the browser is on.
+// instead of leaving the app. So does your agent's page: going back returns to the tab you came from. `address` is where the page itself is, whichever step the browser is on.
 let address=location.href,layered=false,leaving=false;
 function setAddress(u){if(new URL(u,location.href).href===location.href)return;history.replaceState(history.state,'',u);address=location.href;}
-const LAYERS=['item','chat','pchat','sheet'].map($);
+const LAYERS=['item','pchat','sheet'].map($);
 function syncLayers(){
  if(leaving)return; // on the way back already: look again once we're there
- const open=LAYERS.some(d=>d.open);
+ const open=LAYERS.some(d=>d.open)||!!chatFrom;
  if(open&&!layered){address=location.href;layered=true;history.pushState({layer:true},'',address);}
  else if(!open&&layered){leaving=true;history.back();}
 }
@@ -1515,7 +1528,7 @@ addEventListener('popstate',()=>{
  if(!layered)return;
  layered=false;
  history.replaceState(null,'',address); // the tab may have changed while it was open
- if(leaving)leaving=false;else for(const d of LAYERS)if(d.open)d.close();
+ if(leaving)leaving=false;else{const up=LAYERS.filter(d=>d.open);if(up.length)up.forEach(d=>d.close());else if(chatFrom)show(chatFrom);}
  syncLayers();
 });
 // The page edge and the phone's own bars take the room's colour.
@@ -1733,16 +1746,16 @@ async function unstash(){
  const photos=v.draft.photos.map(url=>({url,blob:blobOf(url)}));
  draft={...v.draft,photos,img:photos[0]?.url||null,qs:[COND_Q,...v.draft.qs.slice(1)]};
  imgURL=draft.img;imgBlob=photos[0]?.blob||null;
- const y=scrollY;renderDraft();scrollTo(0,y);
+ const y=scrollY;renderDraft();scrollTo(0,y);if(TALK.length)renderTalk();
  if(draft.asked)rewrite(0); // an answer was still being worked in
 }
 function closeDraft(){draft=null;stashSoon();answerN++;$('draft').innerHTML='';document.querySelector('.compose').hidden=false;render();}
 // After publishing: back to an empty note, and the new listing drops onto the shelf.
-function listed(l,hits){
+function listed(l,hits,quiet){ // quiet: the chat says it instead
  justListed=l.id;$('mine')._h=null;clearSell();closeDraft();
  const n=S.listings.find(x=>x.id===l.id)?.gaps?.length;askAfter=n?{id:l.id,n}:null;paintAsks();
  (n?$('asks'):document.querySelector(`#mine [data-open="${l.id}"]`))?.scrollIntoView({block:'center'});
- toast(hits?'Listed. A buyer is already interested.':'Listed.');
+ if(!quiet)toast(hits?'Listed. A buyer is already interested.':'Listed.');
  setTimeout(()=>{justListed=null;},900);
 }
 function publish(){
@@ -2009,49 +2022,98 @@ function talkMsg(x,i){
  const did=(x.changes||[]).map(c=>`<div class="${c.undone?'undone':''}">${TICK}<span>${esc(c.text)}</span>${c.can_undo?`<button type="button" class="link" data-undo="${c.id}" aria-label="Undo: ${esc(c.text)}">Undo</button>`:c.undone?'<small class="muted">Undone</small>':''}</div>`).join('');
  // Old buttons go once the chat has moved on.
  const chips=[...(last?x.links||[]:[]).map(k=>`<button type="button" data-todeal="${k.deal}"${k.price?` data-price="${k.price}"`:''}>${k.price?`Offer ${sgd(k.price)}: `:'Open '}${esc(k.label)}</button>`),...(last?x.choices||[]:[]).map(c=>`<button type="button" data-send="${esc(c.text)}">${esc(c.label)}</button>`)].join('');
- return`<div class="msg${mine?' mine':''}">${mine?'':face('you')}<p><span class="vh">${mine?'You':'Your agent'}: </span>${esc(x.text)}</p></div>${did||chips?`<div class="did">${did}${chips?`<div class="chips">${chips}</div>`:''}</div>`:''}`;
+ return`<div class="msg${mine?' mine':''}">${mine?'':face('you')}<p><span class="vh">${mine?'You':'Your agent'}: </span>${x.img?`<img src="${x.img}" alt="Your photo">`:x.photo?'<small class="vh">(with a photo) </small>':''}${esc(x.text)}</p></div>${did||chips?`<div class="did">${did}${chips?`<div class="chips">${chips}</div>`:''}</div>`:''}`;
 }
 function renderTalk(){
+ if(tabNow!=='chat')return;
  const hello={from:'agent',text:'Ask me anything. Only you say yes to a deal.'};
  setHTML($('talk'),(TALK.length?TALK.map(talkMsg).join(''):talkMsg(hello,-1))+(talking?`<div class="msg" aria-label="Your agent is thinking">${face('you','think')}<p><span class="dots"><i></i><i></i><i></i></span></p></div>`:''));
+ const at=TALK.findLastIndex(x=>x.sell);if(at>=0&&!talking){const el=$('talk'),c=sellCard(TALK[at].sell,at===TALK.length-1);if(c)setHTML(el,el._h+c);}
  const d=talkAbout&&S.deals.find(x=>x.id===talkAbout.deal),l=d&&S.listings.find(x=>x.id===d.lid);
  $('aboutWhat').hidden=!l;if(l)$('aboutWhat').firstElementChild.textContent=`About ${l.title}`;
  setHTML($('ideas'),TALK.length||talking||l?'':IDEAS.map(t=>`<button type="button" data-send="${esc(t)}">${esc(t)}</button>`).join(''));
  $('chatFace').classList.toggle('think',talking);
  const t=$('talk');t.scrollTop=t.scrollHeight;
 }
-async function openTalk(about){
- closeItem();talkAbout=about?{deal:+about}:null;TALK=[];IDEAS=[];
- const who=me,r=await api('GET','/api/agent/chat').catch(()=>null);if(!r||who!==me)return;
- TALK=r.messages;IDEAS=r.ideas;const d=$('chat');fitTalk();if(!d.open)d.showModal();renderTalk();
+function openTalk(about){
+ talkAbout=about?{deal:+about}:null;$('aboutWhat').hidden=true;show('chat');
 }
-async function sendTalk(text){
- text=text.trim();if(!text||talking)return;
- const who=me,mine={from:'me',text};talking=true;TALK=[...TALK,mine];renderTalk();
- let r=null;try{r=await api('POST','/api/agent/chat',{text,about:talkAbout||undefined});}catch(e){}
+// The page is there at once; what was said before follows.
+async function loadTalk(){
+ if(!SERVER)return;
+ if(TALK.length)renderTalk();
+ const who=me,r=await api('GET','/api/agent/chat').catch(()=>null);if(!r||who!==me||talking)return;
+ TALK=withPics(r.messages);IDEAS=r.ideas;renderTalk();
+}
+// A photo stays on this device until its listing is put up, so an older message only says there was one.
+let sentPics={};
+const withPics=ms=>ms.map(x=>sentPics[x.id]?{...x,img:sentPics[x.id]}:x);
+async function sendTalk(text,pic){
+ text=text.trim();if(!text&&!pic||talking)return;
+ const who=me,mine={from:'me',text:text||'Can you sell this for me?',img:pic?.url};more=!!stuck&&!pic&&!!TALK.at(-1)?.sell;talking=true;stuck='';TALK=[...TALK,mine];renderTalk();
+ let r=null;try{r=await api('POST','/api/agent/chat',{text,about:talkAbout||undefined,photo:pic?true:undefined,more:more||undefined});}catch(e){}
  talking=false;if(who!==me)return;
  TALK=TALK.filter(x=>x!==mine);
- if(r){TALK.push(...r.messages);load().catch(()=>{});}else if(!$('sayT').value)$('sayT').value=text; // not sent: give the words back
+ if(r){
+  if(pic){sentPics[r.messages[0].id]=pic.url;chatPic=pic;}
+  TALK.push(...withPics(r.messages));load().catch(()=>{});
+  const s=r.messages.findLast(x=>x.sell)?.sell;if(s&&!s.wait)writeUp(s);
+ }else{if(!$('sayT').value)$('sayT').value=text;if(pic)toast('Your photo wasn\u2019t sent. Try again.');} // not sent: give the words back
  renderTalk();
 }
-$('say').onsubmit=e=>{e.preventDefault();if(talking)return;const t=$('sayT').value;$('sayT').value='';sendTalk(t);};
+// ---------- selling from the chat ----------
+// The agent writes the same draft as on Sell. The person looks it over there and lists it themselves.
+let chatPic=null,stuck='',writingUp=false;
+async function writeUp(s,over){
+ const who=me;stuck='';
+ if(draft&&!over&&!draft.fromChat){renderTalk();return;} // one they started themselves stays until they say so
+ writingUp=true;renderTalk();
+ if(draft)closeDraft();clearSell();
+ if(s.photo&&chatPic){imgURL=chatPic.url;imgBlob=chatPic.blob;setLabel('Photo added');}
+ else if(s.photo)toast('Add your photo again when you check it. It didn\u2019t come through the refresh.');
+ $('note').value=s.note||'';noteBtn();
+ await write().catch(()=>{});writingUp=false;if(who!==me)return;
+ if(draft)draft.fromChat=true;else stuck=$('aiState').textContent||'Tell me a bit more about it.';
+ $('aiState').textContent='';await stash();if(who===me)renderTalk(); // kept before it's shown, so a refresh never loses it
+}
+// What stands under the agent's words while there's something to list.
+function sellCard(s,last){
+ if(s.done||s.wait||!last&&!draft?.fromChat)return'';
+ if(writingUp)return`<div class="msg" aria-label="Your agent is writing">${face('you','think')}<p><span class="dots"><i></i><i></i><i></i></span></p></div>`;
+ if(stuck)return`<div class="msg">${face('you')}<p>${esc(stuck)}</p></div>`;
+ if(!draft)return`<div class="did"><div class="chips"><button type="button" data-write="1">Write it up</button></div></div>`;
+ const other=!draft.fromChat;
+ return`${other?`<div class="msg">${face('you')}<p>You have one you haven\u2019t finished. Do that one first?</p></div>`:''}<div class="did"><div class="wrote">${thumb(draft)}<div><b>${esc($('dTitle')?.value||draft.title)}</b><span>${sgd(draft.price)}</span></div><button type="button" data-check="1">Check it</button></div>${other?'<div class="chips"><button type="button" data-write="over">Drop it and write the new one</button></div>':''}</div>`;
+}
+$('sayPic').onchange=async()=>{
+ const f=$('sayPic').files[0];$('sayPic').value='';if(!f||talking||writingUp)return;
+ let p;try{p=await shrinkPhoto(f);}catch(e){return toast('Couldn\u2019t use that photo. Try another one, or a screenshot of it.');}
+ const t=$('sayT').value;$('sayT').value='';sendTalk(t,p);
+};
+$('say').onsubmit=e=>{e.preventDefault();if(talking||writingUp)return;const t=$('sayT').value;$('sayT').value='';sendTalk(t);};
 $('aboutX').onclick=()=>{talkAbout=null;renderTalk();$('sayT').focus();};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-talk]');if(b)openTalk(b.dataset.about);});
 $('chat').addEventListener('click',async e=>{
- if(e.target===$('chat'))return $('chat').close();
  const b=e.target.closest('button');if(!b)return;const v=b.dataset;
  if(v.send)return sendTalk(v.send);
+ if(v.check)return show('sell');
+ if(v.write){const s=TALK.findLast(x=>x.sell)?.sell;return s&&writeUp(s,true);}
  if(v.undo){b.disabled=true;const r=await api('POST','/api/agent/chat/undo',{change:+v.undo}).catch(()=>null);b.disabled=false;if(!r)return;
   TALK=TALK.map(x=>x.id===r.message.id?r.message:x);renderTalk();toast(r.note);return load();}
  if(v.todeal){
   await load().catch(()=>{});const d=S.deals.find(x=>x.id==v.todeal);
   // "Offer S$30" only fills in the price. The person still taps Make offer.
   if(d&&v.price)+v.price===d.price?own.delete(d.id):own.set(d.id,{base:d.price,p:+v.price});
-  $('chat').close();$('deals')._h=null;render();show('deals');if(!showDeal(v.todeal))toast('That one is no longer here.');
+  $('deals')._h=null;render();show('deals');if(!showDeal(v.todeal))toast('That one is no longer here.');
  }
 });
-// A phone's keyboard covers the page instead of shrinking it, so the chat takes the space that's left.
-const fitTalk=()=>{const v=window.visualViewport;for(const [d,t] of [[$('chat'),$('talk')],[$('pchat'),$('ptalk')]]){if(!v||innerWidth>=760){d.style.removeProperty('--vvh');d.style.top='';continue;}d.style.setProperty('--vvh',v.height+'px');d.style.top=v.offsetTop+'px';t.scrollTop=t.scrollHeight;}};
+// A phone's keyboard covers the page instead of shrinking it, so the chat takes the space that's left, and the menu makes way.
+const fitTalk=()=>{
+ const v=window.visualViewport,small=v&&innerWidth<760,up=small&&tabNow==='chat'&&document.activeElement===$('sayT')&&screen.height-v.height>250;
+ document.body.classList.toggle('typing',!!up);
+ for(const [d,t] of [[$('tab-chat'),$('talk')],[$('pchat'),$('ptalk')]]){if(!small){d.style.removeProperty('--vvh');d.style.top='';continue;}d.style.setProperty('--vvh',v.height+'px');d.style.top=v.offsetTop+'px';t.scrollTop=t.scrollHeight;}
+};
+$('sayT').addEventListener('focus',()=>setTimeout(fitTalk,60));$('sayT').addEventListener('blur',()=>setTimeout(fitTalk,60));
 window.visualViewport?.addEventListener('resize',fitTalk);window.visualViewport?.addEventListener('scroll',fitTalk);
 
 // ---------- outside agent interface (simulated) ----------
@@ -2163,19 +2225,6 @@ function paintSees(){
 function openCircle(){$('who').click();const d=$('circle').querySelector('details');if(d&&!myCircle().length)d.open=true;$('circleWrap').scrollIntoView({block:'start'});}
 document.addEventListener('click',e=>{if(e.target.closest('[data-circle]'))openCircle();});
 $('item').addEventListener('change',e=>{if(e.target.id==='eCircle')paintSees();});
-// The first screen for someone new: what their agent does, and three ways to start.
-const PPL='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.500 19.500c.4-4 3-6 6.500-6s6.100 2 6.500 6M16 5.300a3.500 3.500 0 0 1 0 6.400M18 14c2 .8 3.200 2.700 3.500 5.500"/></svg>';
-function renderHello(on){
- const el=$('hello');el.hidden=!on;if(!on)return setHTML(el,'');
- const r=(ic,t,at)=>`<div class="item-r"><div class="row-b"><button type="button" class="lab" ${at}>${ic}<span>${t}</span></button><span class="chev" aria-hidden="true"></span></div></div>`;
- setHTML(el,`<div class="hi">${face('you','look-r')}<div><h2>Hi ${esc(myName.split(/,| \(/)[0])}</h2><p>I’m your agent. I find things and haggle. Nothing is agreed until you say yes.</p></div></div>
- <div class="grp-c">${r('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3"/></svg>','Sell something','data-go="sell"')}${r(PPL,'Add friends and family','data-circle="1"')}${r(`<svg viewBox="0 0 24 24" aria-hidden="true">${DAY_ICON.Sunday}</svg>`,'Pick your pickup times','data-times="1"')}</div>
- <button type="button" class="link" id="helloOk">Got it, look around</button>`);
-}
-$('hello').onclick=e=>{
- if(e.target.closest('[data-times]'))return $('who').click();
- if(e.target.closest('#helloOk')){renderHello(false);return api('PATCH','/api/me',{welcomed:true}).then(load);}
-};
 $('sheet').addEventListener('close',()=>{prefOpen='';renderPrefs();});
 $('prefMeet').onclick=()=>savePrefs({place:PREFS.place==='meet'?'door':'meet'});
 $('prefSpot').onchange=()=>savePrefs({spot:$('prefSpot').value}).then(()=>{if(PREFS.spot)toast('Saved.');});
@@ -2212,7 +2261,7 @@ async function load(){
  const L=l=>({id:l.id,seller:id(l.seller.id),title:l.title,desc:l.description,cat:l.category,cond:l.condition,price:l.price,floor:l.floor,circle:l.circle,status:l.status,fresh:l.fresh,views:l.views||0,log:l.log||[],kw:l.keywords,img:l.img,day:l.listed_day,was:l.was,facts:l.facts||[],gaps:l.gaps||[],unsure:l.unsure||[],photoIds:l.photo_ids||[]});
  TODAY=v.today;NEWS=v.news||[];TG=v.telegram||{};renderTg();
  S.day=v.day;SLOTS=v.slot_options||[];if(v.prefs&&(!PREFS||!$('sheet').open))PREFS=v.prefs;renderPrefs();
- S.listings=v.listings.map(L);renderCircle();renderHello(!!v.welcome);
+ S.listings=v.listings.map(L);renderCircle();S.fresh=!!v.welcome;
  S.wants=v.watches.map(w=>({id:w.id,who:id(w.buyer),q:w.q,label:w.label,listing:w.listing,max:w.max,done:w.done,expired:w.expires<v.day,outside:w.outside}));
  S.deals=v.deals.map(d=>{
   if(!S.listings.some(l=>l.id===d.listing.id))S.listings.push(L(d.listing));
@@ -2230,7 +2279,7 @@ async function serverPublish(){
  const price=+$('dPrice').value,floor=+$('dFloor').value,btn=$('publish'),label=btn.textContent;
  btn.disabled=true;btn.textContent='Publishing\u2026';$('dErr').hidden=true;
  let l;
- try{l=await api('POST','/listings',{title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:draft.cond,circle:draft.circle,kw:draft.kw,img:draft.img,questions:stillAsked(draft)});}
+ try{l=await api('POST','/listings',{title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:draft.cond,circle:draft.circle,kw:draft.kw,img:draft.img,from_chat:draft.fromChat,questions:stillAsked(draft)});}
  catch(e){
   // Keep the draft so nothing typed is lost, and say what went wrong next to the button.
   btn.disabled=false;btn.textContent=label;
@@ -2240,7 +2289,8 @@ async function serverPublish(){
  // The listing is up; the other photos follow one by one, so no request is too big.
  for(const p of draft.photos.slice(1))await api('POST',`/listings/${l.id}/photos`,{img:p.url}).catch(()=>{});
  await load();
- listed(l,S.deals.filter(d=>d.lid===l.id).length);
+ const fromChat=draft.fromChat;listed(l,S.deals.filter(d=>d.lid===l.id).length,fromChat);
+ if(fromChat){chatPic=null;openTalk();}
 }
 const SREQ={
  'Register':{method:'POST',path:'/agents',body:{name:'ada-corner-shop.example',owner:'Ada\u2019s Corner Shop',callback_url:null}},
@@ -2265,7 +2315,7 @@ async function serverSend(){
 }
 async function boot(){
  try{const h=await fetch('/api/health').then(r=>r.json());SERVER=h&&h.market==='corner-market';SERVER_AI=!!(SERVER&&h.ai&&h.ai!=='off');}catch(e){}
- if(!SERVER){findMatches();render();unstash();return;}
+ if(!SERVER){if(tabNow==='chat')show('buy');findMatches();render();unstash();return;}
  // Each window is its own person: ?as= in the address, then this tab's choice, then the last one used.
  const qs=new URLSearchParams(location.search);
  try{me=qs.get('as')||sessionStorage.getItem('cm-as')||localStorage.getItem('cm-as')||'you';}catch(e){}
@@ -2276,11 +2326,11 @@ async function boot(){
  await people();refreshPeople=people;unstash();
  $('talkBtn').hidden=false;$('asWrap').hidden=false;$('joinWrap').hidden=false;$('sheetT').classList.add('vh');
  const switchTo=async id=>{await stash();restored=held=false;clearSell();if(draft){draft=null;answerN++;$('draft').innerHTML='';document.querySelector('.compose').hidden=false;}
-  me=id;unstash();TALK=[];talkAbout=null;PREFS=null;prefOpen='';$('tgLink').hidden=true;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants','tell','theirWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
-  if(qs.has('as')){qs.delete('as');setAddress(location.pathname+(qs.size?'?'+qs:'')+location.hash);}api('POST','/api/opened').catch(()=>{});return load().then(readyTg);};
+  me=id;unstash();TALK=[];IDEAS=[];sentPics={};chatPic=null;stuck='';writingUp=false;talkAbout=null;PREFS=null;prefOpen='';$('tgLink').hidden=true;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants','tell','theirWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
+  if(qs.has('as')){qs.delete('as');setAddress(location.pathname+(qs.size?'?'+qs:'')+location.hash);}api('POST','/api/opened').catch(()=>{});return load().then(()=>{if(tabNow==='chat')loadTalk();return readyTg();});};
  $('as').onchange=()=>switchTo($('as').value);
  $('newWho').onsubmit=async e=>{e.preventDefault();const name=$('newName').value.trim();if(!name)return $('newName').focus();
-  const p=await api('POST','/api/people',{name,street:$('newStreet').value});$('newName').value='';await people();await switchTo(p.id);show('buy');toast(`You’re ${p.name} in this window.`);};
+  const p=await api('POST','/api/people',{name,street:$('newStreet').value});$('newName').value='';await people();await switchTo(p.id);openTalk();toast(`You’re ${p.name} in this window.`);};
  $('newWin').onclick=()=>open(location.pathname+'?pick=1','_blank');
  if(qs.get('pick')==='1'){$('sheet').showModal?.();qs.delete('pick');setAddress(location.pathname+location.hash);}
  // Real-life situations to play with several windows open.
@@ -2303,6 +2353,8 @@ async function boot(){
  $('req').value=JSON.stringify(SREQ.Search,null,2);
  api('POST','/api/opened').catch(()=>{});
  await load();
+ // Someone new meets their agent first. Everyone else starts where they were.
+ if(tabNow==='chat')loadTalk();else if(S.fresh&&!location.hash.slice(1).replace('buy','')&&!qs.has('deal'))openTalk();
  // Opened from an alert: go to that deal. Seeing it counts as reading what it said.
  const at=+qs.get('deal');
  if(at){
@@ -2322,7 +2374,7 @@ function showScenario(){
 
 // ---------- boot ----------
 boot();
-const h=location.hash.slice(1);show(TABS.includes(h)?h:'buy');
+const h=location.hash.slice(1);layered=h==='chat'&&!!history.state?.layer;show(TABS.includes(h)?h:'buy');
 addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(TABS.includes(t)&&t!==tabNow)show(t);});
 }
 </script>

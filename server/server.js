@@ -340,7 +340,7 @@ async function route(req, res) {
     }
 
     // ----- talking to your own agent in plain words -----
-    if (p === '/api/agent/chat' && m === 'GET') return chat.open(market, actor(req));
+    if (p === '/api/agent/chat' && m === 'GET') { const who = actor(req); mut = !!market.s.people[who].isNew; return chat.open(market, who); }
     if (m === 'POST' && (p === '/api/agent/chat' || p === '/api/agent/chat/undo')) {
       const who = actor(req);
       if (limited('chat:' + who)) throw new MarketError(429, 'slow_down', 'Too many messages. Try again in a minute.');
@@ -364,7 +364,11 @@ async function route(req, res) {
     }
     if (m === 'POST' && (mm = p.match(/^\/listings\/(\d+)\/photos$/))) { mut = true; const who = actor(req); return market.publicListing(market.addPhoto(who, mm[1], await readBody(req)), who); }
     if (m === 'DELETE' && (mm = p.match(/^\/listings\/(\d+)\/photos\/(\d+)$/))) { mut = true; const who = actor(req); return market.publicListing(market.removePhoto(who, mm[1], mm[2]), who); }
-    if (m === 'POST' && p === '/listings') { mut = true; return market.publicListing(market.createListing(actor(req), await readBody(req)), actor(req)); }
+    if (m === 'POST' && p === '/listings') {
+      mut = true; const who = actor(req), b = await readBody(req), l = market.createListing(who, b);
+      if (b.from_chat && !market.s.people[who].outside) chat.listed(market, who, l);
+      return market.publicListing(l, who);
+    }
     if (m === 'PATCH' && (mm = p.match(/^\/listings\/(\d+)$/))) { mut = true; const who = actor(req); return market.publicListing(market.updateListing(who, mm[1], await readBody(req)), who); }
     if (m === 'POST' && p === '/watches') {
       mut = true; const who = actor(req), w = market.createWatch(who, await readBody(req));

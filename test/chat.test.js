@@ -149,7 +149,96 @@ test('the chat is private: not in anyone\'s view, not for outside agents, and on
   await assert.rejects(chat.send(m, 'alex', { text: '  ' }), { code: 'bad_text' });
 });
 
+// ---------- someone new, selling, friends and family ----------
+const newcomer = (name = 'Mei') => { const m = market(), id = m.addPerson({ name }).id; return { m, id, hi: chat.open(m, id).messages }; };
+const all = async (m, who, b, opts = {}) => (await chat.send(m, who, typeof b === 'string' ? { text: b } : b, opts)).messages.slice(1);
+
+test('someone new gets a question, not a menu, and only once', async () => {
+  const { m, id, hi } = newcomer();
+  assert.match(hi[0].text, /Hi Mei/); assert.match(hi[0].text, /nothing is agreed until you say yes/); assert.match(hi[1].text, /What are you after/);
+  assert.ok(hi.every(x => !x.choices)); assert.equal(chat.open(m, id).messages.length, 2);
+  assert.equal(chat.open(m, 'alex').messages.length, 0, 'not for people who were here before');
+  assert.match((await say(m, id, 'hi')).text, /what you\u2019re looking for/i);
+  assert.equal(m.view(id).welcome, false);
+});
+
+test('the other questions come one at a time, after something is done, and never twice', async () => {
+  const { m, id } = newcomer();
+  assert.equal((await all(m, id, 'Find me a desk')).length, 1, 'not while it waits for a price');
+  let r = await all(m, id, '40'); assert.equal(r.length, 2); assert.match(r[1].text, /usually meet/);
+  assert.match((await say(m, id, 'after work')).text, /mornings, afternoons and evenings/);
+  r = await all(m, id, 'weekday evenings'); assert.deepEqual(m.slotsOf(id), ['Weekday evening']); assert.match(r[1].text, /family or friends/);
+  assert.match((await say(m, id, 'nobody')).text, /No problem/);
+  assert.equal((await all(m, id, 'only weekends')).length, 1);
+  // Told already, so not asked.
+  const b = newcomer(); await say(b.m, b.id, 'Mum is family'); r = await all(b.m, b.id, 'Find me a desk under S$40');
+  assert.ok(!r.some(x => /family/.test(x.text)));
+});
+
+test('selling: it hands over what was typed to be written up, and lists nothing itself', async () => {
+  const m = market(), n = m.s.listings.length;
+  for (const [t, note] of [['I want to sell my kids bike, S$60', 'kids bike, S$60'], ['selling a lamp', 'lamp'], ['I\u2019ve got a desk to sell, S$50', 'desk, S$50'], ['Can you sell my sofa?', 'sofa']])
+    assert.deepEqual((await say(m, 'tom', t)).sell, { note }, t);
+  assert.match((await say(m, 'tom', 'How do I sell something?')).text, /What is it/);
+  assert.deepEqual((await say(m, 'tom', 'fold bike S$90')).sell, { note: 'fold bike S$90' });
+  assert.match((await say(m, 'tom', 'I want to sell a vape')).text, /can\u2019t be sold/);
+  assert.equal(m.s.listings.length, n);
+  // Something that's up already is a price change or another one, never a silent double.
+  const { bookcase } = shelf(m), r = await say(m, 'you', 'I want to sell my bookcase for S$45');
+  assert.match(r.text, /up already/); assert.equal(r.sell, undefined); await say(m, 'you', r.choices[0].text); assert.equal(bookcase.price, 45);
+});
+
+test('selling from a photo: asks what it is with AI off, and says so in the chat once it is up', async () => {
+  const { m, id } = newcomer();
+  let r = await all(m, id, { photo: true }); assert.match(r[0].text, /What is it/);
+  assert.deepEqual((await say(m, id, 'Oak chair, S$30')).sell, { note: 'Oak chair, S$30', photo: true });
+  const more = (await chat.send(m, id, { text: 'solid oak', more: true })).messages[1]; assert.equal(more.sell.note, 'Oak chair, S$30, solid oak');
+  chat.listed(m, id, m.createListing(id, { title: 'Oak chair', desc: 'Solid.', price: 30, floor: 20 }));
+  r = chat.open(m, id).messages.slice(-2); assert.match(r[0].text, /Oak chair is up at S\$30/); assert.match(r[1].text, /usually meet/);
+  const llm = fake({ asks: [] }); r = await all(m, id, { photo: true }, { llm }); assert.deepEqual(r[0].sell, { note: '', photo: true }); assert.equal(llm.prompts.length, 0);
+});
+
+test('friends and family by name, with undo, and never for someone it can\'t place', async () => {
+  const { m, id } = newcomer();
+  let r = await say(m, id, 'Mum is family and Tom\u2019s a friend');
+  assert.deepEqual([m.level(id, 'mum'), m.level(id, 'tom')], [1, 2]); assert.deepEqual(changes(r), ['Mum: family', 'Tom: friend']);
+  chat.undo(m, id, r.changes[1].id); assert.ok(m.level(id, 'tom') > 2);
+  assert.match((await say(m, id, 'Zed is family')).text, /can\u2019t find/);
+  m.addPerson({ name: 'Tom' }); r = await say(m, id, 'Tom is a friend'); assert.match(r.text, /more than one Tom/); assert.equal(r.changes, undefined);
+  await say(m, id, 'remove Mum from my family'); assert.ok(m.level(id, 'mum') > 2);
+});
+
+test('taking a friend off never ends a deal with them', async () => {
+  const { m, id } = newcomer(); await say(m, id, 'Tom is a friend');
+  const l = m.createListing(id, { title: 'Oak chest', desc: 'Solid.', price: 40, floor: 30, circle: 2 }); m.createWatch('tom', { listing: l.id, max: 40 });
+  const d = m.dealsFor(l.id)[0]; assert.equal(d.state, 'talking');
+  assert.match((await say(m, id, 'take Tom off my friends')).text, /deal going/); assert.deepEqual([d.state, m.level(id, 'tom')], ['talking', 2]);
+});
+
+test('how-to questions, removing a listing, and questions it has no facts on', async () => {
+  const m = market(), { bookcase } = shelf(m);
+  assert.match((await say(m, 'you', 'How do I cancel a deal?')).text, /Other options/);
+  assert.match((await say(m, 'you', 'what can you do?')).text, /find things and haggle/);
+  await say(m, 'you', 'Remove the bookcase listing'); assert.equal(bookcase.status, 'paused');
+  assert.match((await say(m, 'you', 'what is the weather?')).text, /don\u2019t know that one/);
+});
+
+test('two buyers on one item: each button says whose deal it opens', async () => {
+  const m = market(), { bookcase: l } = shelf(m);
+  for (const w of ['alex', 'tom']) m.createWatch(w, { listing: l.id, max: 48 }); settle(m);
+  const r = await say(m, 'you', 'What\u2019s happening with the bookcase?');
+  assert.deepEqual(r.links.map(x => x.label).sort(), ['Oak bookcase, Alex', 'Oak bookcase, Tom']);
+});
+
 // ---------- with AI ----------
+test('AI: a listing\'s price and a friend\'s name must be ones the person typed', async () => {
+  const m = market();
+  let r = await say(m, 'tom', 'could you get my old lamp sold', { llm: fake({ asks: [{ type: 'sell', note: 'old lamp, S$500' }] }) });
+  assert.doesNotMatch(r.sell.note, /500/);
+  r = await say(m, 'tom', 'my pal Alex should see my stuff first', { llm: fake({ asks: [{ type: 'people', name: 'Alex', level: 'friend' }, { type: 'people', name: 'Grace', level: 'family' }] }) });
+  assert.deepEqual(changes(r), ['Alex: friend']);
+});
+
 test('AI: reads an ask in the person\'s own words and the market carries it out', async () => {
   const m = market(), w = m.createWatch('alex', { q: 'desk', max: 28 });
   const llm = fake({ asks: [{ type: 'max', watch: w.id, amount: 40 }, { type: 'times', slots: ['Saturday morning', 'Mars noon'] }] });

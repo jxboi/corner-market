@@ -143,17 +143,23 @@ test('going back closes what is open and stays in the app', { skip, timeout: 60_
   const p = await phone('/?as=you'), open = () => p.evaluate(() => [...document.querySelectorAll('dialog[open]')].map(d => d.id).join());
   const opened = id => p.waitForFunction(x => document.getElementById(x).open && history.state?.layer, id), shut = () => p.waitForFunction(() => !document.querySelector('dialog[open]') && !history.state?.layer);
   const inApp = () => p.evaluate(() => !!document.getElementById('feed'));
-  // An item, the menu and both chats.
+  // An item, the menu and the chat with the other person.
   await p.click('#feed .tile'); await opened('item'); await p.goBack(); await shut(); assert.ok(await inApp());
   await p.click('#who'); await opened('sheet'); await p.goBack(); await shut(); assert.ok(await inApp());
-  await p.click('#talkBtn'); await opened('chat'); await p.goBack(); await shut(); assert.ok(await inApp());
   await p.click('nav [data-tab=deals]');
   await p.click('.ticket [data-people]'); await opened('pchat'); await p.goBack(); await shut();
   assert.equal(await p.evaluate(() => document.body.dataset.tab), 'deals', 'and it stays on the same tab');
   // Closing with the button, moving on from an item, and opening one thing from another leave nothing behind.
   const len = await p.evaluate(() => history.length);
-  for (let i = 0; i < 3; i++) { await p.click('#talkBtn'); await opened('chat'); await p.click('#chat form[method=dialog] button'); await shut(); }
+  for (let i = 0; i < 3; i++) { await p.click('#who'); await opened('sheet'); await p.click('#sheet form[method=dialog] button'); await shut(); }
   assert.equal(await p.evaluate(() => history.length), len);
+  // Your agent's page goes back to the tab you came from, and leaving it by the menu leaves nothing behind.
+  const on = t => p.waitForFunction(t => document.body.dataset.tab === t && !!history.state?.layer === (t === 'chat'), t);
+  await p.click('#talkBtn'); await on('chat'); assert.match(p.url(), /#chat$/);
+  await p.click('#who'); await p.waitForSelector('#sheet[open]'); await p.goBack(); await p.waitForSelector('#sheet:not([open])', { state: 'attached' }); await on('chat');
+  await p.goBack(); await on('deals'); assert.match(p.url(), /#deals$/);
+  for (let i = 0; i < 3; i++) { await p.click('#talkBtn'); await on('chat'); await p.click('nav [data-tab=deals]'); await on('deals'); }
+  await p.waitForTimeout(100); assert.ok(await p.evaluate(() => history.length) <= len + 1);
   await p.click('#who'); await opened('sheet'); await p.click('#sheet [data-go=open]'); await shut();
   assert.match(p.url(), /#open$/); assert.equal(await p.evaluate(() => document.body.dataset.tab), 'open');
   // Switching person from the menu isn't undone by going back.

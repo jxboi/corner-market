@@ -5,6 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Market, MarketError, ACTIVE, PICKUP_DAYS, MAX_MOVES, QUIET_DAYS, DAILY_MATCHES, YES_DAYS } = require('./market');
+const { banned } = require('./banned');
 const seed = require('./seed');
 const { sayTime } = require('./pickup');
 const { sayDate } = require('./alerts');
@@ -79,8 +80,19 @@ function answerPending() {
     // What the listing says is the seller's word, so it's shown to the buyer rather than counted as a yes.
     ai.answerQuestion(llm, market.effL(d), c.q).then(a => {
       if (!a || market !== m || c.a != null || !['talking', 'ready'].includes(d.state)) return;
+      c.weighed = true; // the listing's own words, already read for faults
       m.settleCheck(d, c, a, 'said'); save(); flush();
     }).catch(e => log.warn('ai answer failed', { deal: d.id, err: e.message }));
+  }
+  // An answer typed in the seller's own words: read it once more, so an admission in unusual words still warns the buyer.
+  for (const d of market.s.deals) for (const c of d.checks || []) {
+    if (c.to !== 'seller' || c.flag !== 'said' || !c.good || c.weighed || !['talking', 'ready', 'pickup'].includes(d.state)) continue;
+    c.weighed = true;
+    const m = market, a = c.a;
+    ai.admitsProblem(llm, c, a).then(bad => {
+      if (!bad || market !== m || c.a !== a) return;
+      m.foundBad(d, c); save(); flush();
+    }).catch(e => log.warn('ai reading an answer failed', { deal: d.id, err: e.message }));
   }
   for (const d of market.s.deals) {
     if (!d.question || d.question.tried || !ACTIVE.includes(d.state)) continue;
@@ -311,13 +323,18 @@ async function route(req, res) {
     if (m === 'POST' && (p === '/api/agent/describe' || p === '/api/agent/want')) {
       const who = actor(req);
       if (market.s.people[who].outside) throw new MarketError(403, 'person_only', 'This is the resident app\u2019s own agent.');
+      const b = await readBody(req);
+      // What can't be sold is refused before any AI is asked, and with AI off too.
+      const no = p.endsWith('describe') && banned([b.note, ...(Array.isArray(b.answers) ? b.answers.map(a => /^\s*y(?:es|ep|eah|up)\b/i.test(a?.a) ? `${String(a.q).replace(/\?/g, '')}: ${a.a}` : String(a?.a ?? '')) /* a no to "ever in a crash?" isn't a crash */ : [])].join('. '));
+      if (no) throw new MarketError(422, 'not_allowed', no.text);
       if (!llm.on) throw new MarketError(503, 'ai_off', 'AI is off on this server. Using quick mode.');
       if (limited('ai:' + who)) throw new MarketError(429, 'slow_down', 'Too many requests. Try again in a minute.');
-      const b = await readBody(req);
       const out = p.endsWith('describe')
         ? await ai.describe(llm, { note: b.note, floor: b.floor, img: typeof b.img === 'string' && /^data:image\/(jpeg|png|webp|gif);base64,/.test(b.img) ? b.img : null, categories: b.categories, answers: b.answers })
         : await ai.parseWant(llm, { text: b.text, categories: b.categories });
       if (!out) throw new MarketError(503, 'ai_failed', 'Your agent couldn\u2019t reach the AI just now. Using quick mode.');
+      if (out.refused) throw new MarketError(422, 'not_allowed', out.refused);
+      if (out.unclear) throw new MarketError(422, 'unclear', b.note ? 'I can\u2019t tell what this is worth. Say a bit more about it.' : 'I can\u2019t tell what this is from the photo. Add a few words about it.');
       return out;
     }
 

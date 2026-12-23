@@ -212,7 +212,7 @@ test('6. the listing writer can\u2019t claim it works, or suggest a rider for a 
   const phone = await run('iphone 12 screen cracked battery 78%', [works, plain]);
   assert.equal(phone.v.description, plain.description);
   assert.match(phone.asked[1], /the seller never said so/);
-  assert.equal((await run('iphone 12 screen cracked', [works])).v, null, 'still made up: the app writes it from the note instead');
+  assert.equal((await run('iphone 12 screen cracked', [works])).v.description, 'Iphone 12 screen cracked.', 'still made up: that sentence goes, and the seller\u2019s own words are used');
   assert.equal((await run('iphone 12, works, screen cracked', [works])).asked.length, 1, 'fine when the seller said it works');
 
   const free = { title: 'Old sofa, free to a good home', description: 'An old sofa.' }, sold = { title: 'Old sofa', description: 'An old sofa.' };
@@ -223,7 +223,7 @@ test('6. the listing writer can\u2019t claim it works, or suggest a rider for a 
   const safe = { title: 'Blue kids bike', description: 'The brakes don\u2019t work and must be fixed before anyone rides it.' };
   assert.equal((await run(note, [risky, safe])).v.description, safe.description);
   assert.equal((await run(note, [silent, safe])).v.description, safe.description);
-  assert.equal((await run(note, [risky])).v, null);
+  assert.equal((await run(note, [risky])).v.description, 'Kids bike blue 20 inch, brakes dont work, rust on chain. The brakes must be repaired before anyone rides it.');
 });
 
 // ---------- 7. condition text and "which one?" ----------

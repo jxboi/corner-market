@@ -167,5 +167,12 @@ test('a neighbour\u2019s wish starts a listing, and who sees it is always in vie
   const see = await p.locator('#dCircle').boundingBox(), go = await p.locator('#publish').boundingBox(), nav = await p.locator('nav').first().boundingBox();
   assert.ok(see.y > 0 && see.y + see.height <= go.y && go.y + go.height <= nav.y, 'both show without scrolling');
   await shot(p, '96-seen-by');
+  // Its price stays as set: lowering it is a switch that starts off.
+  await p.click('#publish'); await p.waitForSelector('#toast >> text=Listed');
+  const l = mk().s.listings.at(-1); assert.equal(l.fresh, false);
+  await p.locator(`#mine [data-open="${l.id}"]`).click(); await p.locator('#item .fold > summary', { hasText: 'Only you see' }).click();
+  const sw = p.locator('#item [data-fresh]'); assert.equal(await sw.isChecked(), false);
+  await sw.check(); await wait(500); assert.equal(l.fresh, true);
+  await shot(p, '97-lower-price');
   await done(p);
 });

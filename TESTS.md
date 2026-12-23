@@ -13,7 +13,7 @@ The 19 tests of talking to your own agent are in [`test/chat.test.js`](test/chat
 | Test | What it checks |
 |---|---|
 | the old price is the first one asked... | No `was` at first. A drop shows the first price, a second drop still does, and putting the price up and back down never makes a fake discount. An outside agent sees the same, and never the lowest price. |
-| the seller's agent lowering the price shows the old one too | The keep-it-fresh price drop sets `was`. |
+| the seller's agent lowering the price shows the old one too | A new listing keeps its price until the seller switches the lowering on. Then the drop sets `was`. |
 | photos: up to 5... | Extra photos come back in order from `/photos` and only their ids are in the list. A sixth, a non-image and someone else's listing are refused. Removing the main photo promotes the next. |
 | removing a listing takes it off for good... | Only the seller can. It's refused, and changes nothing, while a price is agreed. After that it's gone from search, can't be relisted, and buyers still talking are told. |
 | photos follow the listing's audience | Someone who can't see the listing, an outside agent and a paused listing all get 404. |
@@ -484,7 +484,7 @@ All on a phone.
 | on a long item page the name and price stay... | A strip appears once the name scrolls away, clear of the close button, and goes again at the top. |
 | removing a listing takes two taps... | "Keep it" backs out. With an agreed price it says whose deal to call off first. |
 | a limit typed in the search box... | "lamp under 30" hides dearer ones straight away. With nothing under the limit it says so and shows the cheapest first. |
-| a neighbour's wish starts a listing... | Tapping it fills in what to sell. "Seen by" and "List it" both show without scrolling. |
+| a neighbour's wish starts a listing... | Tapping it fills in what to sell. "Seen by" and "List it" both show without scrolling. Once listed, "Drop price if nobody bites" is off, and can be switched on. |
 
 ## Talking to your own agent (`test/chat.test.js`, `test/ui-chat.test.js`)
 

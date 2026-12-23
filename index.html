@@ -1776,7 +1776,7 @@ function publish(){
  if(pe){$('dErr').textContent=pe;$('dErr').hidden=false;$('dFloor').focus();return;}
  if(SERVER)return serverPublish();
  const price=+$('dPrice').value||draft.price,floor=+$('dFloor').value||draft.floor;
- const l={id:++seq,seller:'you',title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:draft.cond,circle:draft.circle,day:S.day,views:0,fresh:true,status:'live',kw:draft.kw,img:draft.img,more:draft.photos.slice(1).map(p=>p.url),log:[]};
+ const l={id:++seq,seller:'you',title:$('dTitle').value.trim()||draft.title,desc:$('dDesc').value.trim(),price,floor,cat:$('dCat').value.trim()||'Other',cond:draft.cond,circle:draft.circle,day:S.day,views:0,fresh:false,status:'live',kw:draft.kw,img:draft.img,more:draft.photos.slice(1).map(p=>p.url),log:[]};
  logL(l,'agent',`Listed to ${CIRCLES[l.circle].toLowerCase()}. I'll keep an eye on it.`);
  S.listings.push(l);findMatches();
  render();listed(l,S.deals.filter(d=>d.lid===l.id).length);

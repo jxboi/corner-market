@@ -162,8 +162,8 @@ const SCENARIOS = [
   {
     id: 'price-drop', title: 'Nobody bites, the price drops, a watcher pounces',
     windows: 'Robin (seller), Jordan',
-    what: 'Jordan\u2019s top price is too far under Robin\u2019s asking price to try. Robin\u2019s agent lowers the price after quiet days, and Jordan\u2019s agent tells Jordan as soon as it fits.',
-    setup(m) { cast(m); const l = L(m, 'you', { title: 'Drum stool', cat: 'Music', price: 40, floor: 26, kw: ['stool', 'drum'] }); keen(m, 'jordan', { q: 'drum stool', words: ['drum', 'stool'], max: 28 }); return { l }; },
+    what: 'Jordan\u2019s top price is too far under Robin\u2019s asking price to try. Robin has switched on lowering the price, so the agent does it after quiet days, and Jordan\u2019s agent tells Jordan as soon as it fits.',
+    setup(m) { cast(m); const l = L(m, 'you', { title: 'Drum stool', cat: 'Music', price: 40, floor: 26, kw: ['stool', 'drum'], fresh: true }); keen(m, 'jordan', { q: 'drum stool', words: ['drum', 'stool'], max: 28 }); return { l }; },
     play(m, { l }) { assert.equal(deal(m, l.id, 'jordan'), undefined); days(m, 4); },
     check(m, { l }) { assert.ok(m.listing(l.id).price < 40); assert.equal(deal(m, l.id, 'jordan')?.state, 'spotted', 'Jordan is told after the drop, and decides whether to show interest'); }
   },

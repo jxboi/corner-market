@@ -218,7 +218,7 @@ class Market {
       cond,
       kw: Array.isArray(b.kw ?? b.keywords) ? (b.kw ?? b.keywords).slice(0, 8).map(x => String(x).toLowerCase().slice(0, 30)) : [],
       img: photo(b.img),
-      price, floor, circle, status: 'live', fresh: !p.outside && b.fresh !== false,
+      price, floor, circle, status: 'live', fresh: !p.outside && b.fresh === true,
       delegate: !!p.outside && !!b.delegate,
       day: this.s.day, views: 0, log: []
     };

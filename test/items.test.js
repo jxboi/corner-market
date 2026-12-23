@@ -31,6 +31,9 @@ test('the old price is the first one asked, so raising a price and dropping it a
 test('the seller\u2019s agent lowering the price shows the old one too', () => {
   const m = fresh(), l = list(m, 'you');
   m.s.day = l.day + 2;
+  // The price stays as set until the seller switches the lowering on.
+  agents.keepFresh(l, m); assert.equal(l.price, 60);
+  m.updateListing('you', l.id, { fresh: true });
   agents.keepFresh(l, m);
   assert.equal(l.price, 54);
   assert.equal(m.publicListing(l, 'alex').was, 60);

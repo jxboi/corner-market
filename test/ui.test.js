@@ -235,6 +235,8 @@ test('editing a listing: the same two dots and boxes, room for a typed price, an
   await p.locator('#ePrice').blur();
   assert.equal(await v('eSlide'), 60);
   const end = await p.getAttribute('#eSlide', 'max');
+  // The item page slides up as it opens: measure the dot once it has stopped moving.
+  await p.waitForFunction(() => { const y = document.getElementById('eSlide').getBoundingClientRect().top, same = y === window.lastY; window.lastY = y; return same; }, null, { polling: 100 });
   const c = await p.evaluate(() => { const r = document.getElementById('eSlide'), b = r.getBoundingClientRect(); return { x: b.left + 17 + (b.width - 34) * (r.value - r.min) / (r.max - r.min), y: b.top + b.height / 2 }; });
   await p.mouse.move(c.x, c.y); await p.mouse.down(); await p.mouse.move(c.x - 400, c.y, { steps: 6 }); await p.mouse.up();
   assert.deepEqual([await v('eSlide'), await v('ePrice'), await v('eFloor')], [8, 8, 8], 'it stops at the min');

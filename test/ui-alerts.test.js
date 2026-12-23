@@ -1,6 +1,7 @@
 'use strict';
 // Alerts on a phone-sized screen, for a buyer and a seller, with a stand-in for Telegram. Skipped without Playwright.
 const test = require('node:test');
+const tap = require('./ui-tap');
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
@@ -131,11 +132,11 @@ test('a question reaches the seller, and a pass clears it and tells them', { ski
   const m = app.market, l = m.createListing('you', { title: 'Desk lamp', desc: 'Brass.', price: 30, floor: 20 });
   m.createWatch('alex', { listing: l.id, max: 28 }); for (let i = 0; i < 20 && m.replyAll(); i++);
   const d = m.s.deals.find(x => x.lid === l.id), alex = await phone(`${base}/?as=alex&deal=${d.id}#deals`), robin = await phone(`${base}/?as=you#deals`);
-  await alex.click('[data-askmore]'); await alex.fill('form[data-ask] input', 'Which bulb does it take?'); await alex.click('form[data-ask] button');
+  await tap(alex.locator('[data-askmore]')); await alex.fill('form[data-ask] input', 'Which bulb does it take?'); await alex.click('form[data-ask] button');
   await robin.waitForSelector('form[data-reply]');
   await robin.fill('form[data-reply] input', 'E27'); await robin.click('form[data-reply] button');
   await alex.waitForFunction(() => /E27/.test(document.getElementById('deals').textContent));
-  await alex.click('[data-no]'); await alex.click('[data-nowhy=not_for_me]');
+  await tap(alex.locator('[data-no]')); await alex.click('[data-nowhy=not_for_me]');
   await robin.waitForSelector('.news'); await badge(robin, 1);
   assert.match(await robin.textContent('.news'), /Alex backed out of your Desk lamp/);
   await shot(robin, '7-backed-out');

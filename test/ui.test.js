@@ -2,6 +2,7 @@
 // Phone-sized browser journey through the app, against the real server.
 // Needs Playwright with a Chromium. Skipped when Playwright isn't installed, so `npm test` still runs anywhere.
 const test = require('node:test');
+const tap = require('./ui-tap');
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
@@ -117,7 +118,7 @@ test('the 4-second refresh keeps an opened listing, and a half-typed edit, as th
   const p = await phone('you');
   await tab(p, 'sell');
   await p.click('#mine [data-open]');
-  await p.click('#item summary:has-text("Agent log")');
+  await tap(p.locator('#item summary', { hasText: 'Agent log' }));
   await wait(4600);
   assert.equal(await p.locator('#item details').first().evaluate(d => d.open), true);
   await p.click('#item [data-edit]');
@@ -297,12 +298,12 @@ test('buyer: "I\u2019m interested" commits to nothing; the agent comes back with
   assert.doesNotMatch(text, /corner shop|8pm/, 'nothing about where or when yet');
   assert.match(await c.locator('[data-yes]').innerText(), /^Offer S\$\d+$/);
   assert.equal(await c.locator('.path').count(), 0, 'no stage bar under a price: it reads as a slider');
-  assert.equal(await c.locator('details:has(summary[aria-label="What the agents said"])').evaluate(d => d.open), false, 'the chat is folded away');
+  assert.equal(await c.locator('details:has(> summary[aria-label="What the agents said"])').evaluate(d => d.open), false, 'the chat is folded away');
   await shot(p, '05-ready-for-you');
   // Grace is a demo resident who is happy with the price, so Alex's offer settles that. Place and time come next.
   await c.locator('[data-yes]').click();
   await c.locator('[data-pkok]').waitFor();
-  assert.equal(await c.locator('.path [aria-current]').innerText(), 'Place and time');
+  assert.equal(await c.locator('.path [aria-current]').textContent(), 'Place and time');
   assert.match(await c.innerText(), /, 8pm\s+Outside Ada\u2019s corner shop/);
   await shot(p, '05b-place-and-time');
   await c.locator('[data-people]').click();
@@ -337,8 +338,8 @@ test('watching: the agent only shows a match; the seller sees nothing until the 
   await c.locator('[data-interest]').click();
   await card(r, 'Cello').waitFor({ timeout: 10000 });
   // The stage says it's only interest, on both sides, and there's nothing to say yes to.
-  await c.locator('.path [aria-current]', { hasText: 'Interested' }).waitFor();
-  for (const x of [c, card(r, 'Cello')]) { assert.equal(await x.locator('.path [aria-current]').innerText(), 'Interested'); assert.equal(await x.locator('[data-yes]').count(), 0); }
+  await c.locator('.path [aria-current]', { hasText: 'Interested' }).waitFor({ state: 'attached' });
+  for (const x of [c, card(r, 'Cello')]) { assert.equal(await x.locator('.path [aria-current]').textContent(), 'Interested'); assert.equal(await x.locator('[data-yes]').count(), 0); }
   await shot(p, '17-interested');
   assert.deepEqual([...p.errors, ...r.errors], []);
   const { deals } = await as('alex', 'GET', '/deals');
@@ -353,7 +354,7 @@ test('ready: ask more, offer another price, and the seller accepts or passes', {
   const p = await phone('alex'), r = await phone('you');
   await tab(p, 'deals'); await tab(r, 'deals');
   const a = card(p, 'Violin'), b = card(r, 'Violin');
-  await a.locator('[data-askmore]').click();
+  await tap(a.locator('[data-askmore]'));
   await a.locator('form[data-ask] input').fill('Does it need new strings?');
   await a.locator('form[data-ask] button').click();
   await b.locator('form[data-reply] input').fill('No, changed last month.');
@@ -408,10 +409,10 @@ test('seller: a question left for later shows on one buyer\u2019s card, and one 
   const p = await phone('you');
   await tab(p, 'deals');
   const asks = p.locator('#deals form.gap');
-  await p.locator('.fold > summary', { hasText: /question/ }).click(); // Grace has made an offer, so it's folded under that
-  await asks.first().waitFor();
+  await asks.first().waitFor({ state: 'attached' });
   assert.equal(await p.locator('#deals .deal', { hasText: 'Wool rug' }).count(), 2);
   assert.equal(await asks.count(), 1);
+  await tap(asks.locator('input'));
   await asks.locator('input').fill('160 by 230 cm');
   await asks.locator('button').click();
   await asks.waitFor({ state: 'detached' });
@@ -497,10 +498,10 @@ test('call it off after the price is agreed: asked once more first, and both sid
   await as('alex', 'POST', `/deals/${id}/confirm`, { yes: true }); await as('you', 'POST', `/deals/${id}/confirm`, { yes: true });
   const a = await phone('alex'), r = await phone('you');
   await tab(a, 'deals'); await tab(r, 'deals');
-  await card(a, 'Accordion').locator('[data-off]').click();
+  await tap(card(a, 'Accordion').locator('[data-off]'));
   await card(a, 'Accordion').locator('[data-nocancel]').click();
   assert.equal((await as('alex', 'GET', `/deals/${id}`)).state, 'pickup');
-  await card(a, 'Accordion').locator('[data-off]').click();
+  await tap(card(a, 'Accordion').locator('[data-off]'));
   await card(a, 'Accordion').locator('[data-calloff]').click();
   await r.locator('.news', { hasText: 'Alex backed out of your Accordion' }).waitFor({ timeout: 10000 });
   assert.equal((await as('you', 'GET', `/listings/${l.id}`)).status, 'live');
@@ -708,7 +709,7 @@ test('the person menu switches who you are', { skip }, async () => {
   await p.context().close();
 });
 
-test('bundle, swap and hold: one tap each from the deal\u2019s More options, and the seller decides a swap', { skip }, async () => {
+test('bundle, swap and hold: from "Swap or add" under More, and the seller decides a swap', { skip }, async () => {
   const H = { 'content-type': 'application/json' };
   const post = (who, path, body) => fetch(base + path, { method: 'POST', headers: { ...H, 'x-person': who }, body: JSON.stringify(body) }).then(r => r.json());
   const a = await post('you', '/listings', { title: 'Garden chair', desc: 'Folding chair.', price: 20, floor: 15, cat: 'Furniture', circle: 4 });
@@ -718,13 +719,13 @@ test('bundle, swap and hold: one tap each from the deal\u2019s More options, and
   const p = await phone('alex');
   await tab(p, 'deals');
   const card = p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: /^Garden chair$/ }) });
-  await card.locator('summary[aria-label="More options"]').click();
+  await tap(card.locator('summary', { hasText: 'Swap or add' }));
   await shot(p, '10-more-options');
   await card.locator(`[data-bundle="${b.id}"]`).click();
   await p.waitForSelector('#deals .deal >> text=Garden chair + Garden table');
   // Swap on the bundle deal: only Robin can decide it.
   const bundle = p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: 'Garden chair + Garden table' }) });
-  await bundle.locator('summary[aria-label="More options"]').click();
+  await tap(bundle.locator('summary', { hasText: 'Swap or add' }));
   await bundle.locator(`[data-swap="${mine.id}"]`).click();
   await p.waitForSelector('#deals >> text=Robin\u2019s turn');
   const r = await phone('you');
@@ -745,7 +746,7 @@ test('swap with no cash: the buyer\u2019s one tap on "Make offer: swap" agrees i
   const [a, r] = [await phone('alex'), await phone('you')];
   await tab(a, 'deals'); await tab(r, 'deals');
   const card = p => p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: 'Bird table' }) });
-  await card(a).locator('summary[aria-label="More options"]').click();
+  await tap(card(a).locator('summary', { hasText: 'Swap or add' }));
   await card(a).locator(`[data-swap="${mine.id}"]`).click();
   await card(r).locator('[data-swapok]').click();
   await card(a).locator('[data-yes]', { hasText: 'Offer swap' }).click();

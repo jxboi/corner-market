@@ -54,9 +54,12 @@ test('an alert reaches the right chat with a link to the deal, and group chats a
   await until(() => app.market.deal(d.id).state === 'ready' || (app.market.replyAll(), false));
   tg.sent.length = 0;
   await telegram.deliver();
+  assert.deepEqual(tg.sent.map(s => s.chat_id), [ALEXS], 'only the buyer has something to decide');
+  await call('POST', `/deals/${d.id}/confirm`, 'alex', { yes: true });
+  await telegram.deliver();
   assert.deepEqual(tg.sent.map(s => s.chat_id).sort(), [YOURS, ALEXS]);
   const mine = tg.sent.find(s => s.chat_id === YOURS);
-  assert.match(mine.text, new RegExp(`^Ready for you: Oak bookcase, likely S\\$\\d+ with Alex\\. .*\\nhttp://192\\.168\\.1\\.20:8787/\\?as=you&deal=${d.id}#deals$`));
+  assert.match(mine.text, new RegExp(`^Alex offers S\\$\\d+ for your Oak bookcase\\. .*\\nhttp://192\\.168\\.1\\.20:8787/\\?as=you&deal=${d.id}#deals$`));
   assert.equal(mine.link_preview_options.is_disabled, true);
   for (const s of tg.sent) assert.doesNotMatch(s.text, /S\$(38|48)\b/);
   await telegram.deliver(); assert.equal(tg.sent.length, 2, 'once each');
@@ -64,6 +67,9 @@ test('an alert reaches the right chat with a link to the deal, and group chats a
   tg.type(503, 'hello'); await until(() => tg.sent.length === 3);
   assert.equal(tg.sent[2].chat_id, 503);
 });
+
+// Alex makes the offer on everything that has a likely price.
+const offerAll = async () => { for (const d of app.market.s.deals) if (d.state === 'ready' && !d.yes.buyer && app.market.watch(d.wid).buyer === 'alex') await call('POST', `/deals/${d.id}/confirm`, 'alex', { yes: true }); };
 
 test('several alerts go out as one message, and a shared phone says who each is for', async () => {
   await connect('alex', YOURS);
@@ -74,14 +80,17 @@ test('several alerts go out as one message, and a shared phone says who each is 
   }
   for (let i = 0; i < 20 && app.market.replyAll(); i++);
   await telegram.deliver();
+  assert.equal(tg.sent.length, 1);
+  assert.ok(tg.sent[0].text.startsWith('For Alex: '));
+  await offerAll();
+  await telegram.deliver();
   assert.equal(tg.sent.length, 2);
   const robin = tg.sent.find(s => s.text.startsWith('For Robin: 2 updates for you')); assert.ok(robin);
   assert.equal(robin.text.match(/deal=\d+/g).length, 2);
-  assert.ok(tg.sent.some(s => s.text.startsWith('For Alex: ')));
 });
 
 test('a failed send is tried again, and a blocked bot disconnects', async () => {
-  const offer = async title => { const l = (await call('POST', '/listings', 'you', { title, price: 50, floor: 38 })).body; await call('POST', '/watches', 'alex', { listing: l.id, max: 48 }); for (let i = 0; i < 20 && app.market.replyAll(); i++); };
+  const offer = async title => { const l = (await call('POST', '/listings', 'you', { title, price: 50, floor: 38 })).body; await call('POST', '/watches', 'alex', { listing: l.id, max: 48 }); for (let i = 0; i < 20 && app.market.replyAll(); i++); await offerAll(); };
   // Its own sender, so the waits are short.
   const quick = createTelegram({ market: () => app.market, onChange() {}, appUrl: () => 'http://x', retryMs: 1 });
   await call('DELETE', '/api/telegram', 'alex');

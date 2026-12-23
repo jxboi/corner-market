@@ -41,7 +41,7 @@ async function win(who) {
 
 test('live: three windows watch three buyers\u2019 agents haggle for one bike, move by move, and the first two yeses win', { skip, timeout: 90_000 }, async () => {
   const r = await fetch(base + '/api/scenario', { method: 'POST', headers: { 'content-type': 'application/json', 'x-person': 'you' }, body: JSON.stringify({ id: 'competing-buyers' }) }).then(x => x.json());
-  assert.equal(r.title, 'Three buyers compete for one bike');
+  assert.equal(r.title, 'Three buyers want one bike');
   const robin = await win('you'), alex = await win('alex'), jordan = await win('jordan');
   assert.equal(await robin.textContent('#whoAv'), 'R');
   assert.equal(await jordan.textContent('#whoAv'), 'J');
@@ -71,6 +71,9 @@ test('live: three windows watch three buyers\u2019 agents haggle for one bike, m
 
 test('live: anyone can join as a new person in their own window', { skip }, async () => {
   const p = await win('you');
+  const w = await win('alex');
+  await w.click('[role=tab][data-tab=buy]');
+  await w.locator('#feed [data-open]').first().click();
   await p.click('#who');
   await p.click('#sheet summary:has-text("Demo controls")');
   await p.click('#sheet summary:has-text("Join as a new person")');
@@ -79,6 +82,9 @@ test('live: anyone can join as a new person in their own window', { skip }, asyn
   await p.waitForFunction(() => document.querySelector('#whoAv').textContent === 'M');
   const people = await fetch(base + '/api/people').then(r => r.json());
   assert.ok(people.some(x => x.name === 'Morgan'));
+  await w.waitForFunction(() => [...document.querySelectorAll('#as option')].some(o => o.textContent === 'Morgan'), null, { timeout: 10000 });
+  assert.equal(await w.isVisible('#item'), true, 'someone joining doesn\u2019t close what Alex is looking at');
+  await w.context().close();
   // Another window is still Robin: each window keeps its own person.
   const q = await win('you');
   assert.equal(await q.textContent('#whoAv'), 'R');

@@ -89,8 +89,8 @@ const methods = {
   sayDay(pk) { return `${pk.date ? sayDate(pk.date) : pk.slot}${pk.time ? `, ${sayTime(pk.time)}` : ''}`; },
   // The pickup both people confirmed. While a change waits for an answer, that's still the one before it.
   agreedPickup(d) { return d.pickup?.state === 'agreed' ? d.pickup : d.pickup?.was || null; },
-  // Is this deal waiting for this person: on the price, or on the place and time?
-  dueFrom(d, side) { return d.state === 'ready' ? d.yes?.[side] == null && !(side === 'seller' && this.heldBy(d)) : d.state === 'pickup' && this.pickupWaits(d).includes(side); },
+  // Is this deal waiting for this person: on the price, or on the place and time? A seller has nothing to decide until there's an offer.
+  dueFrom(d, side) { return d.state === 'ready' ? d.yes?.[side] == null && (side === 'buyer' || (d.yes?.buyer === true && !this.heldBy(d))) : d.state === 'pickup' && this.pickupWaits(d).includes(side); },
 
   // Checked every minute: on the day, remind both people once.
   remindPickups({ anyHour = false } = {}) {
@@ -163,7 +163,7 @@ const methods = {
       case 'pickup': return `Pickup today: ${item}, ${plan(set).replace(/^today, /, '')}. ${swap && !d.price ? 'It\u2019s a swap, so no cash.' : `${sell ? 'Collect' : 'Bring'} ${price} cash.`}`;
       default: {
         // Still one alert: it says when there's something to answer or know before deciding.
-        if (a.kind !== 'ready') return decide;
+        if (a.kind !== 'ready' && !(a.kind === 'offer' && sell)) return decide;
         const ask = (d.checks || []).filter(c => c.to === a.side && c.a == null).length, know = this.headsUp(d, a.side).filter(h => !['photo', 'waiting', 'unsure'].includes(h.kind)).length;
         return decide + (ask ? ` ${ask > 1 ? `${ask} quick questions` : 'One quick question'} for you first.` : '') + (know ? ` I spotted ${know > 1 ? `${know} things` : 'one thing'} to know before you say yes.` : '');
       }

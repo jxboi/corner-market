@@ -25,18 +25,19 @@ function ready(m = market(), over = {}) {
   return { m, l, d };
 }
 
-test('ready: the haggle is silent, then each person gets one alert', () => {
+test('ready: the haggle is silent, then only the buyer hears; the seller hears once there\u2019s an offer', () => {
   const { m, d } = ready();
-  const out = send(m);
-  assert.deepEqual(out.you, [`Ready for you: Oak bookcase, likely S$${d.price} with Alex. Accept, ask more or pass. 3 quick questions for you first.`]);
-  assert.deepEqual(out.alex, [`Ready for you: Oak bookcase, likely S$${d.price} with Robin. Make offer, ask more or pass. One quick question for you first.`]);
+  assert.deepEqual(send(m), { alex: [`Ready for you: Oak bookcase, likely S$${d.price} with Robin. Make offer, ask more or pass. One quick question for you first.`] });
   assert.deepEqual(send(m), {}, 'sent once');
+  assert.equal(m.news('you').length, 0, 'nothing waits in Robin\u2019s app either');
+  m.confirm(d.id, 'alex', true);
+  assert.deepEqual(Object.keys(send(m)), ['you']);
 });
 
 test('their move: an offer, then a yes, each reach only the other person', () => {
   const { m, d } = ready(); send(m);
   m.confirm(d.id, 'alex', true);
-  assert.deepEqual(send(m), { you: [`Alex offers S$${d.price} for your Oak bookcase. Accept, ask more or pass.`] });
+  assert.deepEqual(send(m), { you: [`Alex offers S$${d.price} for your Oak bookcase. Accept, ask more or pass. 3 quick questions for you first.`] });
   m.confirm(d.id, 'you', true);
   const plan = 'Sat 26 Dec, 10am, outside Ada\u2019s corner shop';
   assert.deepEqual(send(m), { alex: [`You and Robin agreed on S$${d.price} for the Oak bookcase. Next, confirm the place and time: ${plan}.`] });
@@ -66,7 +67,7 @@ test('their move: a no is told to the other person only, and only once there was
 
 test('losing to another buyer is told only to a buyer who had made an offer', () => {
   const setup = offered => {
-    const m = market(), l = m.createListing('you', { title: 'Bookcase', price: 50, floor: 38, compete: true });
+    const m = market(), l = m.createListing('you', { title: 'Bookcase', price: 50, floor: 38 });
     m.s.people.jo = { name: 'Jo, no. 9', street: 'Elm Road' };
     for (const w of ['alex', 'jo']) m.createWatch(w, { listing: l.id, max: 48 });
     talk(m);
@@ -213,11 +214,11 @@ test('bundling: alerts close together wait and go out as one, with only the most
   const { m, d } = ready();
   m.t.ms += 60e3; m.confirm(d.id, 'alex', true);
   assert.deepEqual(m.takeAlerts(120e3), []);
-  m.t.ms += 60e3;
+  m.t.ms += 120e3;
   const [b, ...rest] = m.takeAlerts(120e3);
   assert.equal(rest.length, 0, 'Alex has already decided, so nothing for Alex');
   assert.equal(b.to, 'you');
-  assert.deepEqual(b.lines.map(l => l.text), [`Alex offers S$${d.price} for your Oak bookcase. Accept, ask more or pass.`]);
+  assert.deepEqual(b.lines.map(l => l.text), [`Alex offers S$${d.price} for your Oak bookcase. Accept, ask more or pass. 3 quick questions for you first.`]);
 });
 
 test('demo neighbours and outside agents get no alerts of this kind', () => {
@@ -225,6 +226,7 @@ test('demo neighbours and outside agents get no alerts of this kind', () => {
   m.createWatch('alex', { listing: 1, max: 28 }); talk(m);
   const { agent_id } = m.registerAgent({ name: 'bot', owner: 'Shop' });
   m.createWatch(agent_id, { listing: m.createListing('you', { title: 'Kettle', price: 20, floor: 15 }).id, max: 19, delegate: true }); talk(m);
+  m.confirm(m.s.deals.at(-1).id, { token: m.s.deals.at(-1).tokens.buyer }, true);
   assert.ok(m.s.alerts.length > 0);
   assert.deepEqual([...new Set(m.s.alerts.map(a => a.to))].sort(), ['alex', 'you']);
 });

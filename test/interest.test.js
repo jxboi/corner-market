@@ -21,7 +21,7 @@ function ready(over = {}) {
   return { m, l, d };
 }
 
-test('watching: a match is only told to the buyer, with no message, slot or trace on the seller\u2019s side', () => {
+test('watching: a match is only told to the buyer, with no message or trace on the seller\u2019s side', () => {
   const m = fresh(), l = m.createListing('you', bookcase);
   m.createWatch('alex', { q: 'bookcase', max: 48 });
   const d = on(m, l, 'alex');
@@ -33,7 +33,6 @@ test('watching: a match is only told to the buyer, with no message, slot or trac
   assert.equal(m.view('you').deals.length, 0);
   assert.throws(() => m.publicDeal(d, 'you'), { code: 'no_deal' });
   assert.ok(!l.log.some(x => /Alex/.test(x.text)));
-  assert.ok(m.listingFree(l), 'other buyers can still chat');
   assert.throws(() => m.confirm(d.id, 'alex', true), { code: 'not_ready' });
   assert.throws(() => m.interested(d.id, 'grace'), { code: 'not_party' });
 });
@@ -102,7 +101,10 @@ test('either person can pass at any point before both say yes, even after their 
 
 test('a person can name their own price, and the other person decides on it afresh', () => {
   const { m, d } = ready();
-  m.confirm(d.id, 'you', true);
+  assert.throws(() => m.confirm(d.id, 'you', true), { code: 'no_offer' });
+  m.confirm(d.id, 'alex', true);
+  m.confirm(d.id, 'you', true, undefined, 47);
+  assert.deepEqual(d.yes, { seller: true, buyer: null });
   m.confirm(d.id, 'alex', true, undefined, 35);           // under Robin's S$38 lowest: Robin's call, not the market's
   assert.equal(d.state, 'ready');
   assert.equal(d.price, 35);
@@ -146,23 +148,40 @@ test('ask more: either person can ask from the ready stage, and an answer gives 
   assert.equal(m.publicDeal(d, 'alex').yes_by_day, m.s.day + 2);
 });
 
-test('waiting your turn: interest in a busy listing queues, starts by itself, and says why if it\u2019s gone', () => {
+test('nobody waits in line: everyone interested starts at once, and the seller picks from the offers', () => {
   const m = fresh(), l = m.createListing('you', bookcase);
-  m.createWatch('alex', { listing: l.id, max: 48 });
-  m.createWatch('grace', { q: 'nothing here', max: 5 });
-  const j = m.addPerson({ name: 'Jordan' }).id, k = m.addPerson({ name: 'Kim' }).id;
-  for (const who of [j, k]) { m.createWatch(who, { q: 'bookcase', max: 48 }); m.interested(on(m, l, who).id, who); }
-  assert.equal(m.publicDeal(on(m, l, j), j).waiting, true);
-  m.confirm(on(m, l, 'alex').id, 'alex', false);
-  assert.equal(on(m, l, j).state, 'talking', 'first in line goes next');
-  assert.equal(on(m, l, k).state, 'spotted');
+  const who = ['alex', ...['Jo', 'Kim', 'Lee', 'Max'].map(name => m.addPerson({ name }).id)];
+  for (const w of who) { m.createWatch(w, { q: 'bookcase', max: 48 }); m.interested(on(m, l, w).id, w); }
+  assert.deepEqual(who.map(w => on(m, l, w).state), who.map(() => 'talking'));
   talk(m);
-  m.confirm(on(m, l, j).id, j, true); m.confirm(on(m, l, j).id, 'you', true); meet(m, on(m, l, j));
-  assert.equal(on(m, l, k).why, 'sold_to_other');
-  assert.match(m.publicDeal(on(m, l, k), k).end_reason.text, /went with another buyer/);
+  const [a, b, c] = who.map(w => on(m, l, w));
+  m.confirm(a.id, who[0], true); m.confirm(b.id, who[1], true);
+  assert.equal(m.publicDeal(a, 'you').rivals.filter(r => r.buyer_said_yes).length, 1);
+  assert.throws(() => m.confirm(c.id, 'you', true), { code: 'no_offer' }, 'Kim hasn\u2019t offered');
+  m.confirm(b.id, 'you', true);
+  assert.equal(b.state, 'pickup');
+  assert.equal(m.publicDeal(a, who[0]).backup, true, 'Alex is told someone else is ahead');
+  assert.equal(m.publicDeal(b, who[1]).backup, undefined);
+  meet(m, b);
+  for (const w of who) if (w !== who[1]) assert.equal(on(m, l, w).why, 'sold_to_other');
+  assert.match(m.publicDeal(a, who[0]).end_reason.text, /went with another buyer/);
 });
 
-test('an outside agent can\u2019t commit its person: it gets a ready event, then an offer event, each with the link', () => {
+test('a market saved while buyers waited in line: they all start when it opens, and old settings are dropped', () => {
+  const m = fresh(), l = m.createListing('you', bookcase);
+  m.createWatch('alex', { q: 'bookcase', max: 48 });
+  const s = JSON.parse(JSON.stringify(m.s)), old = s.listings.find(x => x.id === l.id);
+  s.v = 3; old.compete = false; old.autoYes = 40;
+  const w = s.deals.find(d => d.lid === l.id); w.waiting = true;
+  const n = new Market(s), d = n.deal(w.id);
+  assert.equal(d.state, 'talking');
+  assert.equal(d.waiting, undefined);
+  assert.equal(n.listing(l.id).compete, undefined);
+  assert.equal(n.listing(l.id).autoYes, undefined);
+  assert.equal(n.s.v, 4);
+});
+
+test('an outside agent can\u2019t commit its person: it hears once there\u2019s an offer, with the link', () => {
   const m = fresh();
   const { agent_id } = m.registerAgent({ name: 'bot', owner: 'Ada' });
   const l = m.createListing(agent_id, { ...bookcase, delegate: true });
@@ -171,7 +190,7 @@ test('an outside agent can\u2019t commit its person: it gets a ready event, then
   const d = on(m, l, 'alex'), inbox = m.s.people[agent_id].inbox;
   assert.deepEqual(d.yes, { seller: null, buyer: null });
   m.confirm(d.id, 'alex', true);
-  assert.deepEqual(inbox.filter(e => e.confirm_path).map(e => e.kind), ['ready', 'offer']);
+  assert.deepEqual(inbox.filter(e => e.confirm_path).map(e => e.kind), ['offer']);
   assert.match(inbox.at(-1).text, /The buyer offers S\$\d+/);
   m.confirm(d.id, { token: d.tokens.seller }, true);
   assert.equal(d.state, 'pickup');
@@ -182,7 +201,7 @@ test('an outside agent can\u2019t commit its person: it gets a ready event, then
   assert.equal(d.state, 'confirmed');
 });
 
-test('a market saved by the older version opens safely: agreed becomes ready, and the old default auto yes is off', () => {
+test('a market saved by the older version opens safely: agreed becomes ready, and no agent can say yes for anyone', () => {
   const s = seed();
   s.day = 4;
   s.listings.push({ ...s.listings[0], id: 101, seller: 'you', price: 40, floor: 30, autoYes: 35, log: [] });
@@ -191,10 +210,8 @@ test('a market saved by the older version opens safely: agreed becomes ready, an
   const m = new Market(s), d = m.deal(103);
   assert.equal(d.state, 'ready');
   assert.equal(m.publicDeal(d, 'you').yes_by_day, 5);
-  assert.equal(m.watch(102).autoYes, false);
-  assert.equal(m.listing(101).autoYes, null);
-  m.confirm(103, 'you', true); m.confirm(103, 'alex', true); meet(m, d);
+  assert.equal(m.watch(102).autoYes, undefined);
+  assert.equal(m.listing(101).autoYes, undefined);
+  m.confirm(103, 'alex', true); m.confirm(103, 'you', true); meet(m, d);
   assert.equal(d.state, 'confirmed');
-  m.watch(11).autoYes = true;
-  assert.equal(new Market(JSON.parse(JSON.stringify(m.s))).watch(11).autoYes, true, 'only done once');
 });

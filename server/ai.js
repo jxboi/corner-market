@@ -215,7 +215,7 @@ async function protectiveQuestions(llm, l, { max = 3 } = {}) {
       .filter(x => x.q.endsWith('?') && x.about && x.label && x.good && x.bad && x.good !== x.bad && !seen.has(x.id) && seen.add(x.id)
         && ![x.q, x.short, x.about, x.label, x.good, x.bad].some(t => NOT_ASKED.test(t) || OTHER_MONEY.test(t) || COMMITS.test(t) || /\$\s?\d/.test(t))).slice(0, max);
     // It wrote questions but none can be used: ask from the list instead.
-    if (v.questions.length && !questions.length) return null;
+    if (max && v.questions.length && !questions.length) return null;
     const low = Math.round(+v.usualLow), high = Math.round(+v.usualHigh);
     return { questions, usual: low > 0 && high >= low && high <= low * 5 ? { low, high } : null };
   } catch { return null; }
@@ -364,7 +364,7 @@ function createAgentRunner({ market, llm, onChange = () => {}, log = () => {}, m
     const n = d.moves.length;
     // First things first: what the buyer's person should know. The price talk starts on the next turn.
     if (t.side === 'buyer' && m.aiChecks && !d.checks) {
-      const found = await protectiveQuestions(llm, l, { max: worth(l.price) });
+      const found = await protectiveQuestions(llm, l, { max: Math.max(0, worth(l.price) - Object.keys(l.facts || {}).length) }); // the seller was asked the rest when listing
       if (market() !== m || d.state !== 'talking' || d.checks) return false;
       m.askChecks(d, found);
       return true;

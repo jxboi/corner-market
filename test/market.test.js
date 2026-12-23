@@ -112,30 +112,24 @@ test('full haggle: agents find a likely price, then both people must say yes', (
   for (let i = 0; i < 6 && d.state === 'talking'; i++) m.tick();
   assert.equal(d.state, 'ready');
   assert.ok(d.price >= 22 && d.price <= 28, `price ${d.price} inside both limits`);
-  assert.equal(d.yes.seller, true);   // Grace is a demo resident
-  assert.equal(d.yes.buyer, null);    // Alex must tap yes
+  assert.deepEqual(d.yes, { seller: null, buyer: null }, 'Alex goes first; Grace, a demo resident, answers the offer');
   assert.equal(m.listing(1).status, 'live');
   m.confirm(d.id, 'alex', true); meet(m, d);
   assert.equal(d.state, 'confirmed');
   assert.equal(m.listing(1).status, 'sold');
 });
 
-test('one active deal per listing; a no frees the listing for the next buyer', () => {
+test('two buyers talk at once, and one passing leaves the other\u2019s talks alone', () => {
   const m = fresh();
   const a = keen(m, 'alex', { q: 'desk', max: 40 });
   const b = keen(m, 'you', { q: 'desk', max: 40 });
-  assert.equal(m.s.deals.filter(d => d.lid === 1 && d.state === 'talking').length, 1);
-  assert.equal(m.publicDeal(m.s.deals.find(d => d.wid === b.id), 'you').waiting, true, 'the second buyer is next in line');
-  const d = dealOn(m, 1);
-  assert.equal(d.wid, a.id);
-  // The agents haggle and agree within budget
+  const [da, db] = [a, b].map(w => m.s.deals.find(d => d.lid === 1 && d.wid === w.id));
+  assert.deepEqual([da.state, db.state], ['talking', 'talking']);
   talk(m);
-  assert.equal(d.state, 'ready');
-  m.confirm(d.id, 'alex', false);
-  assert.equal(d.state, 'no_deal');
-  const next = m.s.deals.find(x => x.lid === 1 && x.wid === b.id);
-  assert.ok(next, 'next buyer matched');
-  assert.equal(next.state, 'talking');
+  assert.equal(da.state, 'ready');
+  m.confirm(da.id, 'alex', false);
+  assert.equal(da.state, 'no_deal');
+  assert.equal(db.state, 'ready');
 });
 
 test('quiet deals expire and watches cap at 3 new matches a day', () => {
@@ -173,32 +167,31 @@ test('view hides other people\u2019s floors and maxes', () => {
   for (const w of v.watches) if (w.buyer !== 'you') assert.equal(w.max, undefined);
 });
 
-test('seller can let several buyers compete; first to two yeses wins', () => {
+test('several buyers want it: the first whose price and pickup are both agreed gets it', () => {
   const m = fresh();
   const a = keen(m, 'alex', { q: 'kettle', max: 15 });
-  const b = keen(m, 'you', { q: 'kettle', max: 15 });
+  keen(m, 'you', { q: 'kettle', max: 15 });
   const c = m.createWatch('sam', { q: 'kettle', max: 15 });
-  const l = m.createListing('tom', { title: 'Kettle, works fine', price: 10, floor: 8, circle: 4, compete: true });
+  const l = m.createListing('tom', { title: 'Kettle, works fine', price: 10, floor: 8, circle: 4 });
   tap(m);
   const ds = m.dealsFor(l.id);
   assert.equal(ds.length, 3, 'three buyers talking at once');
   talk(m); // the agents haggle; all three agree within budget
   const sams = ds.find(d => d.wid === c.id);
-  assert.equal(sams.state, 'confirmed', 'Sam is a demo resident, both yeses at once');
+  assert.equal(sams.state, 'confirmed', 'Sam and Tom are demo residents, so they answer by themselves');
   assert.equal(m.listing(l.id).status, 'sold');
   for (const d of ds) if (d !== sams) assert.equal(d.state, 'no_deal');
   assert.throws(() => m.confirm(ds.find(d => d.wid === a.id).id, 'alex', true), /no deal/);
-  void b;
 });
 
-test('one buyer at a time is the default', () => {
+test('a new listing tells everyone watching, and each one interested starts', () => {
   const m = fresh();
   keen(m, 'alex', { q: 'kettle', max: 15 });
   keen(m, 'you', { q: 'kettle', max: 15 });
   const l = m.createListing('tom', { title: 'Kettle', price: 10, circle: 4 });
   assert.deepEqual(m.dealsFor(l.id).map(d => d.state), ['spotted', 'spotted'], 'both are told');
   tap(m);
-  assert.deepEqual(m.dealsFor(l.id).map(d => d.state), ['talking', 'spotted'], 'one chats, the other waits');
+  assert.deepEqual(m.dealsFor(l.id).map(d => d.state), ['talking', 'talking']);
 });
 
 // ---------- fixes from the seller journey test ----------
@@ -269,10 +262,9 @@ test('the seller can edit a live listing; narrowing who sees it stops talks with
   const m = fresh();
   const l = m.createListing('you', { title: 'Kids bike', price: 45, floor: 40, cat: 'Bikes', circle: 4 });
   const d = m.dealsFor(l.id)[0]; // Priya, Robin's friend
-  m.updateListing('you', l.id, { title: 'Kids bike, blue', desc: 'New tyres', cat: 'Bikes', compete: true });
+  m.updateListing('you', l.id, { title: 'Kids bike, blue', desc: 'New tyres', cat: 'Bikes' });
   assert.equal(l.title, 'Kids bike, blue');
   assert.equal(l.desc, 'New tyres');
-  assert.equal(l.compete, true);
   m.updateListing('you', l.id, { circle: 1 }); // family only: Priya is a friend, not family
   assert.equal(d.state, 'withdrawn');
   assert.throws(() => m.updateListing('alex', l.id, { price: 1 }), /Only the seller/);
@@ -343,7 +335,7 @@ test('the buyer\u2019s agent starts below the asking price and only mentions oth
   assert.equal(firstOffer(d).price, Math.round(30 * 0.85));
   m.replyAll();
   assert.ok(!/Another buyer/i.test(d.moves.at(-1).text), 'nobody else is talking');
-  const k = m.createListing('tom', { title: 'Kettle', price: 20, floor: 12, circle: 4, compete: true });
+  const k = m.createListing('tom', { title: 'Kettle', price: 20, floor: 12, circle: 4 });
   keen(m, 'alex', { q: 'kettle', max: 30 });
   keen(m, 'you', { q: 'kettle', max: 30 });
   m.replyAll();
@@ -353,7 +345,7 @@ test('the buyer\u2019s agent starts below the asking price and only mentions oth
 test('every ended deal says why, in each side\u2019s words', () => {
   const m = fresh();
   // Lost to another buyer: the first buyer to agree everything with the seller wins.
-  const l = m.createListing('you', { title: 'Lego box', price: 30, floor: 22, cat: 'Toys', circle: 4, compete: true });
+  const l = m.createListing('you', { title: 'Lego box', price: 30, floor: 22, cat: 'Toys', circle: 4 });
   keen(m, 'alex', { q: 'lego', max: 30 });
   talk(m);
   const alexD = m.dealsFor(l.id).find(d => m.watch(d.wid).buyer === 'alex');
@@ -417,16 +409,15 @@ test('a buyer can raise a watch\u2019s top price, or stop it', () => {
   assert.throws(() => m.updateWatch('grace', w.id, { max: 50 }), /Only the buyer/);
 });
 
-test('"get this for me" pins a watch to one listing, and waits its turn', () => {
+test('"get this for me" pins a watch to one listing, and starts at once', () => {
   const m = fresh();
   const l = m.createListing('you', { title: 'Kids bike', price: 45, floor: 38, cat: 'Bikes', circle: 4 });
   assert.equal(m.dealsFor(l.id).length, 1, 'Priya\u2019s agent got there first');
   const w = keen(m, 'alex', { listing: l.id, max: 44 });
   assert.equal(w.q, 'Kids bike');
-  assert.equal(m.dealsFor(l.id).length, 1, 'waiting behind Priya');
-  talk(m);
+  assert.equal(m.dealsFor(l.id).length, 2, 'Priya being first doesn\u2019t matter');
   const mine = m.dealsFor(l.id).find(d => d.wid === w.id);
-  assert.ok(mine, 'Alex\u2019s agent got its turn once Priya\u2019s talks ended');
+  assert.ok(mine, 'Alex\u2019s agent is talking too');
   assert.ok(!m.s.deals.some(d => d.wid === w.id && d.lid !== l.id), 'pinned: no other listings');
   assert.throws(() => keen(m, 'you', { listing: l.id, max: 10 }), /your own listing/);
 });
@@ -440,12 +431,11 @@ test('items too far over budget are offered as a hint, not haggled', () => {
 
 test('competing buyers are told so, and the seller sees every offer', () => {
   const m = fresh();
-  const l = m.createListing('you', { title: 'Lego box', price: 30, floor: 22, cat: 'Toys', circle: 4, compete: true });
+  const l = m.createListing('you', { title: 'Lego box', price: 30, floor: 22, cat: 'Toys', circle: 4 });
   keen(m, 'alex', { q: 'lego', max: 30 });
   talk(m);
   const alexD = m.dealsFor(l.id).find(d => m.watch(d.wid).buyer === 'alex');
   const pub = m.publicDeal(alexD, 'alex');
-  assert.equal(pub.compete, true);
   assert.equal(pub.others_talking, 1);
   assert.equal(pub.rivals, undefined, 'buyers don\u2019t see each other');
   const sellerView = m.publicDeal(alexD, 'you');

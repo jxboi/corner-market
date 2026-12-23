@@ -223,12 +223,12 @@ function confirmPage(d, side, done) {
   const early = d.state === 'ready' && side === 'seller' && !d.yes?.buyer && !d.yes?.seller, open = d.state === 'ready' && !early, mine = d.yes?.[side] === true, theirs = d.yes?.[other] === true;
   const swap = d.swap?.state === 'agreed' ? market.listing(d.swap.lid) : null;
   const what = swap ? `a swap for ${esc(swap.title)}${d.price ? ` plus S$${d.price}` : ''}` : `S$${d.price}`;
-  const meet = ['pickup', 'confirmed'].includes(d.state);
+  const meet = ['pickup', 'confirmed'].includes(d.state), moved = !swap && theirs && d.said?.[side] && d.said[side] !== d.price;
   const msg = done || (early ? 'The buyer hasn\u2019t made an offer yet. You\u2019ll hear when they do.' : !open ? (d.state === 'confirmed' ? `Agreed: you both said yes to ${what}.${d.price ? ' Cash on pickup.' : ''}` : meet ? `You both said yes to <b>${what}</b>. Next, confirm the place and time.` : `This one is over (${esc(d.state.replace('_', ' '))}).`)
     : mine ? `Your yes is in. Waiting for the ${other}.`
-    : theirs ? `The ${other} ${side === 'seller' ? `offers <b>${what}</b>` : `is happy with <b>${what}</b>`}. It\u2019s up to you.`
+    : theirs ? `The ${other} ${side === 'seller' ? `offers <b>${what}</b>` : `${moved ? 'wants' : 'is happy with'} <b>${what}</b>`}${moved ? `. You said S$${d.said[side]}` : ''}. It\u2019s up to you.`
     : `The agents think <b>${what}</b> could work. Nothing is agreed until you both say yes.`);
-  const yes = side === 'buyer' ? 'Make offer' : 'Accept offer';
+  const yes = side === 'seller' ? 'Accept offer' : theirs && !swap ? 'Accept' : 'Make offer';
   const qa = d.moves.filter(m => m.type === 'ask' || m.type === 'answer').slice(-6), heads = market.headsUp(d, side);
   const facts = open ? `<dl>${items.map(x => `<dt>${esc(x.title)}</dt><dd>${esc(x.cond)}. ${esc(x.desc)}</dd>`).join('')}<dt>Asking price</dt><dd>S$${market.askOf(d)}</dd><dt>Pickup</dt><dd>You agree the place and time after the price. Cash on pickup.</dd></dl>
 ${heads.length ? `<h2>Before you say yes</h2><ul>${heads.map(h => `<li>${esc(h.text)}</li>`).join('')}</ul>` : ''}${qa.length ? `<h2>Questions so far</h2>${qa.map(m => `<p><b>${m.side === side ? 'Your side' : `The ${other}\u2019s side`}:</b> ${esc(m.text)}</p>`).join('')}` : ''}` : '';
@@ -236,7 +236,7 @@ ${heads.length ? `<h2>Before you say yes</h2><ul>${heads.map(h => `<li>${esc(h.t
 <meta name="theme-color" content="#a9d5ff"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@900&family=Sofia+Sans:wght@400..800&display=swap">
 <style>*{box-sizing:border-box}html{background:#a9d5ff}body{font:17px/1.45 'Sofia Sans',system-ui,sans-serif;max-width:520px;margin:0 auto;padding:28px 12px;color:#141a3c}main{background:#fff;border-radius:26px;padding:22px 18px}h1{font:900 52px/.92 'Sofia Sans Extra Condensed','Arial Narrow',sans-serif;margin:0 6px 18px;text-wrap:balance}h2{font-size:18px;margin:22px 0 0}img{width:100%;max-height:300px;object-fit:cover;border-radius:18px;margin-bottom:6px}p{margin:8px 0}.say{font-size:20px;font-weight:600}dt{font-weight:750;margin-top:10px}dd{margin:0}button{font:700 18px 'Sofia Sans',system-ui;width:100%;min-height:54px;border-radius:16px;border:0;margin-top:10px;cursor:pointer;background:#2340e8;color:#fff}button.no{background:#eef1fb;color:#141a3c}summary{font-weight:700;margin-top:18px;min-height:44px;cursor:pointer}.ev{color:#565d80;font-size:15px}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2340e8;outline-offset:2px}label{font-weight:700;display:block;margin-top:22px}input,select{font:17px 'Sofia Sans',system-ui;width:100%;min-height:50px;padding:11px 14px;border:0;border-radius:14px;background:#eef1fb;margin-top:6px}</style></head>
 <body><h1>${esc(items.map(x => x.title).join(' + '))}</h1><main>${open && l.img ? `<img src="${l.img}" alt="">` : ''}<p class="say">${msg}</p>${facts}${open ? `<form method="post" style="margin-top:20px">${mine ? '' : `<button name="yes" value="1">${yes}: ${swap ? 'swap' : `S$${d.price}`}</button>`}<button class="no" name="yes" value="0">${mine ? 'Take it back' : 'Pass'}</button></form>
-<form method="post"><label for="ask">Ask the ${other} something first</label><input id="ask" name="ask" maxlength="200" required><button class="no">Ask more</button></form>` : ''}${meet ? meetHTML(d, side) : ''}${d.state === 'pickup' ? '<form method="post" style="margin-top:20px"><button class="no" name="yes" value="0">Call it off</button></form>' : ''}</main></body></html>`;
+<form method="post"><label for="ask">Ask the ${other} something first</label><input id="ask" name="ask" maxlength="200" required><button class="no">Ask more</button></form>` : ''}${meet ? meetHTML(d, side) : ''}${meet && !d.collected ? '<form method="post" style="margin-top:20px"><button class="no" name="yes" value="0">Call it off</button></form>' : ''}</main></body></html>`;
 }
 
 async function route(req, res) {
@@ -277,7 +277,7 @@ async function route(req, res) {
           return send(res, 200, confirmPage(d, side, note), 'text/html');
         }
         market.confirm(d.id, me, form.get('yes') === '1'); save(); flush();
-        return send(res, 200, confirmPage(d, side, d.state === 'ready' || d.state === 'pickup' ? null : 'OK, your agent has passed on it.'), 'text/html');
+        return send(res, 200, confirmPage(d, side, d.state === 'ready' || d.state === 'pickup' ? null : /called_off$/.test(d.why) ? 'Called off.' : 'OK, your agent has passed on it.'), 'text/html');
       }
       if (market.unread(d, side)) { market.readChat(d.id, { token: cf[1] }); save(); }
       return send(res, 200, confirmPage(d, side), 'text/html');

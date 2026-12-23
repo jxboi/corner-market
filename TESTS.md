@@ -6,7 +6,7 @@ Most tests check the market's rules directly (`server/market.js` and `server/age
 npm test
 ```
 
-The 19 tests of talking to your own agent are in [`test/chat.test.js`](test/chat.test.js) and its 3 phone journeys in [`test/ui-chat.test.js`](test/ui-chat.test.js), the 12 tests of the stages (agents show interest, people commit) are in [`test/interest.test.js`](test/interest.test.js), the 38 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 7 server tests are in [`test/server.test.js`](test/server.test.js), the 18 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 24 place-and-time, chat, question, bundle, hold, and swap tests are in [`test/terms.test.js`](test/terms.test.js), the 16 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 35 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). The 20 tests for the problems the real-AI run found are in [`test/e2e-fixes.test.js`](test/e2e-fixes.test.js). The alert tests are 17 for the rules in [`test/alerts.test.js`](test/alerts.test.js), 11 for Telegram in [`test/telegram.test.js`](test/telegram.test.js) and 2 phone browser journeys in [`test/ui-alerts.test.js`](test/ui-alerts.test.js). The 3 item page rules tests are in [`test/items.test.js`](test/items.test.js) and 14 more, 13 of them on a phone, in [`test/ui-items.test.js`](test/ui-items.test.js). The 18 tests of agents looking out for their person are in [`test/protect.test.js`](test/protect.test.js), with 2 phone journeys in [`test/ui-protect.test.js`](test/ui-protect.test.js). The 20 tests for the second real-AI run are in [`test/real-ai.test.js`](test/real-ai.test.js), with 4 phone journeys in [`test/ui-real-ai.test.js`](test/ui-real-ai.test.js). 294 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
+The 19 tests of talking to your own agent are in [`test/chat.test.js`](test/chat.test.js) and its 3 phone journeys in [`test/ui-chat.test.js`](test/ui-chat.test.js), the 12 tests of the stages (agents show interest, people commit) are in [`test/interest.test.js`](test/interest.test.js), the 38 rules tests are in [`test/market.test.js`](test/market.test.js), the 6 timer tests are in [`test/scheduler.test.js`](test/scheduler.test.js), the 8 server tests are in [`test/server.test.js`](test/server.test.js), the 18 AI agent tests are in [`test/ai.test.js`](test/ai.test.js), the 24 place-and-time, chat, question, bundle, hold, and swap tests are in [`test/terms.test.js`](test/terms.test.js), the 16 real-life situations are in [`test/scenarios.test.js`](test/scenarios.test.js), the 5 outside-agent tests (delegate, the MCP server and the example bot) are in [`test/outside.test.js`](test/outside.test.js), and the 35 phone browser tests are in [`test/ui.test.js`](test/ui.test.js), [`test/ui-ai.test.js`](test/ui-ai.test.js) and [`test/ui-live.test.js`](test/ui-live.test.js). The 20 tests for the problems the real-AI run found are in [`test/e2e-fixes.test.js`](test/e2e-fixes.test.js). The alert tests are 17 for the rules in [`test/alerts.test.js`](test/alerts.test.js), 11 for Telegram in [`test/telegram.test.js`](test/telegram.test.js) and 2 phone browser journeys in [`test/ui-alerts.test.js`](test/ui-alerts.test.js). The 3 item page rules tests are in [`test/items.test.js`](test/items.test.js) and 14 more, 13 of them on a phone, in [`test/ui-items.test.js`](test/ui-items.test.js). The 18 tests of agents looking out for their person are in [`test/protect.test.js`](test/protect.test.js), with 2 phone journeys in [`test/ui-protect.test.js`](test/ui-protect.test.js). The 20 tests for the second real-AI run are in [`test/real-ai.test.js`](test/real-ai.test.js), with 4 phone journeys in [`test/ui-real-ai.test.js`](test/ui-real-ai.test.js). The 8 tests for calling off a deal, missed pickups and counter-offers are in [`test/calloff.test.js`](test/calloff.test.js), with 5 phone journeys in [`test/ui-calloff.test.js`](test/ui-calloff.test.js). 308 in all. The AI tests use a fake model and a fake key, so they never call OpenRouter. Each test starts from the demo neighbourhood in `server/seed.js`. In it, Robin (`you`) and Alex live on Elm Road with Tom, Mum is Robin's family, and Priya is a friend of Robin and Alex. Grace and Sam live on Ash Lane.
 
 ## Item pages (`test/items.test.js` and `test/ui-items.test.js`)
 
@@ -413,6 +413,27 @@ Not covered: the real Telegram. Sending through a real bot, the Start button ope
 | on a phone: the top edge is one fixed strip in the page's colour... | iPhone Safari colours the area behind the clock and address bar from the fixed element at the top. Switching between every tab, scrolled or not, light and dark, that is always the same strip in the current page's colour. While checking a listing it takes the picture's colour. It doesn't cover the buttons. Safari itself still needs a look on a real iPhone. |
 | on a phone: the Sell box grows with the words... | One line, two lines and a tapped example all show in full with equal space above and below. The box shrinks back when emptied, and stops growing at 160 px. |
 
+## When a deal doesn't go to plan (`test/calloff.test.js`, `test/ui-calloff.test.js`)
+
+| Test | What it checks |
+|---|---|
+| the seller or the buyer calls it off | The item goes back on sale, the other person is told, and that buyer isn't offered it again. Calling off twice is refused. |
+| a buyer who lost out | Hears about the item again once the sale is called off. |
+| a swap, and a collected deal | Both swapped items go back on sale. After it's collected, nothing can be called off. |
+| two hours after the pickup time | Both people are asked once. A new time stops the question, and it's asked again if that passes too. |
+| a server that slept past the pickup | Asks what happened instead of sending "Pickup today". |
+| a counter-offer | Both numbers are known to both people, and nothing is agreed until the other accepts. |
+| "cancel the bookcase deal" to your agent | It says only you can, with a link. It doesn't stop a search instead. |
+| confirm page (`test/server.test.js`) | An outside agent's person sees "Accept" on a counter-offer and can call off an agreed deal. |
+| phone: a counter-offer | One line says who wants what ("Robin wants S$45", "You offered S$40"), with no stage bar and no price control until you tap "Other options", then "Another price", which starts halfway. "Accept" only when that's what the tap does. "Offer sent." goes once the answer is in. |
+| phone: only what's needed | A price to answer shows the price, a caution line and Accept. "Other options" opens another price, Ask and Pass, and "3 unanswered by Robin, no photo" opens to the details. |
+| phone: warnings | A fault in the listing and a price over your limit are never folded away. |
+| phone: call it off | Two taps, with the second clear of the bottom menu. The item is back on Sell. |
+| phone: after the pickup time | "Collected" days early asks first. Later both see "Did the pickup happen?", and a new time or "Yes, all done" settles it. |
+| phone: going back | Closes the item, menu or chat and stays on the same tab. With nothing open, it leaves as before. |
+
+Needs a check on a real iPhone: the swipe from the edge.
+
 ## Talking to your own agent (`test/chat.test.js`, `test/ui-chat.test.js`)
 
 No network or real key is needed: the AI tests use a fake model.
@@ -437,5 +458,5 @@ Needs a live check on a Mac with a real key: how well the real model reads messa
 ## Not covered yet (overnight additions)
 
 - Live AI behaviour (photo recognition, question answers and haggling with a real model) can only be checked on a Mac with a real key. This container can't reach OpenRouter.
-- No-shows after a hold (the buyer never collects) aren't handled. A deposit is recorded as an agreed term only, and no money moves.
+- A missed pickup is asked about once, and nobody is marked as unreliable. A deposit is recorded as an agreed term only, and no money moves.
 - Several people in one browser window, and real logins: each window is one person, picked in the menu.

@@ -296,7 +296,7 @@ test('buyer: "I\u2019m interested" commits to nothing; the agent comes back with
   assert.match(text, /Grace \u00b7 Lightly used/);
   assert.doesNotMatch(text, /corner shop|8pm/, 'nothing about where or when yet');
   assert.match(await c.locator('[data-yes]').innerText(), /^Offer S\$\d+$/);
-  assert.equal(await c.locator('.path [aria-current]').innerText(), 'Price');
+  assert.equal(await c.locator('.path').count(), 0, 'no stage bar under a price: it reads as a slider');
   assert.equal(await c.locator('details:has(summary[aria-label="What the agents said"])').evaluate(d => d.open), false, 'the chat is folded away');
   await shot(p, '05-ready-for-you');
   // Grace is a demo resident who is happy with the price, so Alex's offer settles that. Place and time come next.
@@ -369,7 +369,7 @@ test('ready: ask more, offer another price, and the seller accepts or passes', {
   await wait(4600); // the refresh doesn't wipe what Alex typed
   assert.equal(await a.locator('form.own input').inputValue(), '75');
   await a.locator('[data-yes]', { hasText: 'Offer S$75' }).click();
-  await a.locator('text=Your offer. Robin\u2019s turn').waitFor();
+  await a.locator('text=Waiting for Robin').waitFor();
   await b.locator('[data-yes]', { hasText: 'Accept S$75' }).waitFor({ timeout: 10000 });
   assert.match(await b.innerText(), /Below your min \(S\$80\)/);
   assert.doesNotMatch(await a.innerText(), /S\$80/, 'Alex never learns the lowest price');
@@ -408,6 +408,7 @@ test('seller: a question left for later shows on one buyer\u2019s card, and one 
   const p = await phone('you');
   await tab(p, 'deals');
   const asks = p.locator('#deals form.gap');
+  await p.locator('.fold > summary', { hasText: /question/ }).click(); // Grace has made an offer, so it's folded under that
   await asks.first().waitFor();
   assert.equal(await p.locator('#deals .deal', { hasText: 'Wool rug' }).count(), 2);
   assert.equal(await asks.count(), 1);
@@ -731,7 +732,7 @@ test('bundle, swap and hold: one tap each from the deal\u2019s More options, and
   await r.waitForSelector('#deals [data-swapok]');
   await shot(r, '11-seller-swap');
   await r.click('#deals [data-swapok]');
-  await r.waitForSelector('#deals >> text=Alex\u2019s turn');
+  await r.waitForSelector('#deals >> text=Waiting for Alex');
   assert.deepEqual([...p.errors, ...r.errors], []);
   await p.context().close(); await r.context().close();
 });
@@ -750,8 +751,9 @@ test('swap with no cash: the buyer\u2019s one tap on "Make offer: swap" agrees i
   await card(a).locator('[data-yes]', { hasText: 'Offer swap' }).click();
   await card(a).locator('[data-pkok]').click();
   await card(r).locator('[data-pkok]').click({ timeout: 10000 });
-  await card(a).locator('[data-collected]').waitFor({ timeout: 10000 });
+  await card(a).locator('[data-early]').waitFor({ timeout: 10000 });
   assert.match(await card(a).innerText(), /Swap, no cash/);
+  await card(a).locator('[data-early]').click(); // days before the pickup, so it asks first
   await card(a).locator('[data-collected]').click();
   await a.waitForFunction(() => /Swapped with Robin/.test(document.querySelector('#deals').textContent));
   assert.doesNotMatch(await card(a).innerText(), /S\$0/);

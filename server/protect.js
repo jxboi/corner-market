@@ -133,14 +133,14 @@ function blindSpots(side, c, max = 3) {
     if (f) add('fault', `The listing mentions \u201c${f}\u201d. Make sure the price allows for it.`, `\u201c${f}\u201d`);
     if (pc?.off === 'high') add('price', `${sgd(c.price)} is on the high side: ${pc.text}.`, `Pricey: ${pc.short}`);
     if (pc?.off === 'low') add('price', `${sgd(c.price)} is unusually cheap: ${pc.text}. Look it over before you pay.`, `Very cheap: ${pc.short}`);
-    if (waiting.length || c.open) add('waiting', `${c.them} hasn\u2019t answered yet: ${[...(c.open ? ['your question'] : []), ...waiting].join(', ')}.`, `No answer yet: ${[...(c.open ? ['your question'] : []), ...waiting].join(', ')}`);
+    if (waiting.length || c.open) add('waiting', `${c.them} hasn\u2019t answered yet: ${[...(c.open ? ['your question'] : []), ...waiting].join(', ')}.`, `${c.them} hasn\u2019t said: ${[...(c.open ? ['your question'] : []), ...waiting].join(', ')}`);
     if (by('unsure').length) add('unsure', `${c.them} isn\u2019t sure ${either(by('unsure').map(x => x.about))}. Check before you pay.`, `${c.them} isn\u2019t sure: ${by('unsure').map(x => x.short || x.about).join(', ')}`);
     if (!c.photo) add('photo', 'There\u2019s no photo, so look it over before you pay.', 'No photo');
   } else {
     if (c.better) add('better', `${c.better.name} may pay more: ${sgd(c.better.price)} ${c.better.offered ? 'is their offer' : 'looks likely'}.`, `${c.better.name} ${c.better.offered ? 'offers' : 'may pay'} ${sgd(c.better.price)}`);
     for (const x of by('bad')) add('answer', `I asked ${x.about}. ${c.them} said \u201c${clip(x.a, 90)}\u201d.`, `${Cap(x.short || x.about)}: \u201c${clip(x.a, 90)}\u201d`);
     if (pc?.off === 'low') add('price', `${sgd(c.price)} is low: ${pc.text}.`, `Low: ${pc.short}`);
-    if (waiting.length) add('waiting', `${c.them} hasn\u2019t said yet: ${waiting.join(', ')}.`, `No answer yet: ${waiting.join(', ')}`);
+    if (waiting.length) add('waiting', `${c.them} hasn\u2019t said yet: ${waiting.join(', ')}.`, `${c.them} hasn\u2019t said: ${waiting.join(', ')}`);
     if (by('unsure').length) add('unsure', `${c.them} isn\u2019t sure ${either(by('unsure').map(x => x.about))}.`, `${c.them} isn\u2019t sure: ${by('unsure').map(x => x.short || x.about).join(', ')}`);
     if (c.outsideAtDoor) add('door', 'This buyer comes through an outside agent, and pickup is at your door. You can pick a public spot instead.', 'Outside agent, pickup at your door');
   }

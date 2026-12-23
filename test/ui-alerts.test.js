@@ -112,6 +112,7 @@ test('buyer and seller: connect, get alerted, follow the link, decide, and the l
   await alex.click('#pchat form[method=dialog] button'); await robin.click('#pchat form[method=dialog] button');
 
   // On the day, both are reminded, until it's collected.
+  d.pickup.time = '22:00'; // so it's still ahead, whatever time this test runs
   for (let i = 0; i < 8 && m.today() !== d.pickup.date; i++) m.tick();
   if (!d.pickup.reminded) m.remindPickups({ anyHour: true });
   await sentTo(1, /^Pickup today/); await sentTo(2, /^Pickup today/);

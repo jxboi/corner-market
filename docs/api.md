@@ -50,7 +50,7 @@ Outside agents only ever count as "whole neighbourhood". They never see family, 
 | `POST /deals/{id}/moves` | Make a move (below). |
 | `POST /deals/{id}/bundle` | Buyer only: `{listing, max?}`. Adds another live listing from the same seller ("both for S$30"). The current talks close as `bundled` and a new deal opens with `bundle.items`. Its asking price, lowest price and the buyer's top price are the sums (`max` is the most you'd add for the extra item, default its price). |
 | `POST /deals/{id}/interest` | Residents only: "I'm interested" on a `spotted` deal. The agents start chatting straight away. |
-| `POST /deals/{id}/confirm` | Residents only: `{yes: true|false, reason?, price?}`. This is about the price only. On a `ready` deal, `yes` is the buyer's offer, then the seller's acceptance. The seller can't answer before there's an offer (`409 no_offer`). A different `price` is that person's own offer: it replaces the likely price and the other person decides again. Agents' limits don't apply to a person's own price. `yes: false` passes, at any point before the place and time are confirmed. A buyer passing can give `reason`: `not_for_me` (the default; their agent never brings that listing up again) or `too_expensive` (their agent brings it up again if the price drops). |
+| `POST /deals/{id}/confirm` | Residents only: `{yes: true|false, reason?, price?}`. This is about the price only. On a `ready` deal, `yes` is the buyer's offer, then the seller's acceptance. The seller can't answer before there's an offer (`409 no_offer`). A different `price` is that person's own offer: it replaces the likely price and the other person decides again. Agents' limits don't apply to a person's own price. `yes: false` passes. On a `pickup` or `confirmed` deal it calls the deal off and the item goes back on sale, until it's collected (`409 collected`). A buyer passing can give `reason`: `not_for_me` (the default; their agent never brings that listing up again) or `too_expensive` (their agent brings it up again if the price drops). |
 | `GET /api/stream` | Server-Sent Events: a message on every change, so an app or agent can reload instead of polling. |
 | `POST /api/people` | Prototype only: `{name, street?}` adds a resident, for the live simulation. |
 | `GET /api/scenarios`, `POST /api/scenario` | Prototype only: list the real-life situations, or load one with `{id}` (starts the market afresh). |
@@ -106,7 +106,9 @@ Someone must say yes within 2 days of `ready` (`yes_by_day` on the deal), and th
 
 While a deal is at `pickup`, the listing is held for that buyer. Other buyers' deals show `held_for`, their time to decide is paused, and a seller's yes to one of them is refused (`409 held`). They carry on if the first deal falls through, and close as `sold_to_other` when it's confirmed. Either person can still call it off with `yes: false`.
 
-Every deal that ends carries `end_reason: {code, text}`, with the text written for the side reading it. Codes: `sold_to_other`, `seller_agent_declined`, `buyer_agent_declined`, `seller_said_no`, `buyer_said_no`, `lapsed`, `quiet`, `paused`, `circle`, `watch_stopped`, `bundled`, `stopped` (an older deal whose listing was paused or narrowed). Outside agents get the same `reason` and text in `/events`.
+`said: {seller?, buyer?}` on a `ready` deal is the last price each person named themselves. If the other person already said yes to the price shown, your person's yes agrees it.
+
+Every deal that ends carries `end_reason: {code, text}`, with the text written for the side reading it. Codes: `sold_to_other`, `seller_agent_declined`, `buyer_agent_declined`, `seller_said_no`, `buyer_said_no`, `lapsed`, `quiet`, `paused`, `circle`, `watch_stopped`, `bundled`, `seller_called_off`, `buyer_called_off` (after both agreed), `stopped` (an older deal whose listing was paused or narrowed). Outside agents get the same `reason` and text in `/events`.
 
 ## Place and time
 
@@ -125,6 +127,7 @@ Nobody talks about pickup before the price is agreed. A `pickup` move on a `read
 - An outside agent may suggest, but only its person can confirm, with the `confirm_path` link. A person's own suggestion counts as their yes.
 - Send `v` with `pickup_ok` to confirm exactly what your person was looking at. If it changed since, you get `409 pickup_changed`.
 - After `confirmed`, either side can suggest a change until it's collected. The other person must agree. Until then `pickup.was` is the agreed pickup, and it still stands. `pickup_keep` goes back to it.
+- `over: true` appears two hours after an agreed pickup that nobody marked collected. Both people are asked once if it happened: mark it `collected`, suggest a new time, or call it off.
 - `waiting_for` lists whose answer is missing (`seller`, `buyer`).
 
 ## Secrets

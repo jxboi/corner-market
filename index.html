@@ -1124,9 +1124,9 @@ function buyerAction(l){
 const toldHTML=l=>l.facts?.length?`<ul class="told">${l.facts.map(f=>f.good&&f.label?`<li>${IC.tick}<span>${esc(f.label)}</span></li>`:`<li>${IC.ask}<span>${esc(f.question)} <b>${esc(f.answer)}</b></span></li>`).join('')}</ul>`:'';
 // What buyers' agents will ask, one at a time. Answered here once, nobody has to ask again.
 // Anything the seller wasn't sure about stays on the item page, so they can clear it up later.
-const gapForm=(l,g,n,sure)=>`<p class="ask-q"><span>${esc(g.question)}</span>${n}</p>${g.options
+const gapForm=(l,g,n,sure)=>`<p class="ask-q"><span><span class="vh">Buyers ask: </span>${esc(g.question)}</span>${n}</p>${g.options
  ?`<div class="chips">${[...g.options,...(sure?[]:['Not sure'])].map(o=>`<button type="button" data-gap="${esc(g.id)}" data-lid="${l.id}" data-a="${esc(o)}">${esc(o)}</button>`).join('')}</div>`
- :`<form class="gap" data-gap="${esc(g.id)}" data-lid="${l.id}"><div class="inline" style="margin-top:8px"><input maxlength="100" placeholder="Your answer" aria-label="${esc(g.question)}"><button type="submit">Save</button></div></form>`}`;
+ :`<form class="gap" data-gap="${esc(g.id)}" data-lid="${l.id}"><div class="inline" style="margin-top:8px"><input maxlength="100" placeholder="Shown to buyers" aria-label="${esc(g.question)}"><button type="submit">Save</button></div></form>`}`;
 const gapHTML=l=>{const gs=l.gaps||[],g=gs[0]||l.unsure?.[0];return g&&l.status!=='sold'?`<div class="note check"><b>Buyers ask</b>${gapForm(l,g,nOf(gs),!gs.length)}</div>`:'';};
 // Straight after listing, the same questions on the Sell tab, while the item is still in the seller's hands.
 let askAfter=null;

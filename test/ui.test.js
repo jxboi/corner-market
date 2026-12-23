@@ -106,7 +106,8 @@ test('a photo with no AI on asks for a few words instead of guessing', { skip },
   await p.setInputFiles('#photo', { name: 'bike.png', mimeType: 'image/png', buffer: PNG });
   await p.waitForFunction(() => /few words/.test(document.querySelector('#aiState').textContent));
   assert.equal(await p.isVisible('.compose'), true);
-  assert.equal(await p.textContent('#photoLabel'), 'Photo added');
+  assert.equal(await p.textContent('#photoLabel'), 'Change photo');
+  assert.match(await p.locator('#photoPick').evaluate(x => x.style.backgroundImage), /url\(/, 'the photo itself shows');
   await p.fill('#note', 'camping tent');
   await p.click('#describe');
   await p.waitForSelector('#draft img.big');
@@ -362,6 +363,8 @@ test('ready: ask more, offer another price, and the seller accepts or passes', {
   await b.locator('form[data-reply] input').fill('No, changed last month.');
   await b.locator('form[data-reply] button').click();
   await a.locator('.msg', { hasText: 'changed last month' }).first().waitFor({ timeout: 10000 });
+  assert.equal(await a.locator('form.own').count(), 0);
+  await tap(a.locator('[data-name]'));
   // The price moves with + and \u2212, or by typing it, and the button follows.
   const now = +await a.locator('form.own input').inputValue();
   await a.locator('[data-step="-1"]').click();

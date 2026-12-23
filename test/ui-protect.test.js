@@ -67,7 +67,7 @@ test('buyer and seller: the agents ask, the seller taps, bad news undoes the off
   await robin.waitForSelector('text=Alex offers'); await robin.click('[data-yes]');
   // Then the place and time, with what to check already on Alex's card.
   await alex.waitForSelector('[data-pkok]');
-  await alex.click('.fold >> text=/to check before you pay/');
+  await tap(alex.locator('.fold > summary', { hasText: 'to check before you pay' }));
   assert.match(await alex.innerText('.deal'), /to check before you pay\s+Other faults/);
   assert.equal(await alex.locator('.pk').evaluateAll(xs => xs.every(x => getComputedStyle(x).display === 'flex')), true);
   await shot(alex, '4-place');

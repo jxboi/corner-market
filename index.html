@@ -257,6 +257,11 @@ form.watch label{margin:0}form.watch input{width:86px}
 .deal .wants~.go{margin-top:14px}
 .fold{margin-top:10px}.fold>summary{min-height:44px;font-size:16px;font-weight:600;color:var(--ink)}.fold>summary .ic{color:var(--key);flex:none}.fold>.told{margin:2px 0 8px}.fold>.told .ic{color:var(--key);flex:none;margin-top:2px}.fold>.check{margin-top:4px}
 .told.plain{padding-left:28px}
+#overNote{margin:16px 18px 10px;font-weight:600}#addWant.soft{background:var(--card);color:var(--ink)}.cost small{display:block;font-size:15px;font-weight:600;color:var(--mute);text-align:right}
+#photoPick{background-size:cover;background-position:center}#eGone{padding:18px 0 4px}
+.pub .seen{margin:0 0 8px}.pub .seen select{min-height:42px;padding-block:6px}.pub .sees{margin:-4px 0 4px}
+li>.want-row{color:var(--ink);font-weight:500}#theirWants>li{list-style:none;flex:none}
+.ibar{position:absolute;inset:0 0 auto;height:calc(72px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 74px 0 18px;display:flex;align-items:center;gap:12px;background:var(--card);z-index:2;opacity:0;pointer-events:none;box-shadow:0 1px 0 var(--sep);transition:opacity .15s}.ibar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px}.ibar .pr{font-size:32px}#item.past .ibar{opacity:1}@media(min-width:760px){.ibar{display:none}}
 .others{border-top:1px solid var(--sep);padding:4px 14px}.oth{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:6px 4px;background:none;color:var(--ink);text-align:left;font-size:16px;font-weight:500;border-radius:10px}.oth>span:nth-child(2){flex:1}.oth .ag,.others .fold>summary .ag{--z:26px;flex:none}.oth:active{transform:none}.oth.on b::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--key);margin-right:6px;vertical-align:.1em}.oth+.oth{border-top:1px solid var(--sep);border-radius:0}.others .fold{margin:0}
 .sees{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;color:var(--mute);margin:4px 0 0}.sees:empty{display:none}.sees span{flex:1;display:flex;gap:6px;align-items:center}.sees .link{width:auto;margin:0;flex:none;min-height:40px}
 .who-r{display:flex;align-items:center;gap:6px;min-height:54px;padding:4px 12px 4px 16px}.who-r>span{flex:1;display:flex;align-items:center;gap:10px;min-width:0}.who-r b{font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis}.who-r .ag{--z:26px;flex:none}.who-r button{min-height:40px;padding:6px 11px;font-size:15px;border-radius:10px;background:var(--soft);color:var(--ink)}.who-r button[aria-pressed=true]{background:var(--ink);color:var(--card)}
@@ -514,6 +519,7 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
    <div class="tell" id="tell"></div>
   </div></div>
   <div id="hello" hidden></div>
+  <p id="overNote" role="status" hidden></p>
   <div id="feed" class="wall"></div>
  </section>
 
@@ -776,9 +782,8 @@ Reply with JSON only: {"title":string,"description":string,"category":string,"co
 }
 
 async function agentParseWant(text){
- const m=text.match(/(?:\bSGD|\$)\s?(\d[\d,]*)/i)||text.match(/(\d[\d,]*)\s?(?:SGD|dollars?|bucks)\b/i)||text.match(/\b(?:under|below|max|up to)\s+(\d[\d,]*)/i);
  const g=guess(text);
- const fallback={q:text,words:words(text).filter(w=>w.length>2&&!['for','the','and','under','with','my','some','max','sgd','dollar','dollars','bucks'].includes(w)),cat:g.cat==='Other'?'':g.cat,max:m?+m[1].replace(/,/g,''):g.price};
+ const fallback={q:text,words:words(text).filter(w=>w.length>2&&!['for','the','and','under','with','my','some','max','sgd','dollar','dollars','bucks'].includes(w)),cat:g.cat==='Other'?'':g.cat,max:budget(text)||g.price};
  const sv=await serverAI('/api/agent/want',{text,categories:[...new Set(CATALOG.map(c=>c.cat))]});
  if(sv&&Array.isArray(sv.words))return{q:text,words:sv.words,cat:sv.category||'',max:+sv.max||fallback.max};
  if(!sample)return fallback;
@@ -1108,6 +1113,8 @@ const CROSS='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-w
 const X=`<button type="button" class="x" data-close="1" aria-label="Close">${CROSS}</button>`;
 function openItem(id){openId=+id;editing=null;$('item')._h=null;renderItem(true);const d=$('item');if(!d.open)d.showModal?d.showModal():d.setAttribute('open','');d.scrollTop=0;loadPhotos(openId);}
 const closeItem=()=>{const d=$('item');if(d.open)d.close?.();};
+// Once the name has scrolled away, a strip at the top keeps it and the price clear of the close button.
+$('item').addEventListener('scroll',()=>{const n=$('item').querySelector('.name');$('item').classList.toggle('past',!!n&&n.getBoundingClientRect().top<$('item').getBoundingClientRect().top+50);},{passive:true});
 $('item').addEventListener('close',()=>{openId=editing=null;PHOTOS.clear();});
 // The market sends one photo per item with the list. The others are fetched when the item is opened.
 const PHOTOS=new Map();
@@ -1140,7 +1147,7 @@ function renderItem(force){
  const pics=ps.length?`<div class="track" tabindex="0" role="group" aria-label="${ps.length>1?`${ps.length} photos`:'Photo'}">${ps.map((p,i)=>`<div class="shot"><img class="back" src="${p.url}" alt=""><img class="photo" src="${p.url}" alt="${esc(l.title)}${ps.length>1?`, photo ${i+1} of ${ps.length}`:''}"></div>`).join('')}</div>`:draw(artOf(l));
  const strip=ps.length>1?`<div class="strip">${ps.map((p,i)=>`<button type="button" data-shot="${i}" aria-label="Photo ${i+1}"${i?'':' aria-current="true"'}><img src="${p.url}" alt=""></button>`).join('')}</div>`:'';
  const was=el._h;
- setHTML(el,`<div class="xw">${X}</div><div class="pics"><div class="poster ${tone(l)}${ps.length?'':' drawn'}">${pics}</div>${strip}</div><div class="info">${l.seller==='you'?myItem(l):theirItem(l)}</div>`);
+ setHTML(el,`<div class="xw"><div class="ibar" aria-hidden="true"><b>${esc(l.title)}</b>${price(l.price)}</div>${X}</div><div class="pics"><div class="poster ${tone(l)}${ps.length?'':' drawn'}">${pics}</div>${strip}</div><div class="info">${l.seller==='you'?myItem(l):theirItem(l)}</div>`);
  const t=el.querySelector('.track');
  if(t&&el._h!==was){t.addEventListener('scroll',markShot,{passive:true});if(was&&at){t.scrollLeft=at*t.clientWidth;markShot();}}
 }
@@ -1150,7 +1157,8 @@ function markShot(){const n=shotAt();$('item').querySelectorAll('[data-shot]').f
 const listedAgo=l=>{const n=S.day-l.day;return n<=0?'Today':n===1?'Yesterday':`${n} days ago`;};
 const RELS={1:'Family',2:'Friend',3:'On your street',4:'In your neighbourhood'};
 const forSale=()=>S.listings.filter(l=>l.seller!=='you'&&l.status==='live'&&visible(l,'you'));
-const headOf=l=>`<div class="name"><h2>${esc(l.title)}</h2><div class="cost">${price(l.price,l.was)}</div></div>`;
+const soldFor=l=>l.status==='sold'?S.deals.find(d=>d.lid===l.id&&d.stage==='done'&&!d.bundle&&d.price)?.price:null;
+const headOf=l=>`<div class="name"><h2>${esc(l.title)}</h2><div class="cost">${price(soldFor(l)??l.price,soldFor(l)==null?l.was:0)}${l.status==='sold'?'<small>sold</small>':''}</div></div>`;
 // Facts that explain themselves: the value alone, with its name kept for screen readers.
 const dets=rows=>`<dl class="dets">${rows.map(([t,d,ic=''])=>`<div><dt class="vh">${t}</dt><dd>${ic}${esc(d)}</dd></div>`).join('')}</dl>`;
 function theirItem(l){
@@ -1215,7 +1223,7 @@ function editForm(l){
  ${lineHTML('e')}
  <div class="two"><div><label for="eCond">Condition</label><select id="eCond">${CONDS.map(c=>`<option${c===l.cond?' selected':''}>${c}</option>`).join('')}</select></div>
  <div><label for="eCircle">Who can see it</label><select id="eCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===l.circle?' selected':''}>${v}</option>`).join('')}</select></div></div><p class="sees" id="eSees"></p>
- <div class="save"><p class="err" id="eErr" hidden></p><div class="acts"><button type="submit">Save</button><button type="button" class="ghost" data-cancel="1">Cancel</button></div></div></form>`;
+ <div class="save"><p class="err" id="eErr" hidden></p><div class="acts"><button type="submit">Save</button><button type="button" class="ghost" data-cancel="1">Cancel</button></div></div>${SERVER?`<div id="eGone"><button type="button" class="link wide" data-gone="ask">Remove this listing</button></div>`:''}</form>`;
 }
 // The min (their secret lowest) can't be above the max (the price buyers see): say so instead of quietly changing it.
 function priceError(price,floor){
@@ -1229,6 +1237,7 @@ const FILLER=new Set(['a','an','the','for','my','our','me','some','any','and','o
 let catNow='',watchOpen=false;
 // On a phone the things you watch for are one tab beside the categories, and open in a row below.
 const watchTab=()=>{const n=myWatches().length;return n?`<button type="button" class="w-tab" data-watching="1" aria-expanded="${watchOpen}" aria-controls="myWants">Watching ${n}</button>`:'';};
+const budget=t=>{const m=t.match(/(?:\bSGD|\$)\s?(\d[\d,]*)/i)||t.match(/(\d[\d,]*)\s?(?:SGD|dollars?|bucks)\b/i)||t.match(/\b(?:under|below|max|up to)\s+(\d[\d,]*)/i);return m?+m[1].replace(/,/g,''):0;};
 const askWords=()=>words($('want').value).filter(w=>!FILLER.has(w));
 const agentSays=d=>{ // the one thing your agent would tell you first
  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid),sell=l.seller==='you',o=sell?w.who:l.seller;
@@ -1246,7 +1255,7 @@ let sentOn=null;
 function render(){
  if(sentOn!=null){const d=S.deals.find(x=>x.id===sentOn);if(!d||d.stage!=='ready'||needsYou(d)&&d.ok?.[S.listings.find(l=>l.id===d.lid).seller==='you'?'b':'s']){sentOn=null;if($('toast').showPopover)try{$('toast').hidePopover();}catch(e){}else $('toast').hidden=true;}}
  $('dayBig').textContent='Day '+S.day;
- const mine=S.listings.filter(l=>l.seller==='you');
+ const mine=S.listings.filter(l=>l.seller==='you'&&!l.removed);
  document.querySelector('.compose~.sec').hidden=!!draft;document.body.classList.toggle('drafting',!!draft&&tabNow==='sell');
  $('examples').hidden=mine.length>0||!!draft;
  // The shelf: newest first, sold things at the end, always whole planks.
@@ -1262,12 +1271,17 @@ function render(){
  document.body.classList.toggle('fold-w',!!$('cats').firstChild&&!watchOpen&&wEditing==null);
  if(catNow&&!fq.length)feed=all.filter(l=>l.cat===catNow);
  if(!feed.length&&fq.length>1)feed=all.filter(l=>fq.some(x=>x.length>2&&has(l,x)));
+ // The limit counts as you type too. With nothing under it, say so and show what comes closest.
+ const top$=fq.length?budget($('want').value):0,fits=top$?feed.filter(l=>l.price<=top$):feed,over=!!top$&&!!feed.length&&!fits.length;
+ feed=over?[...feed].sort((a,b)=>a.price-b.price):fits;
+ $('addWant').textContent=feed.length&&!over?'Watch for more':'Watch for it';$('addWant').classList.toggle('soft',!!feed.length&&!over);
+ $('overNote').hidden=!over;$('overNote').textContent=over?`Nothing under ${sgd(top$)}. Closest:`:'';
  paintWall(feed);
  setHTML($('feed'),feed.map(tile).join('')||`<div class="empty" style="grid-column:1/-1">${fq.length?'Nothing like that yet':'Nothing around you yet'}</div>`);
  renderWants();
  const theirs=S.wants.filter(w=>w.who!=='you'&&!w.hidden&&!w.done&&!w.listing);
  $('wantedBox').hidden=!theirs.length;
- setHTML($('theirWants'),theirs.map(w=>`<li class="want-row">${face(w.who)}<span><b>${esc(first(w.who))}</b><span class="vh"> wants</span> ${esc(w.q)}</span></li>`).join(''));
+ setHTML($('theirWants'),theirs.map(w=>`<li><button type="button" class="want-row" data-sellit="${esc(w.q)}">${face(w.who)}<span><b>${esc(first(w.who))}</b><span class="vh"> wants</span> ${esc(w.q)}</span></button></li>`).join(''));
  const ds=S.deals.filter(d=>d.stage!=='passed').reverse();
  const spotted=ds.filter(d=>d.stage==='spotted');
  const live=ds.filter(d=>['talking','ready','place'].includes(d.stage));
@@ -1280,7 +1294,8 @@ function render(){
  {const at=new Map();needs.forEach((d,i)=>{if(!at.has(d.lid))at.set(d.lid,i);});needs.sort((a,b)=>at.get(a.lid)-at.get(b.lid)||(b.price||0)-(a.price||0));}
  const ended=ds.filter(d=>!live.includes(d)&&!spotted.includes(d)&&!collect.includes(d)&&!needs.includes(d));
  // Deals that just ended stay in view for a day, so a lost deal isn't hidden away.
- const recent=ended.filter(d=>d.stage!=='done'&&d.endedDay!=null&&S.day-d.endedDay<=1),past=ended.filter(d=>!recent.includes(d));
+ const lost=d=>d.endCode==='sold_to_other'&&S.listings.find(l=>l.id===d.lid).seller==='you'; // you know: you sold it
+ const recent=ended.filter(d=>d.collected?d.collected.day===S.day:d.stage!=='done'&&!lost(d)&&d.endedDay!=null&&S.day-d.endedDay<=1),past=ended.filter(d=>!recent.includes(d));
  // Keep anything typed in a message box across the 4-second refresh.
  const typed={};let focus=null;
  document.querySelectorAll('#deals form[data-fk] input').forEach(i=>{if(!i.form.matches('.own'))typed[i.form.dataset.fk]=i.value;if(i===document.activeElement)focus=i.form.dataset.fk;});
@@ -1292,11 +1307,17 @@ function render(){
    if(all.length<2)continue;
    const settled=d=>['place','done'].includes(d.stage),rank=d=>(needs.includes(d)?4:0)+(settled(d)?2:0)+(d.ok?.b?1:0);
    all.sort((a,b)=>rank(b)-rank(a)||(b.price||0)-(a.price||0));
-   const lead=all.find(d=>d.id===pick.get(lid))||all[0],at=live2.find(g=>all.some(d=>g.includes(d)));
+   const lead=all.find(d=>d.id===pick.get(lid))||all[0];
+   // Once it's on screen it stays put, so a new offer never swaps the card under your thumb.
+   if(tabNow==='deals'&&!document.hidden&&needs.includes(lead))pick.set(lid,lead.id);
+   const at=live2.find(g=>all.some(d=>g.includes(d)));
    at[at.findIndex(d=>d.lid===lid)]=lead;
    for(const g of live2)for(let i=g.length;i--;)if(g[i].lid===lid&&!(g===at&&g[i]===lead&&g.indexOf(lead)===i))g.splice(i,1);
    OTHERS.set(lead.id,all.filter(d=>d!==lead));
   }}
+ // "Agreed" has nothing to answer, and the ticket says it all: seeing the ticket is enough.
+ const plainNews=NEWS.filter(a=>a.kind==='agreed'&&collect.some(d=>d.id===a.deal_id)),rows=NEWS.filter(a=>!plainNews.includes(a));
+ if(tabNow==='deals'&&!document.hidden)for(const a of plainNews)if(!saw.has(a.id)){saw.add(a.id);api('POST','/api/news/seen',{id:a.id}).catch(()=>saw.delete(a.id));}
  const group=(t,list,news=[],n=list.length+news.length)=>n?`<div class="grp"><h2>${t}</h2><span>${n}</span></div><div class="deals">${news.map(newsRow).join('')}${list.map(dealCard).join('')}</div>`:'';
  const busy=live.length||spotted.length||collect.length||needs.length||recent.length||NEWS.length;
  // With nothing to decide: what your agent is busy with, and the latest past deal in view.
@@ -1304,19 +1325,19 @@ function render(){
  const doing=!SERVER?'Skip ahead a day from the menu to see the agents work.':looking?`Watching ${things(looking)} for you${selling?`, selling ${selling}`:''}`:selling?`Selling ${things(selling)} for you`:'';
  const pastList=(t,list)=>list.length?`<details data-k="past" style="margin:20px 6px 0"><summary>${t} (${list.length})</summary><div class="deals">${list.map(dealCard).join('')}</div></details>`:'';
  setHTML($('deals'),(busy?'':`<div class="quiet"><h1>All quiet</h1><div>${talkFace('look-r')}${doing?`<p>${doing}</p>`:''}</div><button data-go="buy">Find something</button></div>`)
-  +group('Needs you',needs,NEWS)+group('Spotted',spotted)+group('To collect',collect)+group('Waiting',waiting)+group('Agents chatting',going)+group('Just ended',recent)
+  +group('Needs you',needs,rows)+group('Spotted',spotted)+group('To collect',collect)+group('Waiting',waiting)+group('Agents chatting',going)+group('Just ended',recent)
   +(busy?pastList('Past deals',past):past.length?group('Past deals',past.slice(0,1),[],past.length)+pastList('Earlier deals',past.slice(1)):''));
  document.querySelectorAll('#deals form[data-fk]').forEach(f=>{const i=f.querySelector('input'),k=f.dataset.fk;if(!i)return;if(k in typed)i.value=typed[k];if(focus===k&&document.activeElement!==i){i.focus();if(i.type==='text')i.setSelectionRange(i.value.length,i.value.length);}});
  // The badge and the browser tab count "Needs you" alone. A match your agent spotted can wait.
  const asks=[...needs,...spotted],n=asks.length;
- needCount=needs.length+NEWS.length;$('dealN').hidden=!needCount;$('dealN').textContent=needCount;paintTitle();
+ needCount=needs.length+NEWS.filter(a=>!saw.has(a.id)).length;$('dealN').hidden=!needCount;$('dealN').textContent=needCount;paintTitle();
  const top=asks[0],say=top&&agentSays(top);
  setHTML($('tell'),(top?`<button type="button" class="bub" data-go="deals">${thumb(S.listings.find(x=>x.id===top.lid))}<span><b>${esc(say[0])}</b><span>${esc(say[1])}${n>1?`, and ${n-1} more`:''}</span></span></button>`:'')+talkFace(top?'look-l':'look-u'));
  $('tell').hidden=!!$('want').value;$('tell').classList.toggle('idle',!top);
  paintAsks();renderItem();renderPeople();
 }
 // What the other person did, with nothing to tap on the deal itself: a yes, a no, a message, today's pickup.
-let NEWS=[],needCount=0,myName='';
+const saw=new Set();let NEWS=[],needCount=0,myName='';
 // Said in a few words here, because the deal itself is on the same screen. Telegram gets the full sentence.
 function newsText(a,d){
  const o=esc(d?dealOther(d):''),pk=d&&(d.pickup?.state==='agreed'?d.pickup:d.pickup?.was),last=a.kind==='message'&&d?.chat?.filter(c=>!c.event&&c.side!==d.side).at(-1);
@@ -1338,7 +1359,7 @@ const buyerLine=d=>{
 };
 function othersHTML(d){
  const list=OTHERS.get(d.id);if(!list)return'';
- const row=o=>{const who=S.wants.find(w=>w.id===o.wid).who,by=needsYou(o);return`<button type="button" class="oth${by?' on':''}" data-pick="${o.id}">${face(who)}<span><b>${esc(first(who))}</b> ${esc(buyerLine(o))}${by&&lastDay(o)?', last day':''}</span><span class="chev" aria-hidden="true"></span></button>`;};
+ const row=o=>{const who=S.wants.find(w=>w.id===o.wid).who,by=needsYou(o);return`<button type="button" class="oth${by?' on':''}" data-pick="${o.id}">${face(who)}<span><b>${esc(first(who))}</b> ${['ready','place','done'].includes(o.stage)&&(o.ok?.s&&!o.ok?.b||o.stage!=='ready')?'\u00b7 ':''}${esc(buyerLine(o))}${by&&lastDay(o)?', last day':''}</span><span class="chev" aria-hidden="true"></span></button>`;};
  // An offer or anything waiting for you is always in view. The rest is one line.
  const top=list.filter(o=>needsYou(o)||o.ok?.b||['place','done'].includes(o.stage)),rest=list.filter(o=>!top.includes(o));
  return`<div class="others" role="group" aria-label="Other buyers">${top.map(row).join('')}${rest.length>1?foldHTML('ot'+d.lid,face(S.wants.find(w=>w.id===rest[0].wid).who),`${rest.length} more interested`,rest.map(row).join('')):rest.map(row).join('')}</div>`;
@@ -1385,9 +1406,12 @@ const wantsHTML=(d,l,w,side)=>{
  const vs=mine&&mine!==d.price?`You ${side==='s'?'asked for':'offered'} ${sgd(mine)}`:d.bundle?'':side==='s'?d.price===l.price?'Your asking price':`You\u2019re asking ${sgd(l.price)}`:d.price===l.price?'The asking price':`Listed at ${sgd(l.price)}`;
  return`<p class="wants" data-wants>${o} ${side==='s'?'offers':'wants'} <b>${sgd(d.price)}</b></p>${vs?`<p class="vs">${vs}</p>`:''}`;
 };
+// Nobody has named a price yet: what they ask, and what the agents think they'd take.
+const asksPrice=(d,l,o)=>d.bundle?`<p class="wants" data-wants>About <b>${sgd(d.price)}</b> together</p>`:`<p class="wants" data-wants>${o} asks <b>${sgd(l.price)}</b></p>${d.price<l.price?`<p class="vs">Your agent thinks ${sgd(d.price)} is enough</p>`:''}`;
 const ownHTML=(d,you,p)=>`<form class="own" data-own="${d.id}" data-fk="own${d.id}"><button type="button" data-step="-1" aria-label="Lower">\u2212</button><label>S$<input type="number" min="1" inputmode="numeric" value="${p}" style="--n:${String(p).length}" aria-label="${you==='b'?'Your offer':'Your price'}, S$"></label><button type="button" data-step="1" aria-label="Higher">+</button></form>`;
 // Where the price starts when you name another one: halfway between the two, within your own limit.
 const midway=(d,l,w,side)=>{
+ if(!d.ok?.[side==='s'?'b':'s'])return d.price;
  const mine=d.said?.[side==='s'?'seller':'buyer'],from=mine&&mine!==d.price?mine:side==='s'?Math.max(l.price,d.price+2):Math.max(1,d.price-2);
  const p=Math.round((from+d.price)/2),q=side==='s'?Math.max(p,l.floor||0):Math.min(p,w.max||p);
  return q===d.price?Math.max(1,q+(side==='s'?1:-1)):q;
@@ -1409,7 +1433,7 @@ function dealCard(d){
  const bubbles=d.msgs.map(m=>bubble(m,l,w,you)),mini=(st=esc(o1))=>`<div class="mini">${thumb(l)}<div><h3>${title}</h3><p class="from">${face(otherId)}<span>${st}</span></p></div></div>`;
  const all=()=>`<details data-k="c${d.id}"><summary aria-label="What the agents said">${IC.log}Agents\u2019 chat</summary><div class="chat">${bubbles.join('')}</div></details>`;
  const rivals=you==='s'&&OTHERS.has(d.id)?'':you==='s'&&d.rivals?.length?`<p class="note">Also interested: ${d.rivals.map(r=>`${esc(r.buyer)}${r.price?' '+sgd(r.price):''}${r.state==='pickup'?' (price agreed)':r.buyer_said_yes?' (offered)':''}`).join(', ')}</p>`
-  :you==='b'&&d.backup?`<p class="note">Someone else agreed a price first. You\u2019re the backup.</p>`
+  :you==='b'&&d.backup&&youYes?'':you==='b'&&d.backup?`<p class="note">Someone else agreed a price first. You\u2019re the backup.</p>`
   :you==='b'&&d.others?`<p class="note">${d.others} other${d.others>1?'s':''} interested. ${esc(o1)} picks from the offers.</p>`:'';
  const extra=questionHTML(d,you,o1)+moreHTML(d,you,o1);
 
@@ -1426,17 +1450,18 @@ function dealCard(d){
   if(you==='s'&&!youYes&&!theirs)return card(`${mini(`${esc(o1)} is deciding${sw?'':`, likely ${sgd(d.price)}`}`)}${swapLine(d)}${answers}${asksHTML(d,you,o1)}
   ${optsHTML(d,`${rivals}<div class="folds">${must?'':extra}${all()}${SERVER?`<button class="link by-when" data-no="${d.id}" aria-label="Stop talking to this buyer">Pass</button>`:''}</div>`,false,'More')}`);
   if(you&&youYes)return card(`${mini()}
-  <p class="wants">You ${sw?you==='b'?'offered a swap':'said yes to a swap':`${you==='b'?'offered':'asked for'} <b>${sgd(d.price)}</b>`}</p><p class="vs">Waiting for ${esc(o1)}</p>
+  <p class="wants">You ${sw?you==='b'?'offered a swap':'said yes to a swap':`${you==='b'?'offered':'asked for'} <b>${sgd(d.price)}</b>`}</p><p class="vs">${you==='b'&&d.backup?`${esc(o1)} agreed with someone else first. You\u2019re the backup.`:`Waiting for ${esc(o1)}`}</p>
   ${swapLine(d)}${answers}${asksHTML(d,you,o1)}${optsHTML(d,`${rivals}<div class="folds">${must?'':extra}${all()}${SERVER?`<button class="link by-when" data-no="${d.id}">Take it back</button>`:''}</div>`,false,'More')}`);
   // What people asked and heard back, so the decision doesn't need the chat opened.
   const qa=d.msgs.filter(m=>!m.check&&(m.type==='ask'||m.type==='answer')).slice(/What condition is it in/.test(d.msgs[0]?.text||'')?2:0).slice(-2);
   const facts=`${d.bundle?.items[0]?.condition?`<dl class="facts">${d.bundle.items.map(i=>`<dt>${esc(i.title)}</dt><dd>${esc(i.condition)}${you==='b'&&i.description?`. ${esc(i.description)}`:''}</dd>`).join('')}</dl>`:''}${swapLine(d)}${qa.length?`<div class="chat">${qa.map(m=>bubble(m,l,w,you)).join('')}</div>`:''}`;
   // Their price is on the table: answer it first. Naming your own opens the price control.
-  const answer=SERVER&&theirs&&!sw,naming=answer&&!held&&own.get(d.id)?.base===d.price,why=noAsk===d.id,last=d.yesBy-S.day<1,by=leftHTML(d);
-  const top=answer&&!naming?wantsHTML(d,l,w,you):`${sw?'<div class="sum"><span class="pr">Swap</span></div>':SERVER?ownHTML(d,you,p):`<div class="sum">${price(d.price)}</div>`}<p class="kind" data-kind>${kindText(d,l,w,you,p)}</p>`;
+  const answer=SERVER&&!sw,naming=answer&&!held&&own.get(d.id)?.base===d.price,why=noAsk===d.id,last=d.yesBy-S.day<1,by=leftHTML(d);
+  const top=answer&&!naming?theirs?wantsHTML(d,l,w,you):asksPrice(d,l,esc(o1)):`${sw?'<div class="sum"><span class="pr">Swap</span></div>':SERVER?ownHTML(d,you,p):`<div class="sum">${price(d.price)}</div>`}<p class="kind" data-kind>${kindText(d,l,w,you,p)}</p>`;
+  const asked=you==='s'?d.buyerQuestion:d.question;
   const yes=`<button class="go" data-yes="${d.id}">${yesLabel(d,you,p)}</button>`;
   return card(`${headRow(l,otherId,you==='b'&&!d.bundle?`${o1} \u00b7 ${l.cond}`:o1,title)}
-  ${top}<p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>${naming?'':facts}${answers}${heedHTML(d,you,o1)}${naming?'':asksHTML(d,you,o1)}${last&&!why?by:''}
+  ${top}<p class="note" data-warn${warn(d,l,w,you,p)?'':' hidden'}>${warn(d,l,w,you,p)}</p>${naming?'':facts}${asked&&!naming&&!must?`<p class="hint">${esc(o1)} hasn\u2019t answered yet.</p>`:''}${answers}${heedHTML(d,you,o1)}${naming?'':asksHTML(d,you,o1)}${last&&!why?by:''}
   ${why?whyNot(d):held?`<p class="note">Held for ${esc(d.heldFor.split(',')[0])}. This one\u2019s your backup.</p>`:naming?`<div class="decide"><button class="ghost" data-unname="${d.id}">Back</button>${yes}</div>`:yes}
   ${you==='b'&&d.backup?rivals:''}${naming||why?'':optsHTML(d,`<div class="decide or">${answer&&!held?`<button class="ghost" data-name="${d.id}">Another price</button>`:''}${SERVER?`<button class="ghost" data-askmore="${d.id}">Ask ${esc(o1)}</button>`:''}<button class="ghost" data-no="${d.id}">Pass</button></div>${you==='b'&&d.backup?'':rivals}<div class="folds">${must?'':extra}${all()}${last?'':by}</div>`)}`);
  }
@@ -1444,7 +1469,7 @@ function dealCard(d){
  if(d.stage==='place'){
   const last=d.yesBy-S.day<1;
   return card(`${headRow(l,otherId,`${o1} \u00b7 ${sw?'swap':sgd(d.price)} agreed`,title)}
-  ${lateHTML(d)}${last?leftHTML(d):''}${planHTML(d,you,o1,'c')}${swapLine(d)}${chatRow(d,o1)}${answers}${lookHTML(d)}${optsHTML(d,`${stage}<div class="folds">${must?'':extra}${all()}${offLink(d)}${last?'':leftHTML(d)}</div>`)}${offHTML(d,'You lose the agreed price too.')}`);
+  ${lateHTML(d)}${last?leftHTML(d):''}${planHTML(d,you,o1,'c')}${swapLine(d)}${chatRow(d,o1)}${answers}${optsHTML(d,`${stage}${lookHTML(d)}<div class="folds">${must?'':extra}${all()}${offLink(d)}${last?'':leftHTML(d)}</div>`)}${offHTML(d,'You lose the agreed price too.')}`);
  }
  if(d.stage==='done'){
   const now=d.pickup?.state==='agreed',pk=now?d.pickup:d.pickup?.was||null,over=overNeedsYou(d),soon=!!pk?.date&&pk.date>TODAY,cash=sw&&!d.price?'Swap, no cash':`${sgd(d.price)} cash`;
@@ -1462,6 +1487,8 @@ function dealCard(d){
 const EX=['kids bike, blue, 20 inch wheels, bit of rust on the chain, my son outgrew it','grey 3 seater sofa, IKEA, cat-free home, small stain on one cushion','big box of Lego, mostly City sets, no instructions','set of Harry Potter books, paperback, good condition'];
 $('examples').innerHTML=['Kids bike','Old sofa','Box of Lego','Books'].map((t,i)=>`<button type="button" class="pill" data-ex="${i}">${t}</button>`).join('');
 $('examples').onclick=e=>{const b=e.target.closest('[data-ex]');if(b){$('note').value=EX[b.dataset.ex];noteBtn();}};
+// You have what a neighbour wants: start a listing with it.
+$('theirWants').onclick=e=>{const b=e.target.closest('[data-sellit]');if(!b)return;const t=b.dataset.sellit;$('note').value=t[0].toUpperCase()+t.slice(1)+', ';noteBtn();$('note').focus();$('note').setSelectionRange(999,999);stashSoon();};
 const WEX=['a desk for my daughter, under S$40','camping tent, max S$45','cordless drill'];
 $('wantEx').innerHTML=['Desk under S$40','Tent, max S$45','Cordless drill'].map((t,i)=>`<button type="button" class="pill" data-w="${i}">${esc(t)}</button>`).join('');
 $('wantEx').onclick=e=>{const b=e.target.closest('[data-w]');if(b){$('want').value=WEX[b.dataset.w];wantTyped();}};
@@ -1494,7 +1521,7 @@ function show(t){
  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='tab-'+t);
  document.body.dataset.tab=t;document.body.classList.toggle('drafting',!!draft&&t==='sell');paintBar();
  // Each room keeps its place; tapping the one you're in goes back to the top.
- scrollTo(0,t===tabNow?0:scrolls[t]||0);tabNow=t;
+ const y=t===tabNow?0:scrolls[t]||0,opened=t==='deals'&&tabNow!==t;tabNow=t;if(opened&&S)render();scrollTo(0,y);
  setAddress(location.pathname+location.search+'#'+t);
 }
 // On an item, what just opened comes clear of the buttons at the bottom.
@@ -1582,7 +1609,7 @@ addEventListener('resize',fitNote);
 $('note').addEventListener('input',noteBtn);
 $('describe').onclick=()=>write();
 let writing=false;
-const setLabel=t=>{$('photoLabel').textContent=t;};
+const setLabel=t=>{$('photoLabel').textContent=t==='Photo added'?'Change photo':t;$('photoPick').style.backgroundImage=t==='Photo added'&&imgURL?`linear-gradient(#0003,#0003),url(${imgURL})`:'';};
 async function write(){
  if(writing)return;
  const note=$('note').value.trim();
@@ -1634,8 +1661,7 @@ function renderDraft(){
  ${lineHTML('d')}
  ${qs.map((q,i)=>`<p class="q" id="q${i}">${q===COND_Q?'Condition':esc(q.q)}</p><div class="chips" role="group" aria-labelledby="q${i}">${q.options.map(o=>`<button type="button" data-qi="${i}" data-qa="${esc(o)}" aria-pressed="${(q===COND_Q?draft.cond:draft.answers[q.q])===o}">${esc(o)}</button>`).join('')}</div>`).join('')}
  <p class="muted" id="dState" aria-live="polite" style="margin-top:8px"></p>
- <label class="seen">Seen by<select id="dCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===draft.circle?' selected':''}>${v}</option>`).join('')}</select></label>
- <div class="pub"><p class="sees" id="dSees"></p><p class="err" id="dErr" hidden></p><button id="publish" class="go">List it</button></div>
+ <div class="pub"><label class="seen">Seen by<select id="dCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===draft.circle?' selected':''}>${v}</option>`).join('')}</select></label><p class="sees" id="dSees"></p><p class="err" id="dErr" hidden></p><button id="publish" class="go">List it</button></div>
  <details><summary>Edit details</summary>
  <label for="dTitle">Title</label><input id="dTitle" value="${esc(draft.title)}">
  <label for="dDesc">Description</label><textarea id="dDesc" rows="3">${esc(draft.desc)}</textarea>
@@ -1763,6 +1789,10 @@ $('item').addEventListener('click',e=>{
  if(v.edit)startEdit(+v.edit);
  else if(v.shot)$('item').querySelector('.track').children[+v.shot].scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});
  else if(v.cancel){editing=null;renderItem(true);}
+ else if(v.gone){
+  if(v.gone!=='yes'){$('eGone').innerHTML=v.gone==='ask'?'<p class="q">Remove it for good?</p><div class="acts"><button type="button" class="ghost" data-gone="no">Keep it</button><button type="button" class="ghost" data-gone="yes">Remove</button></div>':'<button type="button" class="link wide" data-gone="ask">Remove this listing</button>';return $('eGone').scrollIntoView({block:'nearest'});}
+  return api('PATCH','/listings/'+editing,{removed:true}).then(()=>{closeItem();toast('Removed.');return load();}).catch(()=>{});
+ }
  else if(v.gap)return tellFact(v.lid,v.gap,v.a);
  else if(v.pause){
   const l=S.listings.find(x=>x.id==v.pause),st=l.status==='live'?'paused':'live';
@@ -1829,7 +1859,10 @@ function setOwn(form,p){
  const n=card.querySelector('[data-warn]'),t=warn(d,l,w,side,p);n.textContent=t;n.hidden=!t;
 }
 $('deals').addEventListener('input',e=>{const f=e.target.closest('form.own');if(f)setOwn(f,Math.round(+e.target.value)||0);});
+$('deals').addEventListener('submit',e=>keepBuyer(e.target),true);
+function keepBuyer(el){const id=+el.closest?.('[data-card]')?.dataset.card,d=OTHERS.has(id)&&S.deals.find(x=>x.id===id);if(d)pick.set(d.lid,id);}
 $('deals').onclick=e=>{
+ if(!e.target.closest('[data-pick]'))keepBuyer(e.target);
  // What just opened comes clear of the menu.
  const s=e.target.closest('.opts>summary');if(s)return setTimeout(()=>s.parentElement.open&&s.parentElement.scrollIntoView({block:'nearest'}));
  const t=e.target.closest('button');if(!t)return;
@@ -1911,7 +1944,7 @@ $('addWant').onclick=async()=>{
 let pendingWant=null;
 async function addServerWant(w){
  const r=await api('POST','/watches',{q:w.q,words:w.words,category:w.cat,max:w.max});$('want').value='';$('addWant').hidden=true;watchOpen=true;
- if(r.deals?.length)$('wantState').textContent=`Found ${r.deals.length} for you, in Deals.`;
+ if(r.deals?.length)$('wantState').innerHTML=`<span class="vh">Found ${r.deals.length} for you, in Deals.</span>`; // your agent says it, right below
  else if(r.near?.length)$('wantState').innerHTML=`Watching. Close: ${r.near.map(l=>`${esc(l.title)} at ${sgd(l.price)}`).join(', ')}, over your ${sgd(w.max)}.`;
  else $('wantState').textContent='Watching for it.';
  return load();
@@ -2209,7 +2242,7 @@ async function load(){
  if(refreshPeople&&Object.entries(v.people).some(([k,p])=>!p.outside&&!$('as').querySelector(`option[value="${CSS.escape(k)}"]`)))refreshPeople();
  for(const k of Object.keys(PEOPLE))delete PEOPLE[k];
  for(const [k,p] of Object.entries(v.people))PEOPLE[id(k)]={name:k===v.me?'You':p.name,rel:v.relation[k],outside:p.outside};
- const L=l=>({id:l.id,seller:id(l.seller.id),title:l.title,desc:l.description,cat:l.category,cond:l.condition,price:l.price,floor:l.floor,circle:l.circle,status:l.status,fresh:l.fresh,views:l.views||0,log:l.log||[],kw:l.keywords,img:l.img,day:l.listed_day,was:l.was,facts:l.facts||[],gaps:l.gaps||[],unsure:l.unsure||[],photoIds:l.photo_ids||[]});
+ const L=l=>({id:l.id,removed:l.removed,seller:id(l.seller.id),title:l.title,desc:l.description,cat:l.category,cond:l.condition,price:l.price,floor:l.floor,circle:l.circle,status:l.status,fresh:l.fresh,views:l.views||0,log:l.log||[],kw:l.keywords,img:l.img,day:l.listed_day,was:l.was,facts:l.facts||[],gaps:l.gaps||[],unsure:l.unsure||[],photoIds:l.photo_ids||[]});
  TODAY=v.today;NEWS=v.news||[];TG=v.telegram||{};renderTg();
  S.day=v.day;SLOTS=v.slot_options||[];if(v.prefs&&(!PREFS||!$('sheet').open))PREFS=v.prefs;renderPrefs();
  S.listings=v.listings.map(L);renderCircle();renderHello(!!v.welcome);

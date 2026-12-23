@@ -309,7 +309,7 @@ test('phone space: a whole deal and the start of the next fit', { skip }, async 
   assert.ok(first.y + first.height <= top, `the first deal ends at ${first.y + first.height}`);
   assert.ok((await cards.nth(1).locator('.head').boundingBox()).y < top, 'the next one shows');
   const ys = await cards.first().locator('.decide button').evaluateAll(bs => bs.map(b => b.getBoundingClientRect().top));
-  assert.equal(ys.length, 2, 'Ask and Pass, behind Other options');
+  assert.equal(ys.length, 3, 'Another price, Ask and Pass, behind Other options');
   // Opening one of the small print lines gives it the whole width.
   await tap(cards.first().locator('.folds summary[aria-label="What the agents said"]'));
   assert.ok((await cards.first().locator('.folds details[open] .chat').boundingBox()).width > 300);

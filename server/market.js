@@ -270,6 +270,13 @@ class Market {
     const l = this.listing(id);
     if (l.seller !== actor) fail(403, 'not_yours', 'Only the seller can change this listing.');
     if (l.status === 'sold') fail(409, 'sold', 'This listing is sold.');
+    if (l.removed) fail(409, 'removed', 'This listing was removed.');
+    // Taking it off for good: an agreed deal has to be called off first, so nobody is left waiting at a pickup.
+    const agreed = b.removed === true && this.s.deals.find(d => d.state === 'pickup' && this.uses(d).includes(l.id));
+    if (agreed) {
+      const buyer = this.watch(agreed.wid).buyer, other = buyer === actor ? this.listing(agreed.lid).seller : buyer;
+      fail(409, 'deal_open', `You agreed a price with ${this.publicPerson(other, actor).name}. Call that off first.`);
+    }
     if ('fresh' in b) { l.fresh = !!b.fresh; this.log(l, l.fresh ? 'Keep-it-fresh switched on.' : 'Keep-it-fresh switched off. I\u2019ll leave the price alone.'); }
     if ('title' in b || 'desc' in b || 'description' in b) this.allowed(b.title ?? l.title, b.desc ?? b.description ?? l.desc);
     // Check prices first, so a bad edit changes nothing.
@@ -287,6 +294,11 @@ class Market {
       l.status = b.status;
       this.log(l, l.status === 'live' ? 'Relisted. Buyers whose talks I stopped get another go.' : 'Paused. Hidden from buyers.');
       if (l.status === 'paused') this.endAll(l, 'withdrawn', 'paused');
+    }
+    if (b.removed === true) {
+      l.removed = true; l.status = 'paused';
+      this.log(l, 'Removed.');
+      this.endAll(l, 'withdrawn', 'paused');
     }
     if ('delegate' in b && this.person(l.seller).outside) l.delegate = !!b.delegate;
     if ('title' in b) l.title = String(b.title).trim().slice(0, 100);
@@ -949,6 +961,7 @@ class Market {
   collected(dealId, actor) {
     const d = this.deal(dealId), side = this.side(d, actor);
     if (d.state !== 'confirmed') fail(409, 'not_confirmed', 'Only a sold item can be marked collected.');
+    this.seen(actor, { deal: d.id }); // nothing said about it needs reading any more
     if (!d.collected) { d.collected = { by: side, day: this.s.day }; this.log(this.listing(d.lid), 'Marked as collected.'); }
     return d;
   }
@@ -1407,7 +1420,7 @@ class Market {
 
   // ---------- what each viewer may see ----------
   publicListing(l, viewer) {
-    const out = { id: l.id, title: l.title, description: l.desc, category: l.cat, condition: l.cond, keywords: l.kw, price: l.price, currency: CURRENCY, audience: CIRCLES[l.circle], circle: l.circle, status: l.status, listed_day: l.day, seller: this.publicPerson(l.seller, viewer) };
+    const out = { id: l.id, ...(l.removed ? { removed: true } : {}), title: l.title, description: l.desc, category: l.cat, condition: l.cond, keywords: l.kw, price: l.price, currency: CURRENCY, audience: CIRCLES[l.circle], circle: l.circle, status: l.status, listed_day: l.day, seller: this.publicPerson(l.seller, viewer) };
     if (l.seller === viewer) Object.assign(out, { delegate: !!l.delegate, floor: l.floor, fresh: l.fresh, views: l.views, log: l.log });
     // What the seller told their agent in a tap. "Not sure" helps nobody browsing, so it stays out.
     const facts = Object.values(l.facts || {}).filter(f => f.flag !== 'unsure');

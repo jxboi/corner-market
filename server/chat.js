@@ -23,7 +23,7 @@ const list = (xs, and = 'and') => xs.length < 2 ? xs.join('') : `${xs.slice(0, -
 // Everything here comes from the person's own view, so the other side's secret price is never in reach.
 function mine(m, who) {
   const watches = m.s.watches.filter(w => w.buyer === who && m.watchOpen(w));
-  const listings = m.s.listings.filter(l => l.seller === who && l.status !== 'sold');
+  const listings = m.s.listings.filter(l => l.seller === who && l.status !== 'sold' && !l.removed);
   const deals = m.s.deals.filter(d => {
     if (m.listing(d.lid).seller === who) return !d.quiet;
     return m.watch(d.wid).buyer === who && !(d.quiet && d.why === 'buyer_said_no');

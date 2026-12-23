@@ -59,3 +59,23 @@ test('photos: up to 5, only the main one in the list, and the next one leads whe
   m.addPhoto('you', l.id, { img: IMG('GG') });
   assert.equal(l.img, IMG('GG'), 'the first photo added to a listing without one leads it');
 });
+
+test('removing a listing takes it off for good, but not while a price is agreed', () => {
+  const m = new Market(seed()), l = m.createListing('you', { title: 'Tin box', desc: 'Small dent.', price: 20, floor: 12, cat: 'Kitchen', cond: 'Lightly used' });
+  m.createWatch('alex', { listing: l.id, max: 20 }); for (let i = 0; i < 20 && m.replyAll(); i++);
+  const d = m.s.deals.find(x => x.lid === l.id); assert.equal(d.state, 'ready');
+  assert.throws(() => m.updateListing('alex', l.id, { removed: true }), { status: 403 });
+  m.confirm(d.id, 'alex', true); m.confirm(d.id, 'you', true); assert.equal(d.state, 'pickup');
+  assert.throws(() => m.updateListing('you', l.id, { removed: true, title: 'Gone' }), e => e.status === 409 && /agreed a price with Alex.*Call that off first/.test(e.message));
+  assert.deepEqual([l.title, !!l.removed, l.status], ['Tin box', false, 'live'], 'a refusal changes nothing');
+  m.confirm(d.id, 'you', false);
+  m.updateListing('you', l.id, { removed: true });
+  assert.equal(m.search('alex', { q: 'tin box' }).length, 0);
+  assert.equal(m.publicListing(l, 'you').removed, true);
+  assert.throws(() => m.updateListing('you', l.id, { status: 'live' }), { status: 409 });
+  // Buyers whose agents were still talking are told, not left waiting.
+  const l2 = m.createListing('you', { title: 'Tin tray', desc: 'Fine.', price: 20, floor: 12, cat: 'Kitchen', cond: 'Lightly used' });
+  m.createWatch('alex', { listing: l2.id, max: 20 }); for (let i = 0; i < 20 && m.replyAll(); i++);
+  m.updateListing('you', l2.id, { removed: true });
+  assert.equal(m.s.deals.find(x => x.lid === l2.id).state, 'withdrawn');
+});

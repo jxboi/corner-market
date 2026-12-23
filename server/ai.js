@@ -9,7 +9,7 @@
 // Agents show interest, people commit: checkMove() also refuses text that sounds like a done deal,
 // and an accept always says it's subject to the agent's person.
 'use strict';
-const { worth } = require('./protect');
+const { worth, openQuestions } = require('./protect');
 const { MAX_MOVES, MarketError, CONDITIONS, toCondition, withDetail, clipPhrase } = require('./market');
 const prices = require('./prices');
 
@@ -96,6 +96,7 @@ function factsOf(d, l) {
 const DESCRIBE_SYSTEM = `You are a friendly personal selling agent on a neighbourhood second-hand marketplace in Singapore.
 Work out what the item is from the seller's photo and/or rough note, then write the listing for them. Be honest: mention any faults
 they mention or that are clearly visible, and invent no facts you can't see or weren't told (no brand or size you can't read).
+A photo can fool you about shape and parts. Say it has a lid, box, case, charger or any other separate part only if you can plainly see that part apart from the item, or the seller says so. A wide rim or collar is not a lid. If it might have one, leave the part out of the title and description completely, and ask about it as a question. Never say in the listing something you are also asking about.
 
 Some things can't be sold here: vapes, tobacco, alcohol, medicines (even unopened), drugs, weapons, fireworks, fakes and copies of branded things (even if the seller says it's a copy), swollen batteries, car seats or helmets that have been in any crash, and anything else that is illegal to sell in Singapore. A car seat or helmet with no crash mentioned is fine: ask about crashes as a question. For those write no listing. Reply only with {"refuse":string}: one or two kind, plain sentences telling the seller why, and what to do with it instead if that helps. Never refuse anything else. A branded item is fine unless the seller says or the photo clearly shows it's a copy: don't ask for proof. A broken, bent or worn item is fine if the listing says so.
 
@@ -110,8 +111,8 @@ a realistic range around it, and a lowest acceptable price around 70-80% of the 
 Electronics lose value fast and you may remember old, higher prices: a phone, console or laptop three or more years old is usually worth a third to a half of its launch price, less with a weak battery or a fault. ${prices.guide()} For a model on that list, stay in its range, near the bottom if the battery is under 85% or anything is worn. Add only about S$15 to S$25 for each game and little for a box.
 Look out for the seller too: ask about anything a buyer could complain of later if the listing didn't say it.
 If the answers to a few quick questions would really change the listing or the price (what's included, size, does it work, a fault you can see),
-ask at most 3 of them, each with 2-4 short tap-able answers of at most 30 characters. Ask none if you already know enough, and none once answers are given.
-Otherwise reply with JSON only: {"title":string,"description":string,"category":string,"condition":string,"price":number,"priceLow":number,"priceHigh":number,"floor":number,"priceReason":string,"keywords":[string],"questions":[{"q":string,"options":[string]}]}`;
+ask at most 3 of them, each with 2-4 short tap-able answers of at most 30 characters. Ask one thing per question. "short" names its topic in 1 to 3 words, like "lid" or "chips". Never offer "Not sure" as an answer: the app adds it. Ask none if you already know enough, and none once answers are given.
+Otherwise reply with JSON only: {"title":string,"description":string,"category":string,"condition":string,"price":number,"priceLow":number,"priceHigh":number,"floor":number,"priceReason":string,"keywords":[string],"questions":[{"q":string,"options":[string],"short":string}]}`;
 
 // Why it's for sale and who used it: stories an agent likes to add. Fine when the seller told them.
 const STORY = /\b(?:selling (?:it|this|them)?\s?because|upgrad(?:ed|ing)|no longer (?:use|need)\w*|outgrown?|outgrew|(?:my|our) (?:family|son|daughter|child|children|kids?|husband|wife|parents?)|downsizing|moving (?:house|out|home))\b/i;
@@ -125,10 +126,25 @@ const TOLD_WORKS = /\b(?:work|works|working|power|powers|turn|turns|run|runs|fun
 const NO_BRAKES = /\bbrakes?\b[^.!?\n]{0,30}\b(?:don['\u2019]?t|doesn['\u2019]?t|not|no longer|isn['\u2019]?t|aren['\u2019]?t|broken|faulty|gone|dead|fail(?:ed|ing)?|missing|need)\b|\b(?:no|broken|faulty|dead|failed|failing|missing|without)(?: \w+)? brakes?\b/i;
 const SUITS = /\b(?:suits?|suitable|ideal|perfect|great|good|fine|handy) (?:for|as|to)\b|\bwho (?:can|could|is|will|knows)\b|\bwith care\b|\bcareful(?:ly)? rid/i;
 const FIX_FIRST = /\b(?:before (?:it['\u2019]?s |it is |anyone |riding|it can |being |use|using|next)|not safe|unsafe|must be (?:fixed|repaired|replaced))/i;
-function listingProblem(v, told, { praise = true, photo = false } = {}) {
+// Separate parts a photo can make you see: a mug's wide rim looks like a lid. When the agent itself asks whether there is
+// one, the listing can't also say there is. Returns those parts, minus any the seller has mentioned.
+const PART = /\b(?:lid|box|case|cover|charger|cable|remote|strap|stand|saucer|pump|manual|adaptor|adapter|controller|bag|tray|filter|keys?|lock|helmet|basket|cushion|rack|sleeve)(?:e?s)?\b/gi;
+const PRESENT = /\b(?:includ\w*|comes? with|with (?:a|an|the|its)|without|(?:have|has|got) (?:a|an|the|its)|is there|are there|only|still have|separate|missing|removable)\b/i;
+const one = w => w.toLowerCase().replace(/(?<=box)es$|s$/, '');
+const partsIn = s => new Set([...String(s || '').matchAll(PART)].map(m => one(m[0])));
+function doubted(questions, told) {
+  const known = partsIn(told);
+  return (Array.isArray(questions) ? questions : []).flatMap(x => { const t = `${x?.q ?? ''} ${(Array.isArray(x?.options) ? x.options : []).join('. ')}`; return PRESENT.test(t) ? [...partsIn(x?.q)] : []; }).filter(p => !known.has(p));
+}
+const withoutParts = (title, doubts) => doubts.reduce((t, p) => t.replace(new RegExp(`\\s*(?:,|&|\\+|\\b(?:with|and|plus|including)\\b)\\s*(?:(?:a|an|the|its|matching|original)\\s+)*(?:\\w+\\s+)?${p}(?:e?s)?\\b`, 'gi'), ''), title).trim();
+
+function listingProblem(v, told, { praise = true, photo = false, doubts = [] } = {}) {
   const said = `${v.title}. ${v.description}`;
+  const guess = [...partsIn(said)].find(p => doubts.includes(p));
+  if (guess) return `it mentions a ${guess}, but you aren't sure there is one. Leave the word "${guess}" out of the title and description, and ask about it as a question`;
   if (claimsWorks(said) && !TOLD_WORKS.test(told)) return 'it says the item works or powers on, but the seller never said so';
   if (/(?<!feel )\bfree (?:to|for)\b/i.test(said) && !/\bfree\b/i.test(told)) return 'it is for sale at a price, so it must not say it is free';
+  if (/\bplease check\b|\bcheck the (?:photos?|pictures?)\b|\b(?:looks like|appears|seems) (?:it|to|there) (?:may|might|could)\b|\b(?:may|might|could) be (?:part of )?an? (?:separate|removable)\b/i.test(v.description || '')) return 'the description guesses or asks buyers to work it out. Say only what you can see, and ask the rest as a question';
   const story = STORY.exec(v.description || '');
   if (story && !wordsOf(story[0]).some(w => w.length > 3 && !['selling', 'because', 'longer'].includes(w) && stems(told).has(w.slice(0, 5))) && !(/outgr/i.test(story[0]) && /outgr/i.test(told)) && !told.toLowerCase().includes(story[0].toLowerCase())) return `it says "${story[0]}", but the seller never gave a reason or said who used it`;
   if (!photo && PHOTO.test(said) && !/\b(?:photo|picture|image)/i.test(told)) return 'it mentions a photo, but there is no photo';
@@ -145,7 +161,7 @@ function listingProblem(v, told, { praise = true, photo = false } = {}) {
 // The second draft still has something wrong: take out the sentences that say it, and keep the seller's own words if
 // nothing is left. So a slip costs a sentence, never the whole listing. Null if even the title can't be trusted.
 function mend(v, told, note, opts) {
-  let title = String(v.title);
+  let title = withoutParts(String(v.title), opts.doubts || []);
   if (listingProblem({ title, description: '' }, NO_BRAKES.test(told) ? told.replace(new RegExp(NO_BRAKES.source, 'gi'), '') : told, opts)) title = note.split(/[,.\n]/)[0].trim();
   if (!title) return null;
   const calm = told.replace(new RegExp(NO_BRAKES.source, 'gi'), '');
@@ -160,7 +176,8 @@ function mend(v, told, note, opts) {
 function cleanQuestions(qs) {
   return (Array.isArray(qs) ? qs : []).map(x => ({
     q: clip(x?.q, 90),
-    options: (Array.isArray(x?.options) ? x.options : []).map(o => clipPhrase(o, 48)).filter(Boolean).slice(0, 4)
+    options: (Array.isArray(x?.options) ? x.options : []).map(o => clipPhrase(o, 48)).filter(o => o && !/^(?:i['\u2019]?m )?(?:not sure|unsure)$/i.test(o)).slice(0, 4),
+    short: clip(x?.short, 24)
   })).filter(x => x.q && x.options.length >= 2 && !/\bcondition\b/i.test(x.q)).slice(0, 3);
 }
 
@@ -177,28 +194,37 @@ async function describe(llm, { note, floor, img, categories, answers }) {
   if (!llm?.on) return null;
   const cats = (Array.isArray(categories) ? categories : []).map(c => clip(c, 30)).filter(Boolean).slice(0, 20);
   const ans = (Array.isArray(answers) ? answers : []).map(a => ({ q: clip(a?.q, 90), a: clip(a?.a, 60) })).filter(a => a.q && a.a).slice(0, 5);
+  // Asked but not answered yet: the listing mustn't guess the answer.
+  const open = (Array.isArray(answers) ? answers : []).filter(a => a?.q && !a.a).map(a => ({ q: clip(a.q, 90), options: Array.isArray(a.options) ? a.options.slice(0, 4).map(o => clip(o, 48)) : [] })).slice(0, 5);
   const n = clip(note, 1000);
   const text = `Categories to pick from: ${cats.length ? cats.join(', ') + ', Other' : 'any short category'}.\n`
     + (n ? `Seller's note: """${n}"""` : 'The seller only sent a photo.')
     + (img ? '' : '\nThere is no photo, so never mention one.')
-    + (ans.length ? `\nThe seller answered:\n${ans.map(a => `- ${a.q} ${a.a}`).join('\n')}\nUse these answers. Ask no more questions.` : '');
+    + (ans.length ? `\nThe seller answered:\n${ans.map(a => `- ${a.q} ${a.a}`).join('\n')}\nUse these answers. Ask no more questions.` : '')
+    + (open.length ? `\nNot answered yet, so say nothing about these either way:\n${open.map(a => `- ${a.q}`).join('\n')}` : '');
   try {
     const once = t => llm.json(DESCRIBE_SYSTEM, img ? { text: t, images: [img] } : t, { maxTokens: 1200, task: ans.length ? 'describe answers' : 'describe' });
     // Broken JSON is a slip worth one more go. Anything else (no network, a refused key) isn't.
     const ask = t => once(t).catch(e => { if (e.code !== 'bad_reply') throw e; return once(`${t}\n\nReply with the JSON object only.`); });
-    const told = [n, ...ans.map(a => `${a.q} ${a.a}`)].join('\n'), opts = { photo: !!img };
+    const told = [n, ...ans.map(a => `${a.q} ${a.a}`)].join('\n'), opts = { photo: !!img, doubts: doubted(open, [n, ...ans.map(a => a.a)].join('\n')) };
+    const doubt = v => { opts.doubts = [...new Set([...opts.doubts, ...doubted(v.questions, told)])]; };
     // It has refused harmless things (a car seat that was never in a crash), so a refusal is asked about once.
     const sure = v => no(v) ? ask(`${text}\n\nYou refused this: "${clip(v.refuse, 200)}". Only refuse if the seller's words or the photo clearly show one of the things on the list. A normal branded item, or a car seat or helmet with no crash mentioned, is fine. If it is fine, write the listing now.`).catch(() => v) : v;
     const no = v => typeof v.refuse === 'string' && v.refuse.trim() ? { refused: clip(v.refuse, 300) } : null;
     const priced = v => Math.round(+v.price) > 0 && +v.price <= 100_000;
     let v = await sure(await ask(text));
     if (no(v)) return no(v);
+    doubt(v);
     const wrong = !v.title || !priced(v) ? 'it needs a title and a price. Give your best guess for both, with a price above 0' : listingProblem(v, told, opts);
     if (wrong) {
       // One more try if it made something up. If that isn't right either, what's wrong is taken out.
       const again = await ask(`${text}\n\nYour last draft was not used: ${wrong}. Write it again without that. Say only what the seller told you or what you can see.`).catch(() => null);
       if (again && no(again)) return no(again);
+      const asked = cleanQuestions(v.questions);
       if (again?.title && (priced(again) || !priced(v))) v = again;
+      doubt(v);
+      // The question must not get lost along with the guess.
+      if (!cleanQuestions(v.questions).length) v = { ...v, questions: asked };
       // With a photo, praise may be something it can see, so that much is let through.
       if (v.title && listingProblem(v, told, { ...opts, praise: !img })) v = mend(v, told, n, { ...opts, praise: !img }) || {};
     }
@@ -298,7 +324,7 @@ async function protectiveQuestions(llm, l, { max = 3 } = {}) {
   if (!llm?.on) return null;
   const facts = Object.values(l.facts || {}), known = prices.usedPrice(l.title);
   try {
-    const v = await llm.json(PROTECT_SYSTEM, `Listing: "${clip(l.title, 80)}", asking ${sgd(l.price)}. Condition: ${clip(l.cond, 200)}. ${clip(l.desc, 900)}\n${facts.length ? `The seller has also said:\n${facts.map(f => `- ${f.q} ${f.a}`).join('\n')}\n` : ''}${known ? `Used ones like this go for about ${sgd(known.low)} to ${sgd(known.high)} here in ${prices.CHECKED}.\n` : ''}Ask at most ${max} question${max > 1 ? 's' : ''}.`, { maxTokens: 600, temperature: 0.3, task: 'protect' });
+    const v = await llm.json(PROTECT_SYSTEM, `Listing: "${clip(l.title, 80)}", asking ${sgd(l.price)}. Condition: ${clip(l.cond, 200)}. ${clip(l.desc, 900)}\n${facts.length ? `The seller has also said:\n${facts.map(f => `- ${f.q} ${f.a}`).join('\n')}\n` : ''}${l.asked?.length ? `Already being asked, so don't ask these again:\n${openQuestions(l).map(c => `- ${c.q}`).join('\n')}\n` : ''}${known ? `Used ones like this go for about ${sgd(known.low)} to ${sgd(known.high)} here in ${prices.CHECKED}.\n` : ''}Ask at most ${max} question${max > 1 ? 's' : ''}.`, { maxTokens: 600, temperature: 0.3, task: 'protect' });
     if (!Array.isArray(v.questions)) return null;
     const seen = new Set();
     const questions = v.questions.map(x => ({ q: clip(x?.q, 140), short: clip(x?.short, 24), about: clip(x?.about, 60).replace(/[.?!]+$/, ''), label: clip(x?.label, 40), good: clipPhrase(x?.good, 48), bad: clipPhrase(x?.bad, 48) }))
@@ -459,7 +485,7 @@ function createAgentRunner({ market, llm, onChange = () => {}, log = () => {}, m
     const n = d.moves.length;
     // First things first: what the buyer's person should know. The price talk starts on the next turn.
     if (t.side === 'buyer' && m.aiChecks && !d.checks) {
-      const found = await protectiveQuestions(llm, l, { max: Math.max(0, worth(l.price) - Object.keys(l.facts || {}).length) }); // the seller was asked the rest when listing
+      const found = await protectiveQuestions(llm, l, { max: Math.max(0, worth(l.price) - Object.keys(l.facts || {}).length - (l.asked?.length ? openQuestions(l).length : 0)) }); // the seller was asked the rest when listing
       if (market() !== m || d.state !== 'talking' || d.checks) return false;
       m.askChecks(d, found);
       return true;

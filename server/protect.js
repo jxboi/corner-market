@@ -63,6 +63,29 @@ function questions(l, { price = l.price, known = {} } = {}) {
     .slice(0, worth(price)).filter(id => !known[id]).map(id => { const { told, ...t } = TOPICS[id]; return { id, ...t }; });
 }
 
+// The questions the seller's own agent asked while writing the listing, kept when the seller lists without answering.
+// It saw the photo, so they fit the item better than the list above.
+const OFF_TOPIC = /https?:|www\.|@|[$\u00a3\u20ac]\s?\d|\b(?:price|pay|paid|paynow|bank|address|phone number|deposit|discount|budget|condition)\b/i;
+function ownQuestions(qs) {
+  const seen = new Set();
+  return (Array.isArray(qs) ? qs : []).map(x => {
+    const q = clip(x?.q, 90), options = [...new Set((Array.isArray(x?.options) ? x.options : []).map(o => clip(o, 48)).filter(o => o && !/^not sure$/i.test(o)))].slice(0, 4);
+    return { id: 'own-' + (q.toLowerCase().match(/[a-z0-9]+/g) || []).join('-').slice(0, 60), q, short: clip(x?.short, 24) || `\u201c${q}\u201d`, about: `about \u201c${q}\u201d`, options };
+  }).filter(x => x.id !== 'own-' && x.options.length >= 2 && ![x.q, x.short, ...x.options].some(t => OFF_TOPIC.test(t)) && !seen.has(x.id) && seen.add(x.id)).slice(0, 3);
+}
+// Everything still worth asking about a listing: its agent's own questions, then the list above for what they don't cover.
+// Whether it's safe always comes first, and is asked even when the agent forgot it.
+const SAFETY = ['crash', 'ride'];
+function openQuestions(l, { price = l.price } = {}) {
+  const known = l.facts || {}, own = l.asked || [];
+  if (!own.length) return questions(l, { price, known });
+  const covered = own.map(x => `${x.q} ${x.options.join('. ')}`).join('. ');
+  const rest = questions(l, { price }).filter(x => !TOPICS[x.id].told?.test(covered)), safe = rest.filter(x => SAFETY.includes(x.id));
+  return [...safe, ...own, ...rest.filter(x => !safe.includes(x))].slice(0, Math.max(worth(price), safe.length + own.length)).filter(x => !known[x.id]);
+}
+// The one-tap answers to a question, or null when it needs typing.
+const answersTo = c => c.good ? [c.good, c.bad] : c.options?.length ? c.options : null;
+
 // What a careful seller would want to know about the buyer. Big things need a way home.
 const BULKY = /\b(?:sofa|couch|armchair|wardrobe|mattress|bed|bookcase|bookshelf|desk|table|fridge|freezer|washing machine|dryer|piano|cabinet|drawers|dresser|treadmill)\b/i;
 const SMALL = /\b(?:lamp|cloth|tennis|runner|book|toy|dolls?|mini|frame|sheets?|linen|cover|mat)\b/i;
@@ -94,6 +117,7 @@ function judge(c, text) {
   const t = String(text || '').trim();
   if (c.good && t === c.good) return 'good';
   if (c.bad && t === c.bad) return 'bad';
+  if (c.options?.includes(t)) return fault(t) || trouble(t, HAPPENED) || trouble(t, /\bchips?\b/i) ? 'bad' : UNSURE.test(t) ? 'unsure' : 'said';
   if (c.good && (fault(t) || trouble(t, HAPPENED))) return 'bad';
   if (UNSURE.test(t)) return 'unsure';
   if (!c.good) return 'said';
@@ -151,4 +175,4 @@ function blindSpots(side, c, max = 3) {
 // say: 'about' reads inside a sentence, 'short' as an item on a list.
 const atPickup = (checks, listing, say = 'about') => [...checks.filter(x => x.to === 'seller' && (x.a == null || x.flag === 'unsure' || x.flag === 'bad')).map(x => x[say] || x.about), ...(fault(listing) ? [`\u201c${fault(listing)}\u201d`] : [])].slice(0, 3);
 
-module.exports = { worth, TOPICS, kindOf, questions, buyerQuestions, fault, trouble, judge, priceCheck, blindSpots, atPickup, clip };
+module.exports = { worth, TOPICS, kindOf, questions, ownQuestions, openQuestions, answersTo, buyerQuestions, fault, trouble, judge, priceCheck, blindSpots, atPickup, clip };

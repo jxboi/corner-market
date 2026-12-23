@@ -222,6 +222,15 @@ class Market {
       delegate: !!p.outside && !!b.delegate,
       day: this.s.day, views: 0, log: []
     };
+    // What the seller's agent asked while writing this. Answers the description doesn't have yet are kept with it.
+    const raw = Array.isArray(b.questions) ? b.questions : [], asked = protect.ownQuestions(raw);
+    if (asked.length) l.asked = asked;
+    for (const c of asked) {
+      const a = raw.find(x => protect.clip(x?.q, 90) === c.q)?.answer;
+      if (![...c.options, NOT_SURE].includes(a)) continue;
+      this.allowed(l.title, /^y(?:es|ep|eah|up)\b/i.test(a) ? `${c.q.replace(/\?/g, '')}: ${a}` : a);
+      this.keepFact(l, c.id, c, a, protect.judge(c, a));
+    }
     this.s.listings.push(l);
     this.trace('listing created', { listing: l.id, seller, circle, photo: !!l.img });
     this.log(l, `Listed to ${CIRCLES[circle].toLowerCase()}. I'll keep an eye on it.`);
@@ -288,7 +297,12 @@ class Market {
     if (floor !== l.floor) this.log(l, `You changed your lowest price to ${sgd(floor)}.`);
     if ('fact' in b) this.tellFact(l, b.fact);
     // Answers given about an older description may no longer hold.
-    else if (`${l.title}|${l.desc}|${l.cond}` !== was) delete l.facts;
+    else if (`${l.title}|${l.desc}|${l.cond}` !== was) {
+      delete l.facts;
+      // The new words may answer one of the agent's own questions: "no lid" settles the one about the lid.
+      const words = s => new Set(s.toLowerCase().match(/[a-z]{3,}/g) || []), before = words(was), now = words(`${l.title} ${l.desc}`);
+      if (l.asked) l.asked = l.asked.filter(c => ![...words(c.short)].some(w => now.has(w) && !before.has(w)));
+    }
     const cut = price < l.price;
     if (price !== l.price) l.firstPrice ??= l.price;
     l.price = price; l.floor = floor;
@@ -520,7 +534,8 @@ class Market {
     const items = this.items(d), price = this.askOf(d), many = items.length > 1;
     const add = (l, c) => { const { id, ...x } = c; d.checks.push({ id: `${l.id}:${id}`, to: 'seller', a: null, flag: null, ...x, ...(many ? { short: `${c.short || c.about} (${l.title})`, about: `${c.about} (${l.title})`, q: `${l.title}: ${c.q}` } : {}) }); };
     for (const l of items) for (const [id, f] of Object.entries(l.facts || {})) add(l, { id, ...f });
-    const all = found?.questions ? found.questions.map(c => [items[0], c]) : items.flatMap(l => protect.questions(l, { price: l.price, known: l.facts }).map(c => [l, c]));
+    // The seller's agent's own open questions come first, then what the buyer's agent thought of.
+    const all = found?.questions ? [...(items[0].asked?.length ? protect.openQuestions(items[0]) : []), ...found.questions].map(c => [items[0], c]) : items.flatMap(l => protect.openQuestions(l).map(c => [l, c]));
     const ask = all.slice(0, 3);
     if (!ask.length) return;
     for (const [l, c] of ask) add(l, c);
@@ -552,7 +567,7 @@ class Market {
     this.record(d, c.to, 'answer', null, `${c.q} ${text}`, false);
     Object.assign(d.moves.at(-1), { check: true, about: c.id });
     const l = c.to === 'seller' && this.items(d).find(x => c.id.startsWith(`${x.id}:`)), id = l && c.id.slice(`${l.id}:`.length);
-    if (l && [c.good, c.bad, NOT_SURE].includes(text)) { this.keepFact(l, id, { ...protect.TOPICS[id], ...(d.extra?.length ? {} : c) }, text, flag); this.shareFact(l, id, d); }
+    if (l && [...(protect.answersTo(c) || []), NOT_SURE].includes(text)) { this.keepFact(l, id, { ...protect.TOPICS[id], ...(d.extra?.length ? {} : c) }, text, flag); this.shareFact(l, id, d); }
     this.weigh(d, c);
   }
   // An answer in the seller's own words that turned out to admit a problem, read again by the AI (server/ai.js).
@@ -577,7 +592,7 @@ class Market {
     if (flag === 'bad' && c.to === 'seller' && d.yes?.buyer === true && !this.person(this.watch(d.wid).buyer).demo) { d.yes.buyer = null; c.held = true; }
     if (d.state === 'ready' && (flag === 'bad' || !d.checks.some(x => x.to === c.to && x.a == null))) this.alert(d, c.to === 'seller' ? 'buyer' : 'seller', 'answer');
   }
-  keepFact(l, id, { q, short, label, about, good, bad }, a, flag) { (l.facts ||= {})[id] = { q, short, label, about, good, bad, a, flag }; }
+  keepFact(l, id, { q, short, label, about, good, bad, options }, a, flag) { (l.facts ||= {})[id] = { q, short, label, about, good, bad, ...(options && { options }), a, flag }; }
   // Other buyers asked the same thing: they get the same answer, and the seller isn't asked twice.
   // A "not sure" the seller has since cleared up reaches them too.
   shareFact(l, id, from) {
@@ -587,13 +602,14 @@ class Market {
     }
   }
   // What buyers will ask that the listing doesn't say. The seller is asked once, right after listing.
-  gaps(l) { return protect.questions(l, { known: l.facts }); }
+  gaps(l) { return protect.openQuestions(l); }
   // What the seller wasn't sure of, which they can still clear up.
   unsure(l) { return Object.entries(l.facts || {}).filter(([, f]) => f.flag === 'unsure').map(([id, f]) => ({ id, ...f })); }
   tellFact(l, b) {
     const c = [...this.gaps(l), ...this.unsure(l)].find(x => x.id === b?.id) || fail(422, 'bad_fact', 'There is no such question on this listing.');
     const a = String(b.answer || '').trim().slice(0, 100);
-    if (!a || (c.good && ![c.good, c.bad, NOT_SURE].includes(a))) fail(422, 'bad_fact', c.good ? `answer must be "${c.good}", "${c.bad}" or "${NOT_SURE}".` : 'Say something.');
+    const can = protect.answersTo(c);
+    if (!a || (can && ![...can, NOT_SURE].includes(a))) fail(422, 'bad_fact', can ? `answer must be ${can.map(x => `"${x}"`).join(', ')} or "${NOT_SURE}".` : 'Say something.');
     this.keepFact(l, c.id, c, a, protect.judge(c, a));
     this.log(l, `You told me: ${c.q} ${a.replace(/\.$/, '')}. I\u2019ll tell buyers.`);
     this.shareFact(l, c.id);
@@ -1397,7 +1413,7 @@ class Market {
     const facts = Object.values(l.facts || {}).filter(f => f.flag !== 'unsure');
     if (facts.length) out.facts = facts.map(f => ({ question: f.q, answer: f.a, good: f.flag === 'good', ...(f.flag === 'good' && f.label && { label: f.label }) }));
     if (l.seller === viewer && l.status === 'live') {
-      const say = c => ({ id: c.id, question: c.q, options: c.good ? [c.good, c.bad] : null });
+      const say = c => ({ id: c.id, question: c.q, options: protect.answersTo(c) });
       out.gaps = this.gaps(l).map(say); out.unsure = this.unsure(l).map(say);
     }
     if (l.img) out.img = l.img;
@@ -1456,7 +1472,7 @@ class Market {
     if (d.swap) { const sw = this.listing(d.swap.lid); out.swap = { state: d.swap.state, top_up: d.swap.topUp, listing: { id: sw.id, title: sw.title, price: sw.price, img: sw.img || undefined, category: sw.cat } }; }
     if (d.question && ACTIVE.includes(d.state)) out.question = { text: d.question.text, waiting_for: 'seller' };
     if (d.buyerQuestion && ACTIVE.includes(d.state)) out.buyer_question = { text: d.buyerQuestion.text, waiting_for: 'buyer' };
-    if (d.checks?.length) out.checks = d.checks.map(c => ({ id: c.id, to: c.to, question: c.q, options: c.good ? [c.good, c.bad] : null, answer: c.a, result: c.flag, label: c.label }));
+    if (d.checks?.length) out.checks = d.checks.map(c => ({ id: c.id, to: c.to, question: c.q, options: protect.answersTo(c), answer: c.a, result: c.flag, label: c.label }));
     const heads = this.headsUp(d, side);
     if (heads.length) out.heads_up = heads;
     if (['pickup', 'confirmed'].includes(d.state) && side === 'buyer') { const look = protect.atPickup(d.checks || [], this.items(d).map(x => `${x.title}. ${x.desc} . ${x.cond}`).join(' . ')); if (look.length) { out.check_at_pickup = look; out.check_short = protect.atPickup(d.checks || [], this.items(d).map(x => `${x.title}. ${x.desc} . ${x.cond}`).join(' . '), 'short'); } }

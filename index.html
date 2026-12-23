@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@900&family=Sofia+Sans:wght@400..800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;
+:root{--sep:color-mix(in srgb,var(--mute) 28%,transparent);color-scheme:light dark;
 --ink:light-dark(#141a3c,#f3f4ff);--mute:light-dark(#565d80,#a9afd0);--bg:light-dark(#fff,#12152b);--card:light-dark(#fff,#1d2140);--line:light-dark(#d5d9ea,#383e68);--soft:light-dark(#eef1fb,#282d52);
 --key:light-dark(#2340e8,#5468ff);--link:light-dark(#2340e8,#a9b5ff);--hot:#ff5436;--dark:#141a3c;
 --pink:light-dark(#ffb3cf,#4b1c38);--butter:light-dark(#ffd84a,#574000);--sky:light-dark(#a9d5ff,#143a63);--cobalt:light-dark(#2340e8,#1b2fa8);
@@ -257,6 +257,11 @@ form.watch label{margin:0}form.watch input{width:86px}
 .deal .wants~.go{margin-top:14px}
 .fold{margin-top:10px}.fold>summary{min-height:44px;font-size:16px;font-weight:600;color:var(--ink)}.fold>summary .ic{color:var(--key);flex:none}.fold>.told{margin:2px 0 8px}.fold>.told .ic{color:var(--key);flex:none;margin-top:2px}.fold>.check{margin-top:4px}
 .told.plain{padding-left:28px}
+.others{border-top:1px solid var(--sep);padding:4px 14px}.oth{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:6px 4px;background:none;color:var(--ink);text-align:left;font-size:16px;font-weight:500;border-radius:10px}.oth>span:nth-child(2){flex:1}.oth .ag,.others .fold>summary .ag{--z:26px;flex:none}.oth:active{transform:none}.oth.on b::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--key);margin-right:6px;vertical-align:.1em}.oth+.oth{border-top:1px solid var(--sep);border-radius:0}.others .fold{margin:0}
+.sees{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;color:var(--mute);margin:4px 0 0}.sees:empty{display:none}.sees span{flex:1;display:flex;gap:6px;align-items:center}.sees .link{width:auto;margin:0;flex:none;min-height:40px}
+.who-r{display:flex;align-items:center;gap:6px;min-height:54px;padding:4px 12px 4px 16px}.who-r>span{flex:1;display:flex;align-items:center;gap:10px;min-width:0}.who-r b{font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis}.who-r .ag{--z:26px;flex:none}.who-r button{min-height:40px;padding:6px 11px;font-size:15px;border-radius:10px;background:var(--soft);color:var(--ink)}.who-r button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+#circle summary{padding:0 16px;min-height:54px;font-size:17px;color:var(--link)}#circleWrap{scroll-margin-top:76px}#circleWrap .hint{margin:7px 16px 0}
+#hello{margin:18px 14px 6px;max-width:640px}.hi{display:flex;gap:14px;align-items:center;margin:0 4px 14px}.hi .ag{--z:58px;flex:none}.hi p{margin-top:4px;line-height:1.35}
 .opts>summary{justify-content:center;min-height:48px;margin-top:4px;font-size:16px;color:var(--ink)}.opts[open]{padding-bottom:4px}.opts>.decide.or{margin-top:2px}.fold[open]>summary::after,.opts[open]>summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
 .decide.or{margin-top:8px;flex-wrap:wrap}.decide.or .ghost{flex:1 1 auto;padding-inline:10px;white-space:nowrap}
 .viabtn:not([open]),.viabtn>summary{display:none}
@@ -323,7 +328,7 @@ dialog[open]{animation:up .28s cubic-bezier(.2,.9,.3,1)}@keyframes up{from{trans
 .foot .hint{text-align:center}.foot:has(form){position:static}
 .log{list-style:none;margin:0;padding:0;font-size:15px}.log li{padding:7px 0}
 /* the person sheet: grouped rows on a quiet background */
-#sheet{border-radius:14px 14px 0 0;min-height:min(660px,94dvh);max-height:94dvh;overflow-y:auto;background:light-dark(#f2f2f7,#12152b);--sep:color-mix(in srgb,var(--mute) 28%,transparent)}
+#sheet{border-radius:14px 14px 0 0;min-height:min(660px,94dvh);max-height:94dvh;overflow-y:auto;background:light-dark(#f2f2f7,#12152b)}
 #sheet .top{position:sticky;top:0;z-index:2;background:inherit;padding:8px 16px;display:flex;gap:12px;align-items:center;max-width:640px;margin:auto}
 #sheet .top>div{flex:1}#sheet .top label{margin:0}#sheet .top h2{font:750 20px/1.2 var(--f)}
 #sheet .top select{font:750 20px/1 var(--f);background:none;padding:0;width:auto;max-width:100%;field-sizing:content;border-radius:6px}
@@ -508,6 +513,7 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
    <div class="row" id="myWants"></div>
    <div class="tell" id="tell"></div>
   </div></div>
+  <div id="hello" hidden></div>
   <div id="feed" class="wall"></div>
  </section>
 
@@ -589,6 +595,7 @@ pre{background:#141a3c;color:#e8ebff;padding:14px;border-radius:16px;font-size:1
   <h3 style="margin-top:24px">Where</h3>
   <div class="grp-c"><div class="item-r"><div class="row-b"><label class="lab" for="prefMeet" style="margin:0;cursor:pointer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Meet in public<small class="off" id="prefDoor"></small></span></label><button type="button" class="sw" role="switch" id="prefMeet"></button></div>
    <div class="spot" id="prefSpotWrap"><input id="prefSpot" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="Which MRT exit or void deck?" aria-label="Which public spot?"></div></div></div></div>
+ <div class="part" id="circleWrap" hidden><h3>Friends and family</h3><div class="grp-c" id="circle"></div><p class="hint">They see what you list only for them. They aren’t told.</p></div>
  <div class="part" id="tgWrap" hidden><h3>Alerts on your phone</h3><div class="grp-c">
   <p class="hint" id="tgSay"></p>
   <a class="btn tg" id="tgLink" target="_blank" rel="noopener" hidden>Get alerts on Telegram</a>
@@ -957,9 +964,9 @@ const nOf=xs=>xs.length>1?`<small class="muted"><span class="vh">question </span
 function checkHTML(d,you,other){
  const l=S.listings.find(x=>x.id===d.lid),them=you==='s'?S.wants.find(x=>x.id===d.wid)?.who:l?.seller;
  let cs=you?toAnswer(d,you):[];if(!['talking','ready'].includes(d.stage))return'';
- // A question about the item itself shows on one buyer's card only, the one who offered most. The answer reaches them all.
+ // A question about the item itself is asked once: on the item's one card, or else on the deal with the best offer. The answer reaches them all.
  const gap=c=>you==='s'&&l.gaps?.find(g=>c.id===`${l.id}:${g.id}`);
- if(you==='s'){const top=dealsOn(l.id).filter(o=>['talking','ready'].includes(o.stage)&&toAnswer(o,'s').some(gap)).sort((a,b)=>!!b.ok?.b-!!a.ok?.b||(b.price||0)-(a.price||0)||a.id-b.id)[0];if(top!==d)cs=cs.filter(c=>!gap(c));}
+ if(you==='s'&&!OTHERS.has(d.id)){const top=dealsOn(l.id).filter(o=>['talking','ready'].includes(o.stage)&&toAnswer(o,'s').some(gap)).sort((a,b)=>!!b.ok?.b-!!a.ok?.b||(b.price||0)-(a.price||0)||a.id-b.id)[0];if(top!==d)cs=cs.filter(c=>!gap(c));}
  const c=cs[0];if(!c)return'';
  if(!c.options&&gap(c))return`<div class="note check">${gapForm(l,gap(c),nOf(cs))}</div>`;
  return`<div class="note check"><p class="ask-q">${face(them)}<span><span class="vh">${esc(other)}\u2019s agent asks: </span>${esc(c.question)}</span>${nOf(cs)}</p>${c.options?`<div class="chips">${[...c.options,'Not sure'].map(o=>`<button type="button" data-check="${esc(c.id)}" data-deal="${d.id}" data-a="${esc(o)}">${esc(o)}</button>`).join('')}</div>`
@@ -1207,7 +1214,7 @@ function editForm(l){
  <label for="eDesc">Description</label><textarea id="eDesc" rows="3">${esc(l.desc)}</textarea>
  ${lineHTML('e')}
  <div class="two"><div><label for="eCond">Condition</label><select id="eCond">${CONDS.map(c=>`<option${c===l.cond?' selected':''}>${c}</option>`).join('')}</select></div>
- <div><label for="eCircle">Who can see it</label><select id="eCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===l.circle?' selected':''}>${v}</option>`).join('')}</select></div></div>
+ <div><label for="eCircle">Who can see it</label><select id="eCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===l.circle?' selected':''}>${v}</option>`).join('')}</select></div></div><p class="sees" id="eSees"></p>
  <div class="save"><p class="err" id="eErr" hidden></p><div class="acts"><button type="submit">Save</button><button type="button" class="ghost" data-cancel="1">Cancel</button></div></div></form>`;
 }
 // The min (their secret lowest) can't be above the max (the price buyers see): say so instead of quietly changing it.
@@ -1227,6 +1234,8 @@ const agentSays=d=>{ // the one thing your agent would tell you first
  const l=S.listings.find(x=>x.id===d.lid),w=S.wants.find(x=>x.id===d.wid),sell=l.seller==='you',o=sell?w.who:l.seller;
  if(d.stage==='spotted')return[`Found: ${short(l.title)}`,`${sgd(l.price)} from ${first(l.seller)}`];
  if(sell?d.question:d.buyerQuestion)return[`${first(o)} has a question`,short(l.title)];
+ const offers=sell?[d,...OTHERS.get(d.id)||[]].filter(o=>o.stage==='ready'&&o.ok?.b).length:0;
+ if(offers>1)return[`${offers} offers`,short(l.title)];
  if(d.stage==='ready')return[`${short(l.title)} for ${sgd(d.price)}?`,sell&&d.ok.b?`${first(o)} made an offer`:!sell&&d.ok.s?`${first(o)} wants this price`:`Likely price with ${first(o)}`];
  if(overNeedsYou(d))return['Did the pickup happen?',`${short(l.title)} with ${first(o)}`];
  if(d.stage==='place')return['Confirm place and time',`${short(l.title)} with ${first(o)}`];
@@ -1275,6 +1284,19 @@ function render(){
  // Keep anything typed in a message box across the 4-second refresh.
  const typed={};let focus=null;
  document.querySelectorAll('#deals form[data-fk] input').forEach(i=>{if(!i.form.matches('.own'))typed[i.form.dataset.fk]=i.value;if(i===document.activeElement)focus=i.form.dataset.fk;});
+ // Everyone after one of your items shares one card: the buyer to answer first, and the others in a row each.
+ OTHERS=new Map();
+ {const live2=[needs,collect,waiting,going],by=new Map();
+  for(const d of live2.flat())if(S.listings.find(l=>l.id===d.lid).seller==='you')by.set(d.lid,[...by.get(d.lid)||[],d]);
+  for(const [lid,all] of by){
+   if(all.length<2)continue;
+   const settled=d=>['place','done'].includes(d.stage),rank=d=>(needs.includes(d)?4:0)+(settled(d)?2:0)+(d.ok?.b?1:0);
+   all.sort((a,b)=>rank(b)-rank(a)||(b.price||0)-(a.price||0));
+   const lead=all.find(d=>d.id===pick.get(lid))||all[0],at=live2.find(g=>all.some(d=>g.includes(d)));
+   at[at.findIndex(d=>d.lid===lid)]=lead;
+   for(const g of live2)for(let i=g.length;i--;)if(g[i].lid===lid&&!(g===at&&g[i]===lead&&g.indexOf(lead)===i))g.splice(i,1);
+   OTHERS.set(lead.id,all.filter(d=>d!==lead));
+  }}
  const group=(t,list,news=[],n=list.length+news.length)=>n?`<div class="grp"><h2>${t}</h2><span>${n}</span></div><div class="deals">${news.map(newsRow).join('')}${list.map(dealCard).join('')}</div>`:'';
  const busy=live.length||spotted.length||collect.length||needs.length||recent.length||NEWS.length;
  // With nothing to decide: what your agent is busy with, and the latest past deal in view.
@@ -1306,9 +1328,25 @@ function newsText(a,d){
 }
 const newsRow=a=>{const d=S.deals.find(d=>d.id===a.deal_id),l=S.listings.find(x=>x.id===d?.lid),[b,t]=newsText(a,d);return`<button type="button" class="news" data-news="${a.id}" data-deal="${a.deal_id}">${l?thumb(l):''}<span>${b?`<b>${b}</b>`:''}${t}</span></button>`;};
 const paintTitle=()=>{if(myName)document.title=`${needCount?`(${needCount}) `:''}${myName} \u00b7 Corner market`;};
+// Which buyer you're looking at on each of your items, until you leave Deals, and the ones listed under that card.
+const pick=new Map();let OTHERS=new Map();
+// Where one buyer is, in a few words.
+const buyerLine=d=>{
+ const sw=d.swap?.state==='agreed';
+ return d.stage==='done'?`${overNeedsYou(d)?'was the pickup done?':'agreed'}`:d.stage==='place'?sw?'swap agreed':`${sgd(d.price)} agreed`:questionNeedsYou(d)?'has a question':moreNeedsYou(d)?d.swap?.state==='asked'?'offers a swap':'asks you to hold it'
+  :d.stage==='talking'?'agents talking':d.ok?.b?sw?'offers a swap':`offers ${sgd(d.price)}`:d.ok?.s?sw?'you said yes to a swap':`you asked for ${sgd(d.price)}`:'is deciding';
+};
+function othersHTML(d){
+ const list=OTHERS.get(d.id);if(!list)return'';
+ const row=o=>{const who=S.wants.find(w=>w.id===o.wid).who,by=needsYou(o);return`<button type="button" class="oth${by?' on':''}" data-pick="${o.id}">${face(who)}<span><b>${esc(first(who))}</b> ${esc(buyerLine(o))}${by&&lastDay(o)?', last day':''}</span><span class="chev" aria-hidden="true"></span></button>`;};
+ // An offer or anything waiting for you is always in view. The rest is one line.
+ const top=list.filter(o=>needsYou(o)||o.ok?.b||['place','done'].includes(o.stage)),rest=list.filter(o=>!top.includes(o));
+ return`<div class="others" role="group" aria-label="Other buyers">${top.map(row).join('')}${rest.length>1?foldHTML('ot'+d.lid,face(S.wants.find(w=>w.id===rest[0].wid).who),`${rest.length} more interested`,rest.map(row).join('')):rest.map(row).join('')}</div>`;
+}
 const lastDay=d=>+!!(SERVER&&['ready','place'].includes(d.stage)&&d.yesBy!=null&&d.yesBy<=S.day);
 // Bring one deal into view, opening the past ones if it's in there.
 function showDeal(id){
+ const lead=[...OTHERS].find(([,o])=>o.some(d=>d.id===+id));if(lead){pick.set(S.deals.find(d=>d.id===+id).lid,+id);render();}
  const c=document.querySelector(`#deals [data-card="${+id}"]`);if(!c)return false;
  const past=c.closest('details');if(past)past.open=true;
  c.classList.add('here');setTimeout(()=>c.classList.remove('here'),2500);c.scrollIntoView();return true;
@@ -1370,13 +1408,13 @@ function dealCard(d){
  const title=esc(d.bundle?d.bundle.items.map(i=>i.title).join(' + '):l.title),youYes=!!(you&&d.ok?.[you]),sw=d.swap?.state==='agreed';
  const bubbles=d.msgs.map(m=>bubble(m,l,w,you)),mini=(st=esc(o1))=>`<div class="mini">${thumb(l)}<div><h3>${title}</h3><p class="from">${face(otherId)}<span>${st}</span></p></div></div>`;
  const all=()=>`<details data-k="c${d.id}"><summary aria-label="What the agents said">${IC.log}Agents\u2019 chat</summary><div class="chat">${bubbles.join('')}</div></details>`;
- const rivals=you==='s'&&d.rivals?.length?`<p class="note">Also interested: ${d.rivals.map(r=>`${esc(r.buyer)}${r.price?' '+sgd(r.price):''}${r.state==='pickup'?' (price agreed)':r.buyer_said_yes?' (offered)':''}`).join(', ')}</p>`
+ const rivals=you==='s'&&OTHERS.has(d.id)?'':you==='s'&&d.rivals?.length?`<p class="note">Also interested: ${d.rivals.map(r=>`${esc(r.buyer)}${r.price?' '+sgd(r.price):''}${r.state==='pickup'?' (price agreed)':r.buyer_said_yes?' (offered)':''}`).join(', ')}</p>`
   :you==='b'&&d.backup?`<p class="note">Someone else agreed a price first. You\u2019re the backup.</p>`
   :you==='b'&&d.others?`<p class="note">${d.others} other${d.others>1?'s':''} interested. ${esc(o1)} picks from the offers.</p>`:'';
  const extra=questionHTML(d,you,o1)+moreHTML(d,you,o1);
 
  const must=questionNeedsYou(d)||moreNeedsYou(d),stage=path(d,'you',otherId); // something to answer is never tucked away
- const card=(h,cls='')=>`<article data-card="${d.id}" class="deal${cls}"><div class="body">${h}</div></article>`,answers=must?`<div class="folds">${extra}</div>`:'';
+ const card=(h,cls='')=>`<article data-card="${d.id}" class="deal${cls}"><div class="body">${h}</div>${othersHTML(d)}</article>`,answers=must?`<div class="folds">${extra}</div>`:'';
  if(d.stage==='talking'){
   const last=bubbles.slice(-1).join(''),early=bubbles.length-1;
   return card(`${mini()}${answers}${asksHTML(d,you,o1)}${early>0?`<details class="early" data-k="e${d.id}"><summary>${early} earlier</summary><div class="chat">${bubbles.slice(0,-1).join('')}</div></details>`:''}<div class="chat">${last}${typing(d,l,w)}</div>
@@ -1451,6 +1489,7 @@ let tabNow='buy';const scrolls={};
 function show(t){
  closeItem();if($('sheet').open)$('sheet').close?.();
  if(t!==tabNow)scrolls[tabNow]=scrollY;
+ if(tabNow==='deals'&&t!=='deals'){if(pick.size){pick.clear();render();}}
  document.querySelectorAll('nav [data-tab]').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===t));
  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='tab-'+t);
  document.body.dataset.tab=t;document.body.classList.toggle('drafting',!!draft&&t==='sell');paintBar();
@@ -1531,7 +1570,7 @@ let imgReady=Promise.resolve();
 $('photo').onchange=()=>{
  const f=$('photo').files[0];imgURL=null;imgBlob=null;if(!f)return;
  setLabel('One moment\u2026');
- imgReady=shrinkPhoto(f).then(p=>{imgURL=p.url;imgBlob=p.blob;setLabel('Photo added');})
+ imgReady=shrinkPhoto(f).then(p=>{imgURL=p.url;imgBlob=p.blob;setLabel('Photo added');stashSoon();})
   .catch(()=>{$('photo').value='';setLabel('Take a photo');toast('Couldn\u2019t use that photo. Try another one, or a screenshot of it.');});
  // A photo is enough to start: the agent works out the rest.
  imgReady.then(()=>{if(imgURL)write();});
@@ -1596,7 +1635,7 @@ function renderDraft(){
  ${qs.map((q,i)=>`<p class="q" id="q${i}">${q===COND_Q?'Condition':esc(q.q)}</p><div class="chips" role="group" aria-labelledby="q${i}">${q.options.map(o=>`<button type="button" data-qi="${i}" data-qa="${esc(o)}" aria-pressed="${(q===COND_Q?draft.cond:draft.answers[q.q])===o}">${esc(o)}</button>`).join('')}</div>`).join('')}
  <p class="muted" id="dState" aria-live="polite" style="margin-top:8px"></p>
  <label class="seen">Seen by<select id="dCircle">${Object.entries(CIRCLES).map(([k,v])=>`<option value="${k}"${+k===draft.circle?' selected':''}>${v}</option>`).join('')}</select></label>
- <div class="pub"><p class="err" id="dErr" hidden></p><button id="publish" class="go">List it</button></div>
+ <div class="pub"><p class="sees" id="dSees"></p><p class="err" id="dErr" hidden></p><button id="publish" class="go">List it</button></div>
  <details><summary>Edit details</summary>
  <label for="dTitle">Title</label><input id="dTitle" value="${esc(draft.title)}">
  <label for="dDesc">Description</label><textarea id="dDesc" rows="3">${esc(draft.desc)}</textarea>
@@ -1608,9 +1647,10 @@ function renderDraft(){
   $('dPic').innerHTML=draft.img?`<img class="photo big" src="${draft.img}" alt="Your photo">`:draw(artOf(draft));
  });
  wireLine('d',draft,what=>{if(what==='price'){draft.priced=true;showPrice();}else draft.floored=true;});
- paintFair();render();
+ paintFair();render();stashSoon();
+ $('publish').disabled=!!draft.no;$('dState').textContent=draft.no||'';
  $('publish').onclick=publish;$('discard').onclick=closeDraft;
- $('dCircle').onchange=()=>{draft.circle=+$('dCircle').value;};
+ $('dCircle').onchange=()=>{draft.circle=+$('dCircle').value;paintSees();};paintSees();
  $('draft').querySelector('details').addEventListener('input',e=>{
   draft.touched=true;
   if(e.target.id==='dTitle')$('pvTitle').textContent=e.target.value;
@@ -1624,14 +1664,18 @@ let answerT=null,answerN=0;
 function answer(i,a,btn){
  const q=draft.qs[i];draft.answers[q.q]=a;if(q===COND_Q)draft.cond=a;
  btn.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===btn));
- clearTimeout(answerT);
+ rewrite(draft.by==='quick mode'?0:500);
+}
+function rewrite(wait){
+ draft.asked=true;clearTimeout(answerT);
  answerT=setTimeout(async()=>{
+  if(!draft)return;
   const n=++answerN,dr=draft;
   $('dState').textContent='Updating your listing\u2026';
   const ans=Object.entries(dr.answers).map(([q,a])=>({q,a}));
   const v=await agentDescribe(dr.note,0,dr.img?imgBlob:null,ans);
   if(n!==answerN||draft!==dr)return;
-  $('dState').textContent='';
+  $('dState').textContent='';dr.asked=false;stashSoon();
   if(!v)return;
   // An answer showed it can't be sold here (say, a helmet that's been in a crash).
   dr.no=v.say||'';$('publish').disabled=!!dr.no;$('dState').textContent=dr.no;
@@ -1651,13 +1695,49 @@ function answer(i,a,btn){
    dr.price=Math.round(dr.floored?Math.max(v.price,dr.floor):v.price);showPrice();
   }
   fitLine('d',dr);paintFair();
- },draft.by==='quick mode'?0:500);
+ },wait);
 }
-function closeDraft(){draft=null;answerN++;$('draft').innerHTML='';document.querySelector('.compose').hidden=false;render();}
+// ---------- a listing you haven't finished survives a refresh ----------
+// Kept on this device only, one per person, because it holds their lowest price. It goes when they list it or start again.
+let restored=false,stashT=null,held=false;
+const DB=()=>new Promise((ok,bad)=>{const r=indexedDB.open('corner-market',1);r.onupgradeneeded=()=>r.result.createObjectStore('drafts');r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error);});
+async function dbDo(mode,run){const db=await DB();try{return await new Promise((ok,bad)=>{const t=db.transaction('drafts',mode),r=run(t.objectStore('drafts'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>bad(t.error);});}finally{db.close();}}
+function unfinished(){
+ if(draft?.sent)return null;
+ const note=$('note').value,d=draft&&{...draft,img:null,photos:draft.photos.map(p=>p.url),title:$('dTitle').value,desc:$('dDesc').value,cat:$('dCat').value};
+ return d||note.trim()||imgURL?{note,img:d?null:imgURL,draft:d,day:Date.now()}:null;
+}
+// Off if the browser won't store anything (some private windows): then it's as it was, gone on a refresh.
+function stash(){
+ clearTimeout(stashT);if(!restored)return Promise.resolve();
+ const v=unfinished(),k=SERVER?me:'demo';if(!v&&!held)return Promise.resolve();held=!!v;
+ return dbDo('readwrite',s=>v?s.put(v,k):s.delete(k)).catch(()=>{});
+}
+const stashSoon=()=>{clearTimeout(stashT);stashT=setTimeout(stash,200);};
+for(const ev of ['input','change','click'])$('tab-sell').addEventListener(ev,stashSoon);
+addEventListener('pagehide',stash);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stash();});
+const blobOf=u=>{const [h,b]=u.split(',');return new Blob([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],{type:h.match(/:(.*?);/)[1]});};
+function clearSell(){$('note').value='';$('photo').value='';setLabel('Take a photo');imgURL=null;imgBlob=null;imgReady=Promise.resolve();noteBtn();$('aiState').textContent='';}
+async function unstash(){
+ const who=me,v=await dbDo('readonly',s=>s.get(SERVER?me:'demo')).catch(()=>null);
+ if(who!==me)return;
+ restored=true;
+ if(!v||draft||writing||imgURL||$('note').value.trim())return stashSoon(); // already started on something else
+ held=true;$('note').value=v.note;
+ if(v.img){imgURL=v.img;imgBlob=blobOf(v.img);setLabel('Photo added');}
+ noteBtn();
+ if(!v.draft)return;
+ const photos=v.draft.photos.map(url=>({url,blob:blobOf(url)}));
+ draft={...v.draft,photos,img:photos[0]?.url||null,qs:[COND_Q,...v.draft.qs.slice(1)]};
+ imgURL=draft.img;imgBlob=photos[0]?.blob||null;
+ const y=scrollY;renderDraft();scrollTo(0,y);
+ if(draft.asked)rewrite(0); // an answer was still being worked in
+}
+function closeDraft(){draft=null;stashSoon();answerN++;$('draft').innerHTML='';document.querySelector('.compose').hidden=false;render();}
 // After publishing: back to an empty note, and the new listing drops onto the shelf.
 function listed(l,hits){
- $('note').value='';$('photo').value='';setLabel('Take a photo');imgURL=null;imgBlob=null;imgReady=Promise.resolve();noteBtn();
- justListed=l.id;$('mine')._h=null;closeDraft();$('aiState').textContent='';
+ justListed=l.id;$('mine')._h=null;clearSell();closeDraft();
  const n=S.listings.find(x=>x.id===l.id)?.gaps?.length;askAfter=n?{id:l.id,n}:null;paintAsks();
  (n?$('asks'):document.querySelector(`#mine [data-open="${l.id}"]`))?.scrollIntoView({block:'center'});
  toast(hits?'Listed. A buyer is already interested.':'Listed.');
@@ -1753,6 +1833,8 @@ $('deals').onclick=e=>{
  const t=e.target.closest('button');if(!t)return;
  if(t.dataset.slot)return api('POST',`/deals/${t.dataset.deal}/moves`,{type:'pickup',slot:t.dataset.slot,time:t.dataset.time}).then(()=>{toast('Time sent.');return load();});
  const go=(path,body,msg)=>api('POST',path,body).then(()=>{toast(msg);$('deals')._h=null;return load();});
+ if(t.dataset.pick){const d=S.deals.find(x=>x.id==t.dataset.pick);pick.set(d.lid,d.id);noAsk=callOff=early=null;render();
+  const c=$('deals').querySelector(`[data-card="${d.id}"]`);c?.scrollIntoView({block:'nearest'});return c?.querySelector('button')?.focus({preventScroll:true});}
  if(t.dataset.news){const id=t.dataset.deal;if(NEWS.find(a=>a.id==t.dataset.news)?.kind==='message')return openPeople(id);return api('POST','/api/news/seen',{id:+t.dataset.news}).then(load).then(()=>showDeal(id));}
  if(t.dataset.interest)return interest(t.dataset.interest);
  if(t.dataset.check){const c=t.dataset;t.closest('.chips').querySelectorAll('button').forEach(x=>x.disabled=true);
@@ -2052,6 +2134,46 @@ $('prefDays').onclick=e=>{
  else prefOpen=prefOpen===day?'':day;
  renderPrefs();
 };
+// Friends and family: who this person has added, and everyone else behind "Add someone".
+const circleOf=k=>PEOPLE[k].rel<3?PEOPLE[k].rel:0;
+const myCircle=(upTo=2)=>Object.keys(PEOPLE).filter(k=>k!=='you'&&!PEOPLE[k].outside&&circleOf(k)&&circleOf(k)<=upTo);
+function renderCircle(){
+ if(!SERVER)return;$('circleWrap').hidden=false;
+ const row=k=>`<div class="who-r"><span>${face(k)}<b>${esc(nm(k))}</b></span>${[[2,'friend','Friend'],[1,'family','Family']].map(([n,v,t])=>`<button type="button" data-rel="${v}" data-who="${esc(k)}" aria-pressed="${circleOf(k)===n}" aria-label="${esc(nm(k))}: ${t}">${t}</button>`).join('')}</div>`;
+ const mine=myCircle(),rest=Object.keys(PEOPLE).filter(k=>k!=='you'&&!PEOPLE[k].outside&&!circleOf(k));
+ setHTML($('circle'),mine.map(row).join('')+(rest.length?`<details data-k="add"><summary>${mine.length?'Add someone else':'Add someone'}</summary>${rest.map(row).join('')}</details>`:''));
+ paintSees();
+}
+$('circle').onclick=e=>{
+ const b=e.target.closest('[data-rel]');if(!b)return;
+ const who=b.dataset.who,on=b.getAttribute('aria-pressed')==='true';
+ return api('POST','/api/circle',{person:who==='you_'?'you':who,level:on?null:b.dataset.rel}).then(load).then(()=>{toast(on?`${first(who)} is off your list.`:`${first(who)} added.`);$('circle').querySelector(`[data-who="${CSS.escape(who)}"][data-rel="${b.dataset.rel}"]`)?.focus({preventScroll:true});});
+};
+// Under "Seen by": the people it means, or that there's nobody yet.
+function paintSees(){
+ for(const k of ['d','e']){
+  const el=$(k+'Sees'),n=+$(k+'Circle')?.value;if(!el)continue;
+  if(!SERVER||n>2){el.innerHTML='';continue;}
+  const names=myCircle(n).map(first);
+  el.innerHTML=`<span>${names.length?`Only ${esc(names.slice(0,3).join(', '))}${names.length>3?` and ${names.length-3} more`:''} will see it.`:`${IC.warn}Nobody yet, so nobody will see it.`}</span><button type="button" class="link" data-circle="1">${names.length?'Change':'Add people'}</button>`;
+ }
+}
+function openCircle(){$('who').click();const d=$('circle').querySelector('details');if(d&&!myCircle().length)d.open=true;$('circleWrap').scrollIntoView({block:'start'});}
+document.addEventListener('click',e=>{if(e.target.closest('[data-circle]'))openCircle();});
+$('item').addEventListener('change',e=>{if(e.target.id==='eCircle')paintSees();});
+// The first screen for someone new: what their agent does, and three ways to start.
+const PPL='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.500 19.500c.4-4 3-6 6.500-6s6.100 2 6.500 6M16 5.300a3.500 3.500 0 0 1 0 6.400M18 14c2 .8 3.200 2.700 3.500 5.500"/></svg>';
+function renderHello(on){
+ const el=$('hello');el.hidden=!on;if(!on)return setHTML(el,'');
+ const r=(ic,t,at)=>`<div class="item-r"><div class="row-b"><button type="button" class="lab" ${at}>${ic}<span>${t}</span></button><span class="chev" aria-hidden="true"></span></div></div>`;
+ setHTML(el,`<div class="hi">${face('you','look-r')}<div><h2>Hi ${esc(myName.split(/,| \(/)[0])}</h2><p>I’m your agent. I find things and haggle. Nothing is agreed until you say yes.</p></div></div>
+ <div class="grp-c">${r('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3"/></svg>','Sell something','data-go="sell"')}${r(PPL,'Add friends and family','data-circle="1"')}${r(`<svg viewBox="0 0 24 24" aria-hidden="true">${DAY_ICON.Sunday}</svg>`,'Pick your pickup times','data-times="1"')}</div>
+ <button type="button" class="link" id="helloOk">Got it, look around</button>`);
+}
+$('hello').onclick=e=>{
+ if(e.target.closest('[data-times]'))return $('who').click();
+ if(e.target.closest('#helloOk')){renderHello(false);return api('PATCH','/api/me',{welcomed:true}).then(load);}
+};
 $('sheet').addEventListener('close',()=>{prefOpen='';renderPrefs();});
 $('prefMeet').onclick=()=>savePrefs({place:PREFS.place==='meet'?'door':'meet'});
 $('prefSpot').onchange=()=>savePrefs({spot:$('prefSpot').value}).then(()=>{if(PREFS.spot)toast('Saved.');});
@@ -2088,7 +2210,7 @@ async function load(){
  const L=l=>({id:l.id,seller:id(l.seller.id),title:l.title,desc:l.description,cat:l.category,cond:l.condition,price:l.price,floor:l.floor,circle:l.circle,status:l.status,fresh:l.fresh,views:l.views||0,log:l.log||[],kw:l.keywords,img:l.img,day:l.listed_day,was:l.was,facts:l.facts||[],gaps:l.gaps||[],unsure:l.unsure||[],photoIds:l.photo_ids||[]});
  TODAY=v.today;NEWS=v.news||[];TG=v.telegram||{};renderTg();
  S.day=v.day;SLOTS=v.slot_options||[];if(v.prefs&&(!PREFS||!$('sheet').open))PREFS=v.prefs;renderPrefs();
- S.listings=v.listings.map(L);
+ S.listings=v.listings.map(L);renderCircle();renderHello(!!v.welcome);
  S.wants=v.watches.map(w=>({id:w.id,who:id(w.buyer),q:w.q,label:w.label,listing:w.listing,max:w.max,done:w.done,expired:w.expires<v.day,outside:w.outside}));
  S.deals=v.deals.map(d=>{
   if(!S.listings.some(l=>l.id===d.listing.id))S.listings.push(L(d.listing));
@@ -2109,6 +2231,7 @@ async function serverPublish(){
   btn.disabled=false;btn.textContent=label;
   $('dErr').textContent=`Not published: ${e.message||'something went wrong'}`;$('dErr').hidden=false;return;
  }
+ draft.sent=true;stash();
  // The listing is up; the other photos follow one by one, so no request is too big.
  for(const p of draft.photos.slice(1))await api('POST',`/listings/${l.id}/photos`,{img:p.url}).catch(()=>{});
  await load();
@@ -2137,7 +2260,7 @@ async function serverSend(){
 }
 async function boot(){
  try{const h=await fetch('/api/health').then(r=>r.json());SERVER=h&&h.market==='corner-market';SERVER_AI=!!(SERVER&&h.ai&&h.ai!=='off');}catch(e){}
- if(!SERVER){findMatches();render();return;}
+ if(!SERVER){findMatches();render();unstash();return;}
  // Each window is its own person: ?as= in the address, then this tab's choice, then the last one used.
  const qs=new URLSearchParams(location.search);
  try{me=qs.get('as')||sessionStorage.getItem('cm-as')||localStorage.getItem('cm-as')||'you';}catch(e){}
@@ -2145,13 +2268,14 @@ async function boot(){
  const av=()=>{const n=ppl.find(p=>p.id===me)?.name||'You';if(was!==me){was=me;closeItem();own.clear();askAfter=null;}$('whoAv').textContent=n[0].toUpperCase();$('who').setAttribute('aria-label',`${n}. Switch person and settings`);myName=n;paintTitle();};
  const people=async()=>{ppl=await fetch('/api/people').then(r=>r.json());if(!ppl.some(p=>p.id===me))me='you';
   $('as').innerHTML=ppl.map(p=>`<option value="${esc(p.id)}"${p.id===me?' selected':''}>${esc(p.name)}${p.demo?' (demo)':''}</option>`).join('');av();};
- await people();refreshPeople=people;
+ await people();refreshPeople=people;unstash();
  $('talkBtn').hidden=false;$('asWrap').hidden=false;$('joinWrap').hidden=false;$('sheetT').classList.add('vh');
- const switchTo=id=>{me=id;TALK=[];talkAbout=null;PREFS=null;prefOpen='';$('tgLink').hidden=true;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants','tell','theirWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
+ const switchTo=async id=>{await stash();restored=held=false;clearSell();if(draft){draft=null;answerN++;$('draft').innerHTML='';document.querySelector('.compose').hidden=false;}
+  me=id;unstash();TALK=[];talkAbout=null;PREFS=null;prefOpen='';$('tgLink').hidden=true;$('as').value=id;av();for(const k of ['mine','feed','deals','myWants','tell','theirWants'])$(k)._h=null;try{sessionStorage.setItem('cm-as',me);localStorage.setItem('cm-as',me);}catch(e){}
   if(qs.has('as')){qs.delete('as');setAddress(location.pathname+(qs.size?'?'+qs:'')+location.hash);}api('POST','/api/opened').catch(()=>{});return load().then(readyTg);};
  $('as').onchange=()=>switchTo($('as').value);
  $('newWho').onsubmit=async e=>{e.preventDefault();const name=$('newName').value.trim();if(!name)return $('newName').focus();
-  const p=await api('POST','/api/people',{name,street:$('newStreet').value});$('newName').value='';await people();await switchTo(p.id);toast(`You’re ${p.name} in this window.`);};
+  const p=await api('POST','/api/people',{name,street:$('newStreet').value});$('newName').value='';await people();await switchTo(p.id);show('buy');toast(`You’re ${p.name} in this window.`);};
  $('newWin').onclick=()=>open(location.pathname+'?pick=1','_blank');
  if(qs.get('pick')==='1'){$('sheet').showModal?.();qs.delete('pick');setAddress(location.pathname+location.hash);}
  // Real-life situations to play with several windows open.

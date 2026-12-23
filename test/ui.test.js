@@ -402,7 +402,7 @@ test('one button on an item, no price or yes to set first, and a second buyer st
   await p.context().close();
 });
 
-test('seller: a question left for later shows on one buyer\u2019s card, and one answer reaches every buyer', { skip }, async () => {
+test('seller: a question left for later is asked once on the item\u2019s card, and one answer reaches every buyer', { skip }, async () => {
   const l = await as('you', 'POST', '/listings', { title: 'Wool rug', desc: 'Red.', cond: 'Brand new', price: 30, floor: 20, cat: 'Home', circle: 4 });
   for (const who of ['alex', 'grace']) await as(who, 'POST', '/watches', { listing: l.id, max: 30 });
   settle();
@@ -410,7 +410,7 @@ test('seller: a question left for later shows on one buyer\u2019s card, and one 
   await tab(p, 'deals');
   const asks = p.locator('#deals form.gap');
   await asks.first().waitFor({ state: 'attached' });
-  assert.equal(await p.locator('#deals .deal', { hasText: 'Wool rug' }).count(), 2);
+  assert.equal(await p.locator('#deals .deal', { hasText: 'Wool rug' }).count(), 1);
   assert.equal(await asks.count(), 1);
   await tap(asks.locator('input'));
   await asks.locator('input').fill('160 by 230 cm');
@@ -786,7 +786,7 @@ test('Agents tab: a ready-to-paste Claude setup and HTTP snippet for this server
   await p.context().close();
 });
 
-test('polish: competing offers sit together, best price first, and a long chat shows only the latest message', { skip }, async () => {
+test('polish: competing offers share one card, best price first, and a long chat shows only the latest message', { skip }, async () => {
   const { market } = require('../server/server');
   const H = { 'content-type': 'application/json' };
   const post = (who, p, body) => fetch(base + p, { method: 'POST', headers: { ...H, 'x-person': who }, body: JSON.stringify(body) }).then(r => r.json());
@@ -798,14 +798,17 @@ test('polish: competing offers sit together, best price first, and a long chat s
   await tab(p, 'deals');
   const mine = p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: /^Oak bookshelf$/ }) });
   // Tom, a demo neighbour, has offered. Alex hasn't, so there's nothing to accept from Alex yet.
-  const alexs = mine.filter({ hasText: 'Alex is deciding' });
-  await alexs.waitFor();
-  assert.equal(await alexs.locator('[data-yes], .own').count(), 0, 'no offer yet, so nothing to accept');
-  assert.equal(await p.locator('.grp', { hasText: 'Needs you' }).locator('+ .deals', { hasText: 'Alex is deciding' }).count(), 0);
+  await mine.locator('.oth', { hasText: 'Alex is deciding' }).waitFor();
+  assert.equal(await mine.count(), 1, 'one card for the item');
+  assert.match(await mine.locator('[data-wants]').innerText(), /Tom offers/);
+  await mine.locator('.oth').click();
+  await mine.locator('.oth', { hasText: 'Tom offers' }).waitFor();
+  assert.equal(await mine.locator('[data-yes], .own').count(), 0, 'no offer from Alex yet, so nothing to accept');
+  await tab(p, 'buy'); await tab(p, 'deals');
   for (const d of market.dealsFor(l.id)) if (d.state === 'ready' && !d.yes.buyer) await post(market.watch(d.wid).buyer, `/deals/${d.id}/confirm`, { yes: true });
-  await mine.locator('[data-yes]').nth(1).waitFor({ timeout: 10000 });
-  const prices = (await p.locator('#deals .deal').filter({ has: p.locator('h3', { hasText: /^Oak bookshelf$/ }) }).locator('button[data-yes]').allTextContents()).map(t => +t.match(/S\$(\d+)/)[1]);
-  assert.equal(prices.length, 2, 'both offers need Robin');
+  await mine.locator('.oth.on', { hasText: 'offers' }).waitFor({ timeout: 10000 });
+  const prices = (await mine.locator('button[data-yes], .oth').allTextContents()).map(t => +t.match(/S\$(\d+)/)[1]);
+  assert.equal(prices.length, 2, 'both offers are in view');
   assert.ok(prices[0] > prices[1], `best price first: ${prices}`);
   // A talking deal with a few questions: only the last message shows, the rest fold away.
   const l2 = await post('you', '/listings', { title: 'Brass doorstop', desc: 'Heavy brass doorstop.', price: 20, floor: 15, cat: 'Home', circle: 4 });

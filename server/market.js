@@ -141,7 +141,8 @@ class Market {
   // ---------- people, agents, audience ----------
   person(id) { return this.s.people[id] || fail(404, 'no_person', 'Unknown person'); }
 
-  // How close b is to a: 0 self, 1 family, 2 friend, 3 same street, 4 neighbourhood.
+  // How close b is to a, as a sees it: 0 self, 1 family, 2 friend, 3 same street, 4 neighbourhood.
+  // Someone a person added themselves (`by`) counts one way only: calling you family never opens your things to them.
   level(a, b) {
     if (a === b) return 0;
     const pa = this.s.people[a], pb = this.s.people[b];
@@ -149,7 +150,7 @@ class Market {
     if (pa.outside || pb.outside) return 4; // outside agents only ever count as neighbourhood
     let best = 4;
     for (const c of this.s.circles) {
-      if ((c.a === a && c.b === b) || (c.a === b && c.b === a)) best = Math.min(best, LEVEL[c.level]);
+      if ((c.a === a && c.b === b) || (c.a === b && c.b === a && !c.by)) best = Math.min(best, LEVEL[c.level]);
     }
     if (best > 3 && pa.street && pa.street === pb.street) best = 3;
     return best;
@@ -157,6 +158,27 @@ class Market {
 
   visible(listing, viewer) {
     return listing.seller === viewer || this.level(listing.seller, viewer) <= listing.circle;
+  }
+
+  // Who this person calls family or a friend. It decides who sees what they list for friends and family, and
+  // the other person isn't told. No level takes them off again.
+  setCircle(id, { person: other, level = null } = {}) {
+    const p = this.person(id), o = this.person(other);
+    if (p.outside || o.outside) fail(403, 'person_only', 'Friends and family are for residents.');
+    if (id === other) fail(422, 'bad_person', 'Pick someone else.');
+    if (level !== null && !Object.hasOwn(LEVEL, level)) fail(422, 'bad_level', 'level must be family, friend or null.');
+    this.s.circles = this.s.circles.flatMap(c => {
+      if (c.a === id && c.b === other) return c.by ? [] : [{ a: other, b: id, level: c.level, by: other }]; // theirs stays as it was
+      if (c.a === other && c.b === id && !c.by) return [{ ...c, by: other }];
+      return [c];
+    });
+    if (level) this.s.circles.push({ a: id, b: other, level, by: id });
+    this.trace('circle changed', { person: id, level: level || 'none' });
+    for (const l of this.s.listings.filter(l => l.seller === id && l.status === 'live' && l.circle < 4)) {
+      this.endAll(l, 'withdrawn', 'circle', d => !this.visible(l, this.watch(d.wid).buyer));
+      this.matchListing(l);
+    }
+    return { person: other, level };
   }
 
   registerAgent({ name, owner, callback_url }) {
@@ -1049,7 +1071,7 @@ class Market {
     const name = String(b.name || '').trim().slice(0, 40) || fail(422, 'bad_name', 'Give the new person a name.');
     const street = String(b.street || '').trim().slice(0, 40) || 'Elm Road';
     const id = 'r' + (++this.s.seq);
-    this.s.people[id] = { name, street };
+    this.s.people[id] = { name, street, isNew: true };
     this.trace('person added', { person: id });
     return { id, name, street };
   }
@@ -1065,6 +1087,7 @@ class Market {
     }
     if ('place' in b) { if (!['door', 'meet'].includes(b.place)) fail(422, 'bad_place', 'place must be door or meet.'); p.place = b.place; }
     if ('spot' in b) p.spot = cleanSpot(b.spot);
+    if (b.welcomed) delete p.isNew;
     if ('holdDays' in b) { const h = Math.round(+b.holdDays); if (!(h >= 0 && h <= 7)) fail(422, 'bad_hold', 'holdDays is 0 to 7.'); p.holdDays = h; }
     return this.prefs(id);
   }
@@ -1465,6 +1488,8 @@ class Market {
       news: this.news(viewer), today: this.today(),
       deals: this.s.deals.filter(d => { if (d.quiet && d.why === 'buyer_said_no') return false; try { this.side(d, viewer); return true; } catch { return false; } }).map(d => this.publicDeal(d, viewer)),
       outside: !!me.outside,
+      // Until they tap "Got it" or start something of their own.
+      welcome: !!me.isNew && !this.s.listings.some(l => l.seller === viewer) && !this.s.watches.some(w => w.buyer === viewer),
       prefs: me.outside ? null : this.prefs(viewer), slot_options: SLOTS, slot_hours: SLOT_HOURS
     };
   }
